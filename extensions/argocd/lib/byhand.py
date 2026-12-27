@@ -58,14 +58,17 @@ QUESTIONS = r"""
 def refresh: .metadata.annotations["argocd.argoproj.io/refresh"];
 def mark: .metadata.annotations["argocd.argoproj.io/tracking-id"];
 def owned($owner): .metadata.labels["bootwright.io/owner"] // "" | startswith($owner + "-");
-def of_the_root: mark == "root:argoproj.io/Application:\(.metadata.namespace)/\(.metadata.name)";
+# The name of our root that applied an Application, or null. A cluster can have one for its group too.
+def its_root($wanted): "\(.metadata.namespace)/\(.metadata.name)" as $name | mark as $mark
+  | [$wanted[] | select(.root and $mark == "\(.name):argoproj.io/Application:\($name)") | .name][0];
+def others: map(select(.root | not));
 def find($name): .items | map(select(.metadata.name == $name))[0];
 def automatic: .spec.syncPolicy.automated | . != null and .enabled != false;
 # Argo CD keeps this one already. So nobody holds or compares it again.
-def kept: of_the_root or automatic;
-def foreign($wanted; $owner): . as $all | ($all | find("root") // {} | owned($owner)) as $our_root
-  | "root", ($wanted[].name | select(. != "root")) | . as $name | $all | find($name)
-  | select(. != null and (owned($owner) or (of_the_root and $our_root) | not)) | .metadata.name;
+def kept($wanted): its_root($wanted) != null or automatic;
+def foreign($wanted; $owner): . as $all | $wanted[].name as $name | $all | find($name)
+  | select(. != null and (owned($owner) or (its_root($wanted) as $root | $root != null
+      and ($all | find($root) // {} | owned($owner))) | not)) | .metadata.name;
 
 def group: if .apiVersion | contains("/") then .apiVersion | split("/")[0] else "" end;
 def key: [group, .kind, .metadata.namespace // "", .metadata.name];
@@ -103,9 +106,9 @@ def fresh: .status.sync.comparedTo.source as $seen | .spec.source as $source
 
 # Why Argo CD has not compared an application at its commit yet.
 def not_compared($wanted): . as $all
-  | $wanted[] | select(.name != "root") | . as $one | $all | find($one.name)
+  | $wanted | others[] | . as $one | $all | find($one.name)
   | if . == null then "it does not exist"
-    elif kept then empty
+    elif kept($wanted) then empty
     elif refresh then "Argo CD looks at it"
     elif errors != [] then errors[0]
     elif fresh and .status.sync.revision == $one.commit and (.status.sync.status | IN("Synced", "OutOfSync"))
@@ -117,7 +120,7 @@ def not_ready($wanted): . as $all | $wanted[] | . as $one | $all | find($one.nam
   | if . == null then "it does not exist"
     elif refresh then "Argo CD looks at it"
     elif unreadable != [] then unreadable[0]
-    elif ($one.name != "root" and (of_the_root | not))
+    elif ($one.root or its_root($wanted) != null | not)
       or .spec.source.targetRevision != ($one.branch // .spec.source.targetRevision)
       or any(.spec.ignoreDifferences[]?.jsonPointers[]?; endswith("tracking-id"))
       or ($one.only_git or automatic | not)
@@ -125,7 +128,7 @@ def not_ready($wanted): . as $all | $wanted[] | . as $one | $all | find($one.nam
     elif fresh | not then "Argo CD has not compared this form"
     elif $one.only_git then empty
     elif errors != [] then errors[0]
-    elif $one.name != "root" and (.status.operationState.phase // "Succeeded") != "Succeeded"
+    elif ($one.root | not) and (.status.operationState.phase // "Succeeded") != "Succeeded"
       then "its last sync is \(.status.operationState | "\(.phase): \(.message)")"
     elif .status.sync.status != "Synced" then "its sync is \(.status.sync.status)"
     elif .status.health.status != "Healthy" then "its health is \(.status.health.status)"
@@ -147,8 +150,8 @@ def allowed($access): $access.admin or (.[2] | IN($access.namespaces[]?))
 
 # What Argo CD would change, or take from somebody else.
 def differences($wanted; $objects): . as $all | ($objects | by_key) as $live
-  | $wanted[] | select(.name != "root") | . as $one | ($all | find($one.name)) as $app
-  | if $app | kept then empty else
+  | $wanted | others[] | . as $one | ($all | find($one.name)) as $app
+  | if $app | kept($wanted) then empty else
       ($app.status.resources // [] | map(. + {key: (object | key)})) as $rendered
       | (.objects // [] | by_key) as $made | (.objects // [] | map(key)) as $applied
       | (.existing | map(key)) as $existing
@@ -209,7 +212,7 @@ login() { # FILE PASSWORD: the Secret with which Argo CD reads one repository
 jq '(.spec.namespaceResourceWhitelist[] | select(.group == "core")).group = ""' \\
   "$FILES/limits.json" > "$FILES/all.json"
 %(logins)s
-apply "$kubeconfig" "$mark" "$FILES/all.json"
+apply "$kubeconfig" "$mark" "$FILES/all.json"%(roots)s
 """
 
 HOLD = """\
@@ -217,7 +220,7 @@ HOLD = """\
 look
 new=()
 for name in %(names)s; do
-  kept=$(ask 'find($name) // {metadata: {}} | kept' --arg name "$name")
+  kept=$(ask 'find($name) // {metadata: {}} | kept($wanted)' --arg name "$name")
   [ "$kept" = false ] || { echo "Argo CD keeps $name already."; continue; }
   cat "$FILES/$name.json" >> "$FILES/all.json"
   new+=("$name")
@@ -244,8 +247,8 @@ ACTIVATE = """\
 . "$FILES/argocd.sh"
 nothing_differs
 cp "$FILES/objects" "$FILES/before"
-apply "$kubeconfig" "$mark" "$FILES/root.json" %(manager)s
-again normal root
+%(roots)s
+again normal %(names)s
 
 taken_over() {
   look
@@ -273,14 +276,15 @@ def runbook(call):
     words = dict(kubeconfig=inputs["cluster"]["kubeconfig"], namespace=inputs["namespace"], mark=call.mark,
                  owner=call.mark.partition("/")[0])
     repositories = inputs.get("repositories") or []
+    engine, roots = next((one for one in repositories if one["engine"]), {}), applications.roots(inputs)
+    wanted = [{"name": name, "root": True, "branch": engine.get("branch")} for name in roots]
     if operation == "read":
-        wanted = [{"name": one["name"], "only_git": "path" not in one} for one in inputs["applications"]]
+        wanted += [{"name": one["name"], "only_git": "path" not in one} for one in inputs["applications"]]
     else:
         prepared = _prepared(call, repositories)
-        wanted = [_wanted(one) for one in prepared]
-    engine = next((one for one in repositories if one["engine"]), {})
-    if operation in ("activate", "read"):
-        wanted.insert(0, {"name": ROOT, "branch": engine.get("branch")})
+        wanted += [_wanted(one) for one in prepared]
+    # The root of a group and its project have the mark of the group (ARGOCD-35).
+    marks = {name: '"$mark"' if name == ROOT else '"%s"' % inputs["group"]["mark"] for name in roots}
     files = {"argocd.sh": FUNCTIONS % words, "argocd.jq": QUESTIONS, "wanted.json": json.dumps(wanted, indent=1)}
 
     def answer(*instructions):
@@ -288,7 +292,9 @@ def runbook(call):
 
     if operation == "create":
         held = {one["name"] + ".json": _json(applications.held(one["file"], one["commit"])) for one in prepared}
-        return answer(*_first(call, files, repositories), {
+        projects = {"limits-of-%s.json" % name: _json(applications.limits_of_root(name, engine, inputs["namespace"])) for name in roots}
+        places = "".join('\napply "$kubeconfig" %s "$FILES/limits-of-%s.json"' % (marks[name], name) for name in roots)
+        return answer(*_first(call, files, repositories, projects, places), {
             "title": "Create the applications without a sync", "files": dict(files, **held),
             "about": "Such an application only compares Git with the cluster. When an error stays, repair its cause and "
                      "paste the block again: only then Argo CD forgets what it read.",
@@ -299,12 +305,13 @@ def runbook(call):
             "about": "The block names each object that differs. The page of the application in the console of Argo CD "
                      "shows its fields."})
     if operation == "activate":
-        root = applications.root(inputs["cluster"]["name"], engine, inputs["namespace"])
+        texts = {name + ".json": _json(applications.root(name, folder, engine, inputs["namespace"])) for name, folder in roots.items()}
         return answer({
-            "title": "Let Argo CD take over", "files": dict(files, **{"root.json": _json(root)}),
+            "title": "Let Argo CD take over", "files": dict(files, **texts),
             "about": "The root application gives all others their final form, with a sync. From now on, a change of the "
                      "content goes through Git.",
-            "run": ACTIVATE % {"manager": MANAGER}})
+            "run": ACTIVATE % {"names": " ".join(roots), "roots": "\n".join(
+                'apply "$kubeconfig" %s "$FILES/%s.json" %s' % (marks[name], name, MANAGER) for name in roots)}})
     return answer({"title": "Check that Argo CD keeps everything", "files": files, "run": CHECK,
                    "about": "Each application is in sync, healthy and under the root."})
 
@@ -335,7 +342,7 @@ def _wanted(one):
     return found
 
 
-def _first(call, files, repositories):
+def _first(call, files, repositories, projects, places):
     """The rights of Argo CD, its logins and its limits."""
     namespace, logins, secrets = call.inputs["namespace"], [], {}
     for one in repositories:
@@ -344,12 +351,12 @@ def _first(call, files, repositories):
             "type": "git", "url": one["url"], "username": one["login"]["username"]}))
         logins.append('login "%s" "%s"' % (file, one["login"]["password"]))
     rights = [one["access"] for one in repositories if one.get("access")]
-    limits = [applications.limits(one, namespace) for one in repositories if one["engine"] or one.get("access")]
+    limits = [applications.limits(one, namespace) for one in repositories if one.get("access")]
     return [
         {"title": "Check the rights of Argo CD", "files": dict(files, **{"rights.json": _json(rights)}), "run": RIGHTS,
          "about": "Argo CD needs every right that the limits of a repository promise."},
-        {"title": "Place the logins and the limits of Argo CD", "run": LIMITS % {"logins": "\n".join(logins)},
-         "files": dict(files, **secrets, **{"limits.json": "\n".join(map(_json, limits))}),
+        {"title": "Place the logins and the limits of Argo CD", "run": LIMITS % {"logins": "\n".join(logins), "roots": places},
+         "files": dict(files, **secrets, **projects, **{"limits.json": "\n".join(map(_json, limits))}),
          "about": "Argo CD reads each repository with a login that only reads. The limits say what the content of a "
                   "repository may change."}]
 

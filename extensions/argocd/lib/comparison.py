@@ -22,8 +22,8 @@ def prepared(call):
     repositories = {one["name"]: one for one in call.inputs["repositories"] if not one["engine"]}
     commits, found = call.inputs.get("commits", {}), []
     for one in call.inputs["applications"]:
-        if one["name"] == applications.ROOT:
-            raise Failure("argocd.invalid", "An application cannot have the name `root`: the root of Argo CD has it.")
+        if one["name"] in applications.roots(call.inputs):
+            raise Failure("argocd.invalid", "An application cannot have the name `%s`: a root of Argo CD has it." % one["name"])
         only_git = "path" not in one
         if only_git:
             one = applications.from_git(one["name"], one["file"])

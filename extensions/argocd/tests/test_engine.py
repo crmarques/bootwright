@@ -36,6 +36,9 @@ metadata:
   name: ingress-operator
   namespace: gitops
 
+  labels:
+    velero.io/exclude-from-backup: "true"
+
   annotations:
     argocd.argoproj.io/compare-options: ServerSideDiff=true
 
@@ -87,6 +90,8 @@ def thing(kind, name, spec=None, version="example.com/v1", namespace="demo", **m
 
 class Case(unittest.TestCase):
     """What the core does, in small: add-ons first, then the operations in their order."""
+
+    CLUSTER, GROUP = "west", None  # the inputs `cluster` and `group`
 
     def setUp(self):
         home = tempfile.TemporaryDirectory()
@@ -149,8 +154,9 @@ class Case(unittest.TestCase):
         self.commits[name] = self.argo.repositories["https://git.example.test/platform/%s.git" % name].push(folders)
 
     def call(self, operation, unit=UNIT, limit=300):
-        inputs = {"cluster": {"name": "west", "kubeconfig": self.api.kubeconfig}, "namespace": SPACE,
-                  "applications": copy.deepcopy(self.applications), "repositories": self.repositories, "commits": dict(self.commits)}
+        inputs = {"cluster": {"name": self.CLUSTER, "kubeconfig": self.api.kubeconfig}, "namespace": SPACE,
+                  "applications": copy.deepcopy(self.applications), "repositories": self.repositories, "commits": dict(self.commits),
+                  **({"group": self.GROUP} if self.GROUP else {})}
         if operation in ("read", "remove"):
             del inputs["repositories"], inputs["commits"]
         if operation == "render":
@@ -181,7 +187,10 @@ class Case(unittest.TestCase):
         return one.get("file") or applications.engine_file(one, next(r for r in self.repositories if r["name"] == one["repository"]), SPACE)
 
     def push_engine_files(self):
-        self.push("engines", {"clusters/west": [self.file(one) for one in self.applications]})
+        folders = {"clusters/west": []}
+        for one in self.applications:
+            folders.setdefault("clusters/" + one.get("group", "west"), []).append(self.file(one))
+        self.push("engines", folders)
 
     def only_git(self, one):
         """The same application, when nothing but its engine file is known (ENGINE-78)."""
@@ -237,16 +246,23 @@ class Pure(Case):
         kinds = [{"group": "core", "kind": "ConfigMap"}, {"group": "argoproj.io", "kind": "Application"}]
         call.objects = {"GitRepository/apps": {"spec": {"access": {"namespaces": ["demo"], "kinds": kinds}}},
                         "GitRepository/base": {"spec": {"access": {"admin": True}}}, "GitRepository/engines": {"spec": {}},
-                        "AddonBinding/root": {"spec": {"gitOps": {"repositoryRef": "apps", "path": "root"}}}}
+                        "AddonBinding/root": {"metadata": {"name": "root"}, "spec": {"addon": "own", "gitOps": {"repositoryRef": "apps", "path": "root"}}}}
         main.validate(call)
         self.assertEqual([("AddonBinding/root", "metadata.name", "argocd.invalid"),
                           ("GitRepository/apps", "spec.access.kinds[1].group", "argocd.invalid")],
                          [(found["object"], found["path"], found["code"]) for found in call.findings])
-        # `<add-on>-<step>` is never `root`.
+        # `<add-on>-<step>` is never `root`. But it can be the name of the root of a group.
         call = self.call("validate")
-        call.objects = {"AddonBinding/root": {"spec": {"gitOps": {"repositoryRef": "apps"}}}}
+        call.objects = {"AddonBinding/" + name: {"metadata": {"name": name}, "spec": dict({"addon": addon}, **more)} for name, addon, more in (
+            ("root", "tools", {"gitOps": {"repositoryRef": "apps"}}), ("one", "root", {}), ("two", "roots", {"gitOps": {"repositoryRef": "apps"}}),
+            ("three", "root", {"gitOps": {"repositoryRef": "apps"}}), ("root-pair", "own", {"gitOps": {"repositoryRef": "apps", "path": "x"}}))}
         main.validate(call)
         self.assertEqual([], call.findings)
+        call.objects["ClusterGroup/pair"] = {"metadata": {"name": "pair"}, "spec": {}}
+        main.validate(call)
+        self.assertEqual([("AddonBinding/root-pair", "metadata.name"), ("AddonBinding/three", "metadata.name")],
+                         [(found["object"], found["path"]) for found in call.findings])
+        self.assertIn("`root-pair`", call.findings[0]["message"])
         self.applications[2]["name"] = "root"
         self.refused("argocd.invalid", "render")
 

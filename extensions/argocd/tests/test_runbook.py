@@ -192,7 +192,7 @@ class Refused(Follow):
 
     # Proves: RUNBOOK-43, ARGOCD-7, SAFETY-2
     def test_objects_of_others(self):
-        others = [applications.root("west", self.repositories[2], SPACE),
+        others = [applications.root("root", "west", self.repositories[2], SPACE),
                   dict(applications.engine_file(self.applications[1], self.repositories[1], SPACE)),
                   applications.limits(self.repositories[0], SPACE)]
         self.assertEqual([], self.hold())
@@ -301,7 +301,7 @@ class Questions(Follow):
             for step in path:
                 place = place.setdefault(step, {})
             place[last] = value
-        wanted = [{"name": "root", "branch": "main"},
+        wanted = [{"name": "root", "branch": "main", "root": True},
                   {"name": "shop-web", "branch": "main", "commit": self.commits["apps"], "only_git": False},
                   {"name": "storage-operator", "branch": "main", "commit": self.commits["base"], "only_git": False,
                    "objects": listed(self.content["storage-operator"])}]
@@ -354,7 +354,7 @@ class Questions(Follow):
     def test_compared(self):
         self.add()
         self.assertEqual([], self.hold())
-        self.api.put(applications.root("west", self.repositories[2], SPACE))
+        self.api.put(applications.root("root", "west", self.repositories[2], SPACE))
         one = self.application("shop-web")
         looks = dict(one["metadata"].get("annotations") or {}, **{REFRESH: "hard"})
         open_ = "Argo CD has not compared it at this commit"

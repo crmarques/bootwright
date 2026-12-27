@@ -12,6 +12,10 @@ OWN_CLUSTER = "https://kubernetes.default.svc"
 # The name with which Argo CD writes fields: `fieldManager` of the implementation.
 MANAGER = "argocd-controller"
 ROOT = "root"
+# A backup of the cluster leaves out what has the first label. The root of a group belongs to the member that takes over
+# (ARGOCD-34).
+STAYS = {"velero.io/exclude-from-backup": "true"}
+MOVES = {"cluster.open-cluster-management.io/backup": "cluster-activation"}
 CRD = "CustomResourceDefinition"
 TRACKING = "argocd.argoproj.io/tracking-id"
 REFRESH = "argocd.argoproj.io/refresh"
@@ -36,12 +40,25 @@ def engine_file(wanted, repository, namespace):
                         wanted.get("namespace"), wanted["selfHeal"], wanted["prune"])
 
 
-def root(cluster_name, repository, namespace):
-    """The Application that applies the engine files of one cluster (ARGOCD-11)."""
-    one = _application(ROOT, namespace, ROOT, repository, "clusters/" + cluster_name, namespace, True, False)
+def roots(inputs):
+    """The folder that each root reads, by the name of the root (ARGOCD-11)."""
+    names = {ROOT: inputs["cluster"]["name"]}
+    if "group" in inputs:
+        names["%s-%s" % (ROOT, inputs["group"]["name"])] = inputs["group"]["name"]
+    return names
+
+
+def root(name, folder, repository, namespace):
+    """The Application that applies the engine files of a cluster, or of a group (ARGOCD-11)."""
+    one = _application(name, namespace, name, repository, "clusters/" + folder, namespace, True, False)
+    one["metadata"]["labels"] = _labels(name)
     # With `directory`, Argo CD applies the files as they are, also next to a `kustomization.yaml`.
     one["spec"]["source"]["directory"] = {"include": "*.yaml"}
     return one
+
+
+def _labels(name):
+    return dict(MOVES if name.startswith(ROOT + "-") else STAYS)
 
 
 def from_git(name, file):
@@ -62,6 +79,7 @@ def _application(name, namespace, project, repository, path, target_namespace, s
         "metadata": {
             "name": name,
             "namespace": namespace,
+            "labels": dict(STAYS),
             "annotations": {"argocd.argoproj.io/compare-options": "ServerSideDiff=true"},
         },
         "spec": {
@@ -95,7 +113,7 @@ def login(repository, namespace, password):
         "metadata": {
             "name": "repository-" + repository["name"],
             "namespace": namespace,
-            "labels": {"argocd.argoproj.io/secret-type": "repository"},
+            "labels": dict(STAYS, **{"argocd.argoproj.io/secret-type": "repository"}),
         },
         "type": "Opaque",
         "data": {key: base64.b64encode(value.encode("utf-8")).decode("ascii") for key, value in data.items()},
@@ -103,22 +121,24 @@ def login(repository, namespace, password):
 
 
 def limits(repository, namespace):
-    """The AppProject of one repository (ARGOCD-10), or of the root for the engine repository (ARGOCD-11)."""
-    everything = [{"group": "*", "kind": "*"}]
-    access = repository.get("access") or {}
-    if repository["engine"]:
-        name, namespaces, cluster_kinds = ROOT, [namespace], []
-        kinds = [{"group": "argoproj.io", "kind": "Application"}]
-    elif access.get("admin"):
-        name, namespaces, cluster_kinds = "content-" + repository["name"], ["*"], everything
-        kinds = everything
-    else:
-        name, namespaces, cluster_kinds = "content-" + repository["name"], access["namespaces"], []
-        kinds = [{"group": api_group(one["group"]), "kind": one["kind"]} for one in access["kinds"]]
+    """The AppProject of one content repository (ARGOCD-10)."""
+    name, access, everything = "content-" + repository["name"], repository["access"], [{"group": "*", "kind": "*"}]
+    if access.get("admin"):
+        return _project(name, STAYS, repository, namespace, ["*"], everything, everything)
+    kinds = [{"group": api_group(one["group"]), "kind": one["kind"]} for one in access["kinds"]]
+    return _project(name, STAYS, repository, namespace, access["namespaces"], [], kinds)
+
+
+def limits_of_root(name, repository, namespace):
+    """The AppProject of a root (ARGOCD-11)."""
+    return _project(name, _labels(name), repository, namespace, [namespace], [], [{"group": "argoproj.io", "kind": "Application"}])
+
+
+def _project(name, labels, repository, namespace, namespaces, cluster_kinds, kinds):
     return {
         "apiVersion": API,
         "kind": "AppProject",
-        "metadata": {"name": name, "namespace": namespace},
+        "metadata": {"name": name, "namespace": namespace, "labels": dict(labels)},
         "spec": {
             "sourceRepos": [repository["url"]],
             "destinations": [{"server": OWN_CLUSTER, "namespace": one} for one in namespaces],

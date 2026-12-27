@@ -34,6 +34,10 @@ the held Applications. When the root takes an Application over, the label goes a
 Then the annotation `argocd.argoproj.io/tracking-id`, which names the root, shows whose
 it is.
 
+The primary of a `ClusterGroup` has a second root, `root-<group>`, for the add-ons of the
+group. It and its project carry the mark of the group, so that Bootwright knows them on
+another member too.
+
 An object of the content carries the same annotation with the name of its Application.
 Only a CRD never gets it. There the writer `argocd-controller` in its managed fields
 shows that an Argo CD applied it.
@@ -41,9 +45,10 @@ shows that an Argo CD applied it.
 ## Engine files from Git
 
 The files `clusters/<cluster>/*.yaml` of the engine repository are the source of truth,
-also for a cluster that is built again. The root reads no other ending and no folder
-below. `apply` holds and compares each file before the root sees it. A file may differ
-from the one of Bootwright only in these fields:
+also for a cluster that is built again. Those of a group are in `clusters/<group>/`, for
+its own root. A name can only be in one of the two folders of a cluster. A root reads no
+other ending and no folder below. `apply` holds and compares each file before the root
+sees it. A file may differ from the one of Bootwright only in these fields:
 
 - `selfHeal` and `prune` of `syncPolicy.automated`
 - `syncPolicy.retry`
@@ -51,7 +56,7 @@ from the one of Bootwright only in these fields:
 
 Every other field, such as `operation`, `sources`, a label or another sync option, ends
 the hand-over at the comparison (`handover.differs`). The same holds for
-`kustomization.yaml`, `.argocd-source.yaml` and `.argocd-source-root.yaml` in this
+`kustomization.yaml`, `.argocd-source.yaml` and `.argocd-source-<root>.yaml` in this
 folder. Argo CD obeys the last two.
 
 An application that only Git has, because people added it later, can also leave
@@ -76,7 +81,7 @@ After the hand-over a change is a commit. `<ns>` is the namespace of Argo CD.
 | Change content | A commit in the content repository. The folder is `source.path` of the Application. |
 | Change something by hand for some time | Set `selfHeal: false` in the engine file, in Git. A change of the Application on the cluster is taken back by the root. |
 | Turn the automatic sync off | Remove `automated` from the engine file, in Git |
-| Add an application | A new file in `clusters/<cluster>/` of the engine repository, like the others there |
+| Add an application | A new file in `clusters/<cluster>/` of the engine repository, like the others there, with the same label |
 | Remove an application, keep its objects | Delete the engine file in Git, then `oc delete application <name> -n <ns>` |
 | Remove its objects too | Before that, add the finalizer `resources-finalizer.argocd.argoproj.io` to the Application. All its objects go, also volumes. Only a CRD stays: delete it by hand. |
 | Remove a CRD that Git no longer has | By hand. `prune` never deletes one. All objects of its kind go with it. |
@@ -84,7 +89,7 @@ After the hand-over a change is a commit. `<ns>` is the namespace of Argo CD.
 | New authority of the Git server | Add it to `argocd-tls-certs-cm`, before the server gets the new certificate |
 | Change what a repository may do | The `AppProject` `content-<name>`. It is not in Git, because it grants a right. |
 | Upgrade Argo CD | It is not in Git either. Change `channel` of the Subscription `openshift-gitops-operator`, then approve its install plan. |
-| Backup and restore | `argocd admin export` and `argocd admin import`. The content comes again from Git. |
+| Backup and restore | `argocd admin export` and `argocd admin import`. The content comes again from Git. A backup of the cluster with Velero leaves out what this extension makes: see below. |
 
 The engine repository administers every cluster. Give the right to change it only to
 administrators of the clusters.
@@ -92,10 +97,23 @@ administrators of the clusters.
 When the Git server is down, the Applications show `Unknown`. The clusters go on, and
 nothing is deleted.
 
+## A backup that another cluster gets
+
+Red Hat Advanced Cluster Management backs its hub up with Velero, and a second hub
+restores that. The root of the first hub would then apply the content of the first hub
+on the second one. So everything that this extension makes has the label
+`velero.io/exclude-from-backup: "true"`, also each engine file.
+
+Only the root of a group and its project have the label
+`cluster.open-cluster-management.io/backup: cluster-activation` in place of it. The
+second hub gets them with the part of the backup that makes it the active one, and then
+applies the content of the group. Every member has the projects and the Secrets of the
+content repositories already.
+
 ## What `destroy` leaves
 
 All objects that the Applications applied, the repositories, and Argo CD itself, which
-belongs to its add-on. The root, the Applications, the projects and the repository
+belongs to its add-on. The roots, the Applications, the projects and the repository
 Secrets go.
 
 ## Vendor tools and APIs
@@ -126,6 +144,8 @@ need the products themselves:
 - That objects of operators that fill in fields stay `Synced`: `HyperConverged`,
   `MultiClusterHub`, `StorageCluster`, `GitLab`, `MetalLB`.
 - GitLab as the Git server. The local cluster had Gitea.
+- The root of a group, and a backup that brings it to another hub. Only a fake of two
+  clusters had it so far.
 - A cluster with several API servers, where one of them serves a new CRD later.
 - Helm 3.19.4 on the controller. The local proof rendered with 4.2.2. Argo CD 3.3.2
   gives a chart only `v1.35` as `.Capabilities.KubeVersion.Version`, without the last

@@ -45,6 +45,9 @@ metadata:
   name: ingress-operator
   namespace: gitops
 
+  labels:
+    velero.io/exclude-from-backup: "true"
+
   annotations:
     argocd.argoproj.io/compare-options: ServerSideDiff=true
 
