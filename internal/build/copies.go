@@ -174,7 +174,9 @@ func (t *try) behind(ctx context.Context, o *input.Object) error {
 	} else if err := t.restored(ctx, o, copied, copies, commit); err != nil {
 		return err
 	}
-	if slices.Contains(Pushed(r), commit) {
+	r, _ = t.record(o.ID()) // once more, because another unit can have pushed meanwhile
+	// The last commit can be one of Bootwright, on top of one of people that the input lacks (COPIES-9).
+	if slices.Contains(Pushed(r), commit) && (commit != copied.Commit || commit == copied.Input) {
 		return nil
 	}
 	return captureFirst("Somebody else moved the branch of %s since Bootwright pushed to it.", o.ID())

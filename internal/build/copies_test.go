@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -674,6 +675,35 @@ func TestTheServerIsAskedWithoutARecord(t *testing.T) {
 	})
 	if r := w.run(t.Context(), "plan"); r.Error != "" || asked.Load() > 0 {
 		t.Errorf("a server that is not built yet gets %d requests: %s", asked.Load(), r.failures())
+	}
+}
+
+// Another unit of the same `apply` pushes right after a run began to look at the branch. That is no change of people.
+//
+// Proves: GIT-89
+func TestAPushWhileARunLooks(t *testing.T) {
+	t.Parallel()
+	const unit = "GitRepository/shared"
+	w := newWorld(t)
+	w.build()
+	b, end, err := w.open("apply")
+	w.must(err)
+	defer end()
+	s, err := present(t.Context(), b)
+	w.must(err)
+	one, plain := b.try(s, plan.Find(s.model, unit)), w.Web.Config.Handler
+	var once sync.Once
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		once.Do(func() {
+			w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 1\n"})
+			w.must(one.change(unit, func(r *store.Record) {
+				r.Outputs["commits"] = append(slices.Clone(r.Outputs["commits"].([]any)), w.tip("teams/shared"))
+			}))
+		})
+		plain.ServeHTTP(answer, r)
+	})
+	if err := one.behind(t.Context(), one.Object); err != nil {
+		t.Error("it takes a push of this command for one of people:", err)
 	}
 }
 

@@ -1,12 +1,15 @@
 package capture
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/store"
 )
@@ -26,6 +29,10 @@ func needsStorage(t *testing.T) *world {
 	_, err := w.apply(t.Context())
 	w.Must(err)
 	return w
+}
+
+func (w *world) theTip(project string) string {
+	return buildtest.Git(w, w.path("git", project+".git"), "rev-parse", "main")
 }
 
 func (w *world) loseStorage() {
@@ -163,10 +170,52 @@ func TestAValueThatCaptureCannotWrite(t *testing.T) {
 }
 
 // before does this once, right before the first push to a project arrives.
+func (w *world) before(project string, do func()) {
+	plain := w.Web.Config.Handler
+	var once sync.Once
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, project+".git") && strings.Contains(r.URL.String(), "receive-pack") {
+			once.Do(do)
+		}
+		plain.ServeHTTP(answer, r)
+	})
+}
+
 // People change the branch after Bootwright looked at it. Its push goes on from their commit, so the branch ends with one of
 // Bootwright, and the input still lacks theirs.
 //
 // Proves: GIT-89, COPIES-9
+func TestPeopleAreFasterThanAPush(t *testing.T) {
+	t.Parallel()
+	w := needsStorage(t)
+	w.edit(cacheFile, "      - west\n", "      - west\n      - hub\n")
+	w.Commit()
+	theirs := ""
+	w.before("platform/base", func() {
+		w.upgrade("west", "4.20", "4.21")
+		theirs = w.theTip("platform/base")
+	})
+	_, err := w.apply(t.Context())
+	w.Must(err)
+	copied, record := w.theCopy("base"), w.records()[baseRepository]
+	if tip := w.theTip("platform/base"); theirs == "" || tip == theirs || copied.Commit != tip || copied.Input == tip || record.Outputs["commit"] != tip {
+		t.Fatalf("people came with %q, the copy is %+v, and the record %v", theirs, copied, record.Outputs)
+	}
+	w.loseStorage()
+	if notes := w.notes("git.behind"); !slices.ContainsFunc(notes, func(n *fail.Error) bool { return n.Object == cacheOnWest }) {
+		t.Errorf("`plan` says %v", notes)
+	}
+	if _, err := w.apply(t.Context()); !strings.Contains(everything(err), "(git.behind)") {
+		t.Error(everything(err))
+	}
+	w.has("4.21")
+	_, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	w.has("4.21")
+}
+
 // The server came back from an old backup, and that is right. The way that the message shows ends with its version.
 //
 // Proves: GIT-89, CAPTURE-10
