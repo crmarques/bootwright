@@ -28,7 +28,10 @@ It is always the same context. So everything that survived is still known as our
 units that use a lost one are [connected again](build.md#connecting-again). New hardware
 gets its new addresses and disks in the input files before the `apply`. A disk that still
 has old content needs `onInstall: overwrite`. A storage cluster that lost a member answers
-only in part: `capture` names it, ends with exit code 1, and takes everything else.
+only in part: `capture` names it, ends with exit code 1, and takes everything else. An
+add-on can also give no answer as long as something that it needs is lost. Then `apply`
+builds the rest and refuses to connect this one (`git.behind`), and `capture` and `apply`
+once more finish it.
 
 A new build brings back what the input files and the repositories say. It does not bring
 back data: volumes, buckets, and of the Git server everything but the repositories, such
@@ -76,6 +79,8 @@ Then only the copies in the last export are left, and they are as old as it.
   that makes it the content of GIT-90. The folders of a run that still stands stay as the
   copy has them. So the history goes on, a change of the input counts, and nothing changes
   on what survived. This is also so when the object names another server or project now.
+  `plan` and `apply` MUST say before it which files of the copy this commit changes or
+  takes away (`copies.replaced`).
 
 ## Diagnostics
 
@@ -83,4 +88,5 @@ Then only the copies in the last export are left, and they are as old as it.
 | --- | --- | --- |
 | `copies.refused` | COPIES-2: a note | Look at the named repository on the server. When somebody changed its history on purpose, delete the copy with the command that the message shows, and fetch again. |
 | `copies.old` | COPIES-4: a note | Run `bootwright context fetch` and read the reason. |
+| `copies.replaced` | COPIES-10: a note | Compare the named files. When you want to keep them, stop here and run `bootwright capture`, or check out the newest commit of the input. |
 | `copies.no-timer` | COPIES-6: a note | Remove the cause that the message names, then run `bootwright context fetch`. |

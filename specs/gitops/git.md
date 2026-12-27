@@ -95,11 +95,18 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   be used once per cluster. `validate` refuses any other (`git.invalid`). Bootwright
   never shortens a name.
 - **GIT-89** Before `apply` builds or connects a run whose repository was pushed before, it
-  MUST compare the branch with the commits of the record. When somebody else moved it, the
-  run is refused (`git.behind`): the input no longer says what the platform has. It is also
-  refused when the branch is older than the [copy](../lifecycle/copies.md), as after a
-  restore of the server: a person decides which of both is right. When the server does not
-  answer or has no branch, the copy takes the place of the branch, with a note.
+  MUST compare the branch with the commits of the record. It refuses the run
+  (`git.behind`) in these cases, because the input no longer says what the platform has:
+
+  - Somebody else moved the branch, or the copy has a commit that the input lacks
+    (COPIES-9).
+  - The branch is older than the [copy](../lifecycle/copies.md), as after a restore of the
+    server. A person decides which of both is right.
+  - The run is only connected, and its folder in `gitops-repos/` has another value than its
+    binding (CAPTURE-10). A value that `capture` cannot write is a note.
+
+  When the server does not answer or has no branch, the copy takes the place of the branch,
+  with a note.
 
 ### The push
 
@@ -117,7 +124,7 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   | does not exist, but the record has a push | does the same on top of the copy |
   | the same, and there is no copy | refuses (`git.refused`), and names `forget` for this repository. Then the next `apply` makes the whole content again |
   | the repository has no record, and the branch does not exist or is its copy | pushes the first commit, on top of the copy when there is one (COPIES-10) |
-  | is older than the copy | refuses (`git.behind`) |
+  | is older than the copy, or goes on from the copy of a repository without a record | refuses (`git.behind`) |
   | anything else | refuses (`handover.not-empty`) |
 
 - **GIT-92** Bootwright MUST push only a commit that follows the present one of the
@@ -153,5 +160,5 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `git.invalid` | Each rule above that names it | Correct the named field or folder. |
-| `git.behind` | GIT-89, GIT-91, COPIES-8 | Run `bootwright capture --name GitRepository/<name>`, then `apply` again. When the server is older than the copy, the message shows two commands: one pushes the copy with your own login, the other deletes the copy when the server is right. |
+| `git.behind` | GIT-89, GIT-91, COPIES-8 | Run `bootwright capture`, then `apply` again. When the server is older than the copy, the message shows two ways. When the copy is right, push it with your own login. When the server is right, delete the copy, then run `capture`. |
 | `git.refused` | The server refused a login, a read or a push. The message has its words. | Check the project, the right of the named login and the rules of the branch. |
