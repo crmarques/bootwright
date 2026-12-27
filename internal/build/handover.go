@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -205,9 +206,15 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	var copied store.Copy
 	copied, p.Copies, p.NoCopy = t.copyOf(ctx, o.Name)
 	p.Copy = copied.Commit
-	p.Keep = func(commit string, from *git.Repo) { t.keepCopy(ctx, copied, commit, from) }
+	var history []string
+	var broken error
+	p.Keep = func(commit string, from *git.Repo) {
+		t.keepCopy(ctx, copied, commit, from)
+		history, broken = from.History(ctx, commit, "")
+	}
 	t.step("pushes to " + remote.URL)
 	commit, err := remote.Push(ctx, p)
+	err = cmp.Or(err, broken)
 	if e, is := errors.AsType[*fail.Error](err); is && e.Code == "handover.not-empty" && p.Copy != "" && len(p.Known) == 0 {
 		e.Next = "`bootwright capture` takes the copy of " + copied.Fetched.Format(time.RFC3339) + " and not this branch. When the copy is right, " +
 			"delete the branch on the server, and the next `apply` pushes the copy. Else name an empty project."
@@ -215,7 +222,11 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	if err != nil {
 		return "", err
 	}
-	return commit, t.change(o.ID(), func(r *store.Record) { r.Outputs["commit"], r.Outputs["address"] = commit, remote.URL }) // GIT-94
+	return commit, t.change(o.ID(), func(r *store.Record) { // GIT-94
+		commits, _ := r.Outputs["commits"].([]any) // one whose push never arrived goes
+		r.Outputs["commits"] = slices.DeleteFunc(slices.Clone(commits), func(one any) bool { return !slices.Contains(history, text(one)) })
+		r.Outputs["commit"], r.Outputs["address"] = commit, remote.URL
+	})
 }
 
 // Pushed gives each commit that the record of a repository knows: announced, pushed or captured (GIT-91).

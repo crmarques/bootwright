@@ -435,6 +435,39 @@ func TestTheCopyStandsForASilentServer(t *testing.T) {
 	}
 }
 
+// The server refuses a push. The commit is in the record and never arrives, and the next good push takes it out.
+//
+// Proves: GIT-91, COPIES-7
+func TestAPushThatNeverArrives(t *testing.T) {
+	t.Parallel()
+	const unit = "GitRepository/shared"
+	w := newWorld(t)
+	w.input(edit{file: "input-files/addons/consumer.yaml"})
+	w.build()
+	first, bare := w.tip("teams/shared"), w.path("git/teams/shared.git")
+	w.input()
+	w.must(os.WriteFile(bare+"/hooks/pre-receive", []byte("#!/bin/sh\nexit 1\n"), 0o755))
+	if r := w.run(t.Context(), "apply"); r.code(unit) != "git.refused" || len(Pushed(w.record(unit))) < 3 {
+		t.Fatal("the server refuses the push:", r.failures(), w.record(unit).Outputs)
+	}
+	w.must(os.Remove(bare + "/hooks/pre-receive"))
+	w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 1\n"})
+	w.capture("shared", "teams/shared")
+	w.input()
+	if w.build(); w.record(consumerOnWest).HandedOver.IsZero() {
+		t.Error("it is not handed over")
+	}
+	history := strings.Fields(buildtest.Git(w, bare, "rev-list", "main"))
+	for _, commit := range Pushed(w.record(unit)) {
+		if !slices.Contains(history, commit) {
+			t.Errorf("the record still has %s, and the history is %q", commit, history)
+		}
+	}
+	if pushed := Pushed(w.record(unit)); !slices.Contains(pushed, first) || !slices.Contains(pushed, history[1]) {
+		t.Errorf("the record has only %q of %q", pushed, history)
+	}
+}
+
 // A fetch that waits for the server meets every other command, and a second fetch.
 //
 // Proves: COPIES-3, CONTROLLER-82
