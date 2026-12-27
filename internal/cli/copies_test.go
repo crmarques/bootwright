@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -170,6 +171,18 @@ func TestContextFetch(t *testing.T) {
 	ok(t, err)
 	write(t, state, regexp.MustCompile(`"time": "\d{4}`).ReplaceAllString(string(text), `"time": "2020`), 0o600)
 	b.want("status", 0, "copies.old", "The last good fetch was on 2020-", "git ls-remote", "(git.refused)", "Access denied")
+
+	// Somebody stops the fetch, and has the lock that the timer needs.
+	release, err := store.Store{Base: b.Host.Base()}.Exclusive(t.Context())
+	ok(t, err)
+	interrupted, stop := context.WithCancel(t.Context())
+	stop()
+	var said strings.Builder
+	b.Out, b.Err = &said, &said
+	if code := b.Run(interrupted, strings.Fields("context fetch")); code != exitInterrupted || strings.Contains(said.String(), "copies.no-timer") {
+		t.Error(code, said.String())
+	}
+	release()
 
 	b.want("context delete --name demo --abandon", 2, "This gets lost", "the copy of GitRepository/shared with its history, commit "+second[:12])
 	left := b.Host.Private("demo") + "/0123456789abcdef/read"

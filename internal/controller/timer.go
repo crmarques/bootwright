@@ -58,18 +58,21 @@ func (h Host) instance(context string) string {
 }
 
 // KeepTimer brings the timer of a context to the state that it must have (COPIES-6). The function says whether the
-// timer is wanted, while no other command adds or removes a context. An error is only a note: the platform never needs
-// the timer.
+// timer is wanted, while no other command adds or removes a context. An interrupt ends only the wait for that. An error is
+// only a note: the platform never needs the timer.
 func (h Host) KeepTimer(ctx context.Context, name string, wanted func() (bool, error)) error {
 	waits, cancel := context.WithTimeoutCause(ctx, turn, errors.New("another command adds or removes a context, and does not end"))
 	defer cancel()
-	release, err := (store.Store{Base: h.Base()}).Exclusive(waits)
+	release, err := (store.Store{Base: h.Base()}).ExclusiveIfThere(waits)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // `controller uninstall` was faster, and left nothing
+	}
 	if err != nil && ctx.Err() == nil && waits.Err() != nil {
 		err = context.Cause(waits)
 	}
 	if err == nil {
 		defer release()
-		ctx, cancel := context.WithTimeoutCause(ctx, turn, errors.New("it does not end"))
+		ctx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), turn, errors.New("it does not end"))
 		defer cancel()
 		var want bool
 		if want, err = wanted(); err == nil && want {
@@ -97,15 +100,9 @@ func (h Host) startTimer(ctx context.Context, name string) error {
 		}
 	}
 	// A fetch of the timer can end after a newer build came to its place. It leaves these files alone.
-	running, err := os.Readlink(h.Root + "/proc/self/exe")
-	if err != nil {
+	if own, err := h.byTimer(); err != nil {
 		return err
-	}
-	place, err := filepath.EvalSymlinks(h.started())
-	if err != nil {
-		return err
-	}
-	if filepath.Dir(running) != place {
+	} else if !own {
 		if err := h.writeTimer(ctx); err != nil {
 			return err
 		}
@@ -117,6 +114,19 @@ func (h Host) startTimer(ctx context.Context, name string) error {
 		}
 	}
 	return h.systemctl(ctx, "enable", "--now", unit)
+}
+
+// byTimer says whether this process is a fetch that a timer has started.
+func (h Host) byTimer() (bool, error) {
+	running, err := os.Readlink(h.Root + "/proc/self/exe")
+	if err != nil {
+		return false, err
+	}
+	place, err := filepath.EvalSymlinks(h.started())
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return filepath.Dir(running) == place, err
 }
 
 // writeTimer writes what all timers share, as far as it is not there.
@@ -164,6 +174,14 @@ func (h Host) stopTimers(ctx context.Context, names ...string) error {
 			continue
 		}
 		if err := h.systemctl(ctx, "disable", "--now", timer+name+".timer"); err != nil {
+			return err
+		}
+		// A fetch that waits for its server would go on without its unit. When this is that fetch, it ends by itself.
+		own, err := h.byTimer()
+		if err == nil && !own {
+			err = h.systemctl(ctx, "stop", timer+name+".service")
+		}
+		if err != nil {
 			return err
 		}
 		// A fetch that failed would stay in the list of failed units. Most did not.

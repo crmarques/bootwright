@@ -164,16 +164,27 @@ func (s Store) create(ctx context.Context, name, id string, repo *git.Repo, fill
 
 // Exclusive makes the base folder and lets one command at a time add or remove a context. It waits for its turn.
 func (s Store) Exclusive(ctx context.Context) (release func(), err error) {
+	return s.exclusive(ctx, true)
+}
+
+// ExclusiveIfThere does the same for a command that must not make the base folder. Without it, the error is fs.ErrNotExist.
+func (s Store) ExclusiveIfThere(ctx context.Context) (release func(), err error) {
+	return s.exclusive(ctx, false)
+}
+
+func (s Store) exclusive(ctx context.Context, makes bool) (release func(), err error) {
 	if !filepath.IsAbs(s.Base) {
 		return nil, fmt.Errorf("%q is no absolute path", s.Base)
 	}
 	path := filepath.Join(s.Base, "lock")
 	for ctx.Err() == nil {
-		if err := os.MkdirAll(s.contexts(), 0o700); err != nil {
-			return nil, err
+		if makes {
+			if err := os.MkdirAll(s.contexts(), 0o700); err != nil {
+				return nil, err
+			}
 		}
 		f, err := openPrivate(path, unix.O_RDWR|unix.O_CREAT)
-		if errors.Is(err, fs.ErrNotExist) {
+		if makes && errors.Is(err, fs.ErrNotExist) {
 			continue // the folder has just gone
 		}
 		if err != nil {

@@ -130,8 +130,13 @@ func (s *session) keepTimer(err error) {
 	if name == "" || err != nil && !s.began && !fetches {
 		return
 	}
-	// An interrupt ends the command, but not in the middle of this.
-	if err := s.Host.KeepTimer(context.WithoutCancel(s.ctx), name, func() (bool, error) { return s.hasRepository(name) }); err != nil {
+	ctx := s.ctx
+	if !fetches {
+		ctx = context.WithoutCancel(ctx) // an interrupt ends the command, but not this
+	}
+	err = s.Host.KeepTimer(ctx, name, func() (bool, error) { return s.hasRepository(name) })
+	// Who stops a fetch can have the lock that this needs. The next fetch does it.
+	if err != nil && (!fetches || ctx.Err() == nil) {
 		e := fail.All(err)[0]
 		e.Next = cmp.Or(e.Next, "Remove the cause that the message names, then run `bootwright context fetch --context "+name+"`.")
 		s.notes = append(s.notes, e)

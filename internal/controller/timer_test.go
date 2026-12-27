@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -35,6 +36,7 @@ esac
 	runs(t, h, h.Root+"/home/op/bootwright")
 	ok(t, os.MkdirAll(h.Root+"/usr/local", 0o755))
 	ok(t, os.MkdirAll(h.Root+"/etc/systemd/system", 0o755))
+	ok(t, os.MkdirAll(h.Base()+"/contexts", 0o700))
 	return h
 }
 
@@ -212,8 +214,56 @@ func TestAnUninstallRemovesTheTimer(t *testing.T) {
 	if calls := asked(t, h); !slices.Contains(calls, "disable --now bootwright-copies@lab.timer") {
 		t.Error(calls)
 	}
+	// A fetch that the timer had started ends only now.
+	ok(t, h.KeepTimer(t.Context(), "lab", always(false)))
 	if folders, err := h.Leftovers(); err != nil || folders != nil {
 		t.Error(folders, err)
+	}
+}
+
+// Without its unit, a fetch that waits for a server would go on, and end as a failed unit that nobody knows.
+//
+// Proves: COPIES-3, COPIES-6
+func TestAFetchThatRunsEndsWithItsTimer(t *testing.T) {
+	h := timed(t)
+	ok(t, h.KeepTimer(t.Context(), "lab", always(true)))
+	asked(t, h)
+	ok(t, h.KeepTimer(t.Context(), "lab", always(false)))
+	if calls := asked(t, h); !slices.Equal(calls, []string{"disable --now bootwright-copies@lab.timer", "stop bootwright-copies@lab.service",
+		"reset-failed bootwright-copies@lab.service", "daemon-reload"}) {
+		t.Fatal(calls)
+	}
+
+	// The fetch itself found that nobody wants it any more. Its end is near, and it cannot wait for that.
+	ok(t, h.KeepTimer(t.Context(), "lab", always(true)))
+	asked(t, h)
+	runs(t, h, h.Root+"/usr/local/libexec/bootwright/bootwright")
+	ok(t, h.KeepTimer(t.Context(), "lab", always(false)))
+	if calls := asked(t, h); slices.Contains(calls, "stop bootwright-copies@lab.service") || !slices.Contains(calls, "daemon-reload") {
+		t.Fatal(calls)
+	}
+}
+
+// Who stops a fetch has the lock that the fetch would wait for. But what has begun comes to its end.
+//
+// Proves: COPIES-3, COPIES-6
+func TestAnInterruptEndsOnlyTheWait(t *testing.T) {
+	h := timed(t)
+	release, err := (store.Store{Base: h.Base()}).Exclusive(t.Context())
+	ok(t, err)
+	ctx, interrupt := context.WithCancel(t.Context())
+	time.AfterFunc(100*time.Millisecond, interrupt)
+	begun := time.Now()
+	wantCode(t, h.KeepTimer(ctx, "lab", always(true)), "copies.no-timer", "lab")
+	if took := time.Since(begun); took > 10*time.Second {
+		t.Error("it waits on:", took)
+	}
+	release()
+
+	ctx, interrupt = context.WithCancel(t.Context())
+	ok(t, h.KeepTimer(ctx, "lab", func() (bool, error) { interrupt(); return true, nil }))
+	if calls := asked(t, h); !slices.Equal(calls, []string{"daemon-reload", "enable --now bootwright-copies@lab.timer"}) {
+		t.Fatal(calls)
 	}
 }
 
