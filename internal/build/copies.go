@@ -45,10 +45,15 @@ func (b *Builder) FetchCopies(ctx context.Context, egress Egress) (notes []*fail
 			names = append(names, name)
 		}
 	}
-	// One after the other, because the proxy belongs to the input of each record.
+	if len(names) == 0 {
+		return nil, nil
+	}
 	sources, problems := make([]*origin, len(names)), make([]error, len(names))
+	blocked := b.wayOut(ctx, egress)
 	for i, name := range names {
-		sources[i], problems[i] = b.origin(ctx, name, egress)
+		if problems[i] = blocked; blocked == nil {
+			sources[i], problems[i] = b.origin(ctx, name)
+		}
 	}
 	found := make([]*fail.Error, len(names))
 	err = parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
@@ -203,8 +208,25 @@ type origin struct {
 	login keyring.Value
 }
 
+// wayOut takes the proxy from the input of the last `apply` or `capture` (NETWORKS-42): it can be newer than a repository.
+func (b *Builder) wayOut(ctx context.Context, egress Egress) error {
+	states, err := b.Context.States(ctx)
+	if err != nil {
+		return err
+	}
+	if len(states) == 0 {
+		return errors.New("the context has a record, but no state")
+	}
+	s, err := b.former(ctx, states[0].Commit)
+	if err != nil {
+		return unusable(states[0].Commit, "of the last `apply` or `capture`", err)
+	}
+	b.Calls.Proxy, b.Authority, err = egress(s.model, b.ring)
+	return err
+}
+
 // origin takes the address from the input of the record, because that of the operator can be broken now.
-func (b *Builder) origin(ctx context.Context, name string, egress Egress) (*origin, error) {
+func (b *Builder) origin(ctx context.Context, name string) (*origin, error) {
 	commit := b.records["GitRepository/"+name].Known.Commit
 	s, err := b.former(ctx, commit)
 	var object *input.Object
@@ -214,15 +236,16 @@ func (b *Builder) origin(ctx context.Context, name string, egress Egress) (*orig
 		}
 	}
 	if err != nil {
-		e := fail.New("build.failed", "The input of the commit %.12s, with which this repository was built, cannot be used: %v.", commit, err)
-		e.Next = "Use the build of Bootwright that worked with this input."
-		return nil, e
-	}
-	if b.Calls.Proxy, b.Authority, err = egress(s.model, b.ring); err != nil {
-		return nil, err
+		return nil, unusable(commit, "with which this repository was built", err)
 	}
 	r, read, _ := (&try{Builder: b, source: s}).address(object)
 	return &origin{r, read}, nil
+}
+
+func unusable(commit, what string, err error) error {
+	e := fail.New("build.failed", "The input of the commit %.12s, %s, cannot be used: %v.", commit, what, err)
+	e.Next = "Use the build of Bootwright that worked with this input."
+	return e
 }
 
 func (b *Builder) fetch(ctx context.Context, from *origin, known string) error {

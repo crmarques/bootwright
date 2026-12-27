@@ -531,26 +531,51 @@ func TestNoLoginStaysAfterAKill(t *testing.T) {
 	}
 }
 
-// The proxy belongs to the input of the record.
+// The proxy is that of the last `apply` or `capture`, also when the repository is older than the proxy. What the operator
+// has not applied yet does not count.
 //
 // Proves: COPIES-1, NETWORKS-42
 func TestFetchTakesTheProxyOfTheInput(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.build()
-	build, err := files()
-	w.must(err)
-	b, err := New(Settings{Context: w.Store(), Command: "context fetch", Files: build, Calls: &call.Place{Context: w.name, Private: w.path("private"), Large: w.Store().CopiesWork()}})
-	w.must(err)
-	defer b.Drop()
-	notes, err := b.FetchCopies(t.Context(), func(m *input.Model, ring keyring.Ring) (call.Proxy, []byte, error) {
-		if m.Object("GitServer", "outside") == nil || len(ring) == 0 {
-			t.Error("this is not the input of the record")
+	proxy := func(address string) {
+		w.Input(func(files map[string]string) {
+			files["input-files/services/proxy.yaml"] = "apiVersion: bootwright.io/v1alpha1\nkind: Proxy\nmetadata:\n  name: way-out\nspec:\n  httpsProxy: " + address + "\n"
+		})
+	}
+	fetch := func(want string) (behind []string) {
+		t.Helper()
+		build, err := files()
+		w.must(err)
+		b, err := New(Settings{Context: w.Store(), Command: "context fetch", Files: build, Calls: &call.Place{Context: w.name, Private: w.path("private"), Large: w.Store().CopiesWork()}})
+		w.must(err)
+		defer b.Drop()
+		notes, err := b.FetchCopies(t.Context(), func(m *input.Model, ring keyring.Ring) (p call.Proxy, authority []byte, err error) {
+			if o := m.Object("Proxy", "way-out"); o != nil {
+				p.HTTPS = o.Text("spec.httpsProxy")
+			}
+			if p.HTTPS != want || len(ring) == 0 {
+				t.Errorf("the proxy is %q, not %q", p.HTTPS, want)
+			}
+			return p, nil, nil
+		})
+		w.must(err)
+		for _, note := range notes {
+			behind = append(behind, note.Object)
 		}
-		return call.Proxy{HTTPS: "http://127.0.0.1:1"}, nil, nil
-	})
-	w.must(err)
-	if len(notes) != 1 || notes[0].Object != "GitRepository/shared" {
-		t.Error("only the server of others is behind the proxy:", notes)
+		return behind
+	}
+	if behind := fetch(""); len(behind) != 0 {
+		t.Error(behind)
+	}
+	proxy("http://127.0.0.1:1")
+	if behind := fetch(""); len(behind) != 0 {
+		t.Error("nobody applied it yet:", behind)
+	}
+	w.build()
+	proxy("http://127.0.0.1:2")
+	if behind := fetch("http://127.0.0.1:1"); !slices.Equal(behind, []string{"GitRepository/shared"}) {
+		t.Error("only the server of others is behind the proxy:", behind)
 	}
 }
