@@ -262,7 +262,7 @@ func TestNoLoginStaysAfterAKill(t *testing.T) {
 	b, err := New(Settings{Context: about, Command: "context fetch", Calls: &call.Place{Context: w.name, Private: w.path("private"), Large: about.CopiesWork()}})
 	w.must(err)
 	w.must(w.store().Delete(t.Context(), w.name, about.ID, slices.Sorted(maps.Keys(b.records)), true))
-	if _, _, _, err := b.room([]byte("x")); err == nil || len(w.private()) != 0 {
+	if _, _, _, err := b.Calls.Room(); err == nil || len(w.private()) != 0 {
 		t.Error("the login of a deleted context:", err, w.private())
 	}
 	if left, err := os.ReadDir(w.path("store/contexts")); err != nil || len(left) != 0 {

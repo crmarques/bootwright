@@ -29,6 +29,37 @@ type room struct {
 }
 
 func (p *Place) room() (*room, error) {
+	r, err := p.locked()
+	if err != nil {
+		return nil, err
+	}
+	for _, folder := range []string{r.private + "/secrets", r.private + "/private", r.large + "/work", r.large + "/home", r.large + "/cache", r.large + "/tmp"} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			return nil, errors.Join(err, r.remove())
+		}
+	}
+	return r, nil
+}
+
+// Room gives two folders to work that is no call and needs no lock of the context, such as a fetch: one in memory for a
+// login, and one on the disk for what comes from a server, because nobody watches how much that is. A command that begins
+// meanwhile leaves them alone, and after a kill the next one removes them, as those of a call. It makes Large and the folder
+// around it, and none above: that is a context, and somebody can delete it now.
+func (p *Place) Room() (private, large string, remove func() error, err error) {
+	r, err := p.locked()
+	if err != nil {
+		return "", "", nil, err
+	}
+	for _, folder := range []string{filepath.Dir(p.Large), p.Large, r.large} {
+		if err := os.Mkdir(folder, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return "", "", nil, errors.Join(err, r.remove())
+		}
+	}
+	return r.private, r.large, r.remove, nil
+}
+
+// locked makes the private folder of a room, with its lock.
+func (p *Place) locked() (*room, error) {
 	if err := os.MkdirAll(p.Private, 0o700); err != nil {
 		return nil, err
 	}
@@ -48,15 +79,9 @@ func (p *Place) room() (*room, error) {
 			return nil, err
 		}
 		// Another command can clean up between the two steps and take the folder away.
-		if r.lock = tryLock(r.private); r.lock == nil {
-			continue
+		if r.lock = tryLock(r.private); r.lock != nil {
+			return r, nil
 		}
-		for _, folder := range []string{r.private + "/secrets", r.private + "/private", r.large + "/work", r.large + "/home", r.large + "/cache", r.large + "/tmp"} {
-			if err := os.MkdirAll(folder, 0o700); err != nil {
-				return nil, errors.Join(err, r.remove())
-			}
-		}
-		return r, nil
 	}
 	return nil, fmt.Errorf("no folder below %s can be locked", p.Private)
 }

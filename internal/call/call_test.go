@@ -570,6 +570,37 @@ func TestManyCallsAtTheSameTime(t *testing.T) {
 	all.Wait()
 }
 
+// Work that is no call has the same folders, as long as it lives.
+//
+// Proves: CONTROLLER-82
+func TestRoom(t *testing.T) {
+	p := place(t)
+	p.Large = filepath.Join(p.Large, "context", "copies", "work")
+	if _, _, _, err := p.Room(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a context that is gone comes back:", err)
+	}
+	if err := os.Mkdir(filepath.Dir(filepath.Dir(p.Large)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	private, large, remove, err := p.Room()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{private, large} {
+		if err := errors.Join(p.CleanUp(), os.WriteFile(filepath.Join(folder, "file"), nil, 0o600)); err != nil {
+			t.Error("another command takes the folder away:", err)
+		}
+	}
+	if err := remove(); err != nil {
+		t.Error(err)
+	}
+	for _, folder := range []string{p.Private, p.Large} {
+		if left, err := os.ReadDir(folder); err != nil || len(left) > 0 {
+			t.Error("it stays:", left, err)
+		}
+	}
+}
+
 func TestWhatCannotRun(t *testing.T) {
 	c := module(t, "create", "")
 	p := place(t)
@@ -593,6 +624,9 @@ func TestWhatCannotRun(t *testing.T) {
 	c.Limit = time.Minute
 	p = &Place{Private: "/proc", Large: t.TempDir()}
 	if _, err := p.Run(t.Context(), c); err == nil || !strings.Contains(err.Error(), "not in memory") {
+		t.Error(err)
+	}
+	if _, _, _, err := p.Room(); err == nil || !strings.Contains(err.Error(), "not in memory") {
 		t.Error(err)
 	}
 }

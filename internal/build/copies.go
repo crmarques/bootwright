@@ -2,18 +2,13 @@ package build
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
@@ -111,12 +106,15 @@ func (b *Builder) fetch(ctx context.Context, from *origin, known string) error {
 	if len(password) == 0 {
 		return fail.New("secrets.value-missing", "The keyring has no login that reads this repository.")
 	}
-	login, folder, remove, err := b.room(password)
+	private, large, remove, err := b.Calls.Room()
 	if err != nil {
 		return err
 	}
 	defer remove()
-	from.Read, from.Folder = handover.Login{User: user, File: login}, folder
+	from.Read, from.Folder = handover.Login{User: user, File: filepath.Join(private, "read")}, large
+	if err := os.WriteFile(from.Read.File, password, 0o600); err != nil {
+		return err
+	}
 	kept, err := b.Context.CopyRepository(ctx)
 	if err != nil {
 		return err
@@ -124,48 +122,4 @@ func (b *Builder) fetch(ctx context.Context, from *origin, known string) error {
 	return from.Fetch(ctx, kept, known, func(commit string, repo *git.Repo) error {
 		return b.Context.KeepCopy(ctx, from.Name, known, commit, repo)
 	})
-}
-
-// room makes the two folders of a fetch: in memory for the login, and on the disk for what comes from the server, because
-// nobody watches how much that is. They look like those of a call (call.Place.CleanUp). While this process has the lock,
-// a command that begins leaves them alone. After a kill, the next command removes the login, and the next fetch the rest.
-func (b *Builder) room(password []byte) (login, folder string, remove func(), err error) {
-	if err := os.MkdirAll(b.Calls.Private, 0o700); err != nil {
-		return "", "", nil, err
-	}
-	for {
-		random := make([]byte, 8)
-		rand.Read(random)
-		id := hex.EncodeToString(random)
-		private := filepath.Join(b.Calls.Private, id)
-		if err := os.Mkdir(private, 0o700); err != nil {
-			return "", "", nil, err
-		}
-		lock, err := git.LockFolder(private, unix.LOCK_EX)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // another command has just cleaned up
-		}
-		if err != nil {
-			return "", "", nil, errors.Join(err, os.Remove(private))
-		}
-		held, err := lock.Stat()
-		if now, gone := os.Stat(private); err != nil || gone != nil || !os.SameFile(held, now) {
-			lock.Close()
-			continue
-		}
-		login, folder = filepath.Join(private, "read"), filepath.Join(b.Calls.Large, id)
-		remove = func() { os.RemoveAll(folder); os.RemoveAll(private); lock.Close() }
-		// One after the other: the folder of a context that was deleted must not come back.
-		for _, path := range []string{filepath.Dir(b.Calls.Large), b.Calls.Large, folder} {
-			if err = os.Mkdir(path, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-				remove()
-				return "", "", nil, err
-			}
-		}
-		if err := os.WriteFile(login, password, 0o600); err != nil {
-			remove()
-			return "", "", nil, err
-		}
-		return login, folder, remove, nil
-	}
 }
