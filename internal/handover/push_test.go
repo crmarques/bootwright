@@ -265,15 +265,21 @@ func TestPushOnTopOfTheCopy(t *testing.T) {
 		return p
 	}
 
-	// Nothing is new, so the branch is the copy.
+	// Nothing is new, so the branch is the copy. The record has it before the server, also when the command is killed then.
 	s := startServer(t)
 	var known []string
+	died := errors.New("the process was killed")
+	p := again(&known)
+	p.Announce = func(commit string) error { known = append(known, commit); return died }
+	if _, err := s.repository().Push(ctx, p); !errors.Is(err, died) || s.head() != "" || !slices.Equal(known, []string{copied}) {
+		t.Fatal(err, s.head(), known)
+	}
+	known = nil
 	if commit := mustPush(t, s.repository(), again(&known)); commit != copied || s.head() != copied || !slices.Equal(known, []string{copied}) {
 		t.Errorf("got %s, announced %v, the copy is %s", commit, known, copied)
 	}
 
 	// A new run adds its folder. The copy and this commit come at once, also after the command was killed in between.
-	died := errors.New("the process was killed")
 	s = startServer(t)
 	known = nil
 	more := func(known *[]string) Push {
@@ -281,7 +287,7 @@ func TestPushOnTopOfTheCopy(t *testing.T) {
 		p.Parts["b/common/one"] = map[string][]byte{"b/common/one/y.yaml": []byte("b: 1")}
 		return p
 	}
-	p := more(&known)
+	p = more(&known)
 	keep := p.Announce
 	p.Announce = func(commit string) error { return errors.Join(keep(commit), died) }
 	if _, err := s.repository().Push(ctx, p); !errors.Is(err, died) || s.head() != "" {

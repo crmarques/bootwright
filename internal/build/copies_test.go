@@ -386,6 +386,41 @@ func TestNothingTakesBackWhatPeopleChanged(t *testing.T) {
 	}
 }
 
+// People commit, and then the repository gets its push again, which has nothing to add. So the record takes their commit
+// as the last one of the branch, but the input still lacks it. The same holds when the push brings the copy back.
+//
+// Proves: COPIES-8, COPIES-9, GIT-89, GIT-91
+func TestACommitOfPeopleStaysTheirs(t *testing.T) {
+	t.Parallel()
+	const unit, run, engine = "GitRepository/shared", "AddonBinding/consumer on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west"
+	w := newWorld(t)
+	w.build()
+	w.works("destroy", run, engine)
+	for name, before := range map[string]func(){
+		"the branch":        func() {},
+		"the copy put back": func() { buildtest.Git(w, w.path("git/teams/shared.git"), "update-ref", "-d", "refs/heads/main") },
+	} {
+		w.people("teams/shared", map[string]string{"apps/new.yaml": name + "\n"})
+		w.fetched(nil)
+		known, theirs := w.copy("shared").Input, w.copy("shared").Commit
+		before()
+		record := w.record(unit)
+		record.State = store.Working // `apply` was killed
+		w.Write(func(writer *store.Writer) error { return writer.Put(record) })
+		w.build(unit)
+		w.fetched(nil)
+		if w.tip("teams/shared") != theirs || w.record(unit).Outputs["commit"] != theirs || w.copy("shared").Input != known {
+			t.Errorf("%s: the input lacks %s, and the copy says %+v", name, theirs, w.copy("shared"))
+		}
+		w.refused("git.behind", "apply", run)
+	}
+	w.forget(unit)
+	w.refused("git.behind", "plan", unit)
+	w.copied("shared")
+	w.input()
+	w.build()
+}
+
 // A run that is built again compares the branch with the record. When the server is silent, the copy says what is there.
 //
 // Proves: GIT-89, GIT-91, BUILD-2
@@ -824,7 +859,7 @@ func TestAPushThatNeverArrives(t *testing.T) {
 	first, bare := w.tip("teams/shared"), w.path("git/teams/shared.git")
 	w.input()
 	w.must(os.WriteFile(bare+"/hooks/pre-receive", []byte("#!/bin/sh\nexit 1\n"), 0o755))
-	if r := w.run(t.Context(), "apply"); r.code(unit) != "git.refused" || len(Pushed(w.record(unit))) < 3 {
+	if r := w.run(t.Context(), "apply"); r.code(unit) != "git.refused" || len(Pushed(w.record(unit))) < 2 {
 		t.Fatal("the server refuses the push:", r.failures(), w.record(unit).Outputs)
 	}
 	w.must(os.Remove(bare + "/hooks/pre-receive"))

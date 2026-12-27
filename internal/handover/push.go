@@ -27,10 +27,10 @@ type Push struct {
 	Runs    []string                     // that get their content now, and that need this repository
 	Base    fs.FS                        // `gitops-repos/<name>/`, or nil
 	Parts   map[string]map[string][]byte // per folder or file, what it holds, by path in the repository
-	Known   []string                     // each commit that the record has: announced, pushed or captured
+	Known   []string                     // the commits of the record: announced or captured
 	First   bool                         // the record has no push: a new branch, or one that is the copy, gets the whole content
 	Stands  []string                     // the folders and files that the first commit takes from the copy as they are (COPIES-10)
-	// Announce returns when the commit is in the record.
+	// Announce returns when the commit is in the record. It gets each one that Bootwright makes, or that has this content.
 	Announce func(commit string) error
 	// Older refuses a branch that is older than the copy (GIT-91). It may be nil.
 	Older func(ctx context.Context, head string) error
@@ -158,7 +158,8 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 			return "", err
 		}
 		var changes []git.Change
-		switch same := maps.EqualFunc(whole, there, file.same); {
+		same := maps.EqualFunc(whole, there, file.same)
+		switch {
 		case same && head != "":
 			return head, announce(head)
 		case same: // the copy goes there as it is
@@ -183,8 +184,10 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 				return "", err
 			}
 		}
-		if err := announce(commit); err != nil {
-			return "", err
+		if same || commit != from { // else it is a commit of people, and the input can lack what they changed (COPIES-9)
+			if err := announce(commit); err != nil {
+				return "", err
+			}
 		}
 		target := commit + ":refs/heads/" + w.Branch
 		if _, err := w.git(ctx, w.Write, nil, "push", "--quiet", "--dry-run", w.URL, target); err == nil {

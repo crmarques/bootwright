@@ -309,10 +309,11 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	})
 }
 
-// Pushed gives each commit that the record of a repository knows: announced, pushed or captured (GIT-91).
+// Pushed gives the commits of a repository whose content the input has: Bootwright made or announced them, or `capture`
+// took them (GIT-89, COPIES-9). The one that the last push found on the branch can be a commit of people.
 func Pushed(r store.Record) (commits []string) {
 	all, _ := r.Outputs["commits"].([]any)
-	for _, one := range append(slices.Clone(all), r.Outputs["commit"]) {
+	for _, one := range all {
 		if commit, ok := one.(string); ok {
 			commits = append(commits, commit)
 		}
