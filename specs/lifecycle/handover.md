@@ -45,8 +45,8 @@ them with the tools of the vendor.
 ### Repositories
 
 - **HANDOVER-4** The first push to a repository MUST go only to a branch that does
-  not exist or that holds exactly what Bootwright pushed before. Else it refuses
-  (`handover.not-empty`). Bootwright never pushes with force and never rewrites
+  not exist, that holds exactly what Bootwright pushed before, or that goes on from the
+  [copy](copies.md) of this repository. Else it refuses (`handover.not-empty`). Bootwright never pushes with force and never rewrites
   history.
 - **HANDOVER-5** Once a repository was pushed, its content on the server MUST count
   as the truth. A later hand-over adds the folders of new runs and changes no
