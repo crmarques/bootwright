@@ -157,7 +157,8 @@ and the new one does not know it.
   is new, because Git or a person may have changed the rest since. For the same reason GIT-89
   holds for it too, and its programs get the values that its folder in `gitops-repos/` has,
   not those of its binding. A value that comes from another run (`from`) is the new one of
-  that run. When the folder has another one, a note names both. An engine does what BUILD-20 says
+  that run. When the folder has another one, a note names both. A member of a group that is
+  new to a workload, or was built again, gets every Secret. An engine does what BUILD-20 says
   with every repository that it reads, also when no add-on is new. A run whose engine file
   the new repository lacks, because nobody captured it, is handed over once more.
 - **BUILD-23** A unit that is connected again MUST stay `done`, also after a failure or an

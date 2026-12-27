@@ -52,7 +52,7 @@ is a state that is `captured`: true, but never built.
   checked out branch, as the account of the operator, and mark the commit. It
   refuses to start with uncommitted changes (`input.uncommitted`).
 - **CAPTURE-7** The records MUST take the new input as `known`, with its needs, and keep
-  `built`. So `apply` afterwards finds nothing to do, and `state show` names what was
+  `built`. So `apply` afterwards finds nothing to do but to connect again (BUILD-21), and `state show` names what was
   never built, also each platform repository whose content was only captured.
 - **CAPTURE-8** A value that is secret MUST NOT enter a file. A changed login
   looks like a thing that does not answer. So the note of such a thing names each Secret
