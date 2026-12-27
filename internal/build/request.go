@@ -304,6 +304,9 @@ func (t *try) keep(unit string, outputs map[string]any, secret func(string) (str
 		err := t.changeRing(func(ring keyring.Ring) error {
 			for name, files := range hidden {
 				key, spec := secret(name)
+				if old, there := ring[key]; there && old.From != unit && t.Action == plan.Connect { // SECRETS-114
+					continue
+				}
 				values := map[string][]byte{}
 				for part, one := range files {
 					if part == "" { // a single file, for a type whose parts are free

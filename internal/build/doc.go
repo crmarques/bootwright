@@ -5,8 +5,8 @@
 // Look and LookAway find out what a command does and change nothing. Apply and Destroy then do it. A Builder without a
 // Writer changes nothing at all.
 //
-// The Notes of Look hold what will stop a unit, such as a machine that is on, why an earlier try gets lost, and each
-// service of others that gives no answer: `apply` still builds the others.
+// The Notes of Look hold what will stop a unit, such as a machine that is on, why an earlier try gets lost, each service of
+// others that gives no answer, and each value of the operator that stays: `apply` still builds the others.
 //
 // # Inside
 //

@@ -19,6 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/kube/kubetest"
 	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/keyring"
 )
 
 const (
@@ -235,6 +236,56 @@ func TestALinkThatFails(t *testing.T) {
 	w.connected()
 	if after := w.record(probeOnWest); after.Error != nil {
 		t.Errorf("the old error stays: %+v", after.Error)
+	}
+}
+
+// The operator has replaced what the probe gave, and then the storage is lost. The probe stands, so its value is no reason to
+// stop the build, and certainly none to remove it. The value stays, and a note names it. Only a probe that is built again
+// is refused.
+//
+// Proves: SECRETS-114, SECRETS-117, BUILD-22
+func TestAValueOfTheOperatorStaysWhenItsUnitIsConnected(t *testing.T) {
+	t.Parallel()
+	const key = "probe@west/check/token"
+	w := newWorld(t)
+	w.build()
+	w.Ring(func(ring keyring.Ring) error {
+		return ring.Set(key, keyring.Spec{Type: "opaque", Parts: []string{"token"}}, map[string][]byte{"token": []byte("of-the-operator")})
+	})
+	w.loseStorage()
+	w.Change("probe/KubernetesCluster/west", in{"token": buildtest.ID()})
+	w.fresh("calls")
+	for _, command := range []string{"plan", "apply"} {
+		r := w.run(t.Context(), command)
+		if r.failures() != "" {
+			t.Fatalf("`%s`: %s", command, r.failures())
+		}
+		at := slices.IndexFunc(r.Notes, func(e *fail.Error) bool { return e.Code == "secrets.value-invalid" })
+		if at < 0 || r.Notes[at].Object != probeOnWest || !strings.Contains(r.Notes[at].Message, "`"+key+"`") || strings.Contains(r.Notes[at].Next, "destroy") {
+			t.Errorf("`%s` notes %+v", command, r.Notes)
+		}
+	}
+	if calls := w.called(probeOnWest); !slices.Equal(calls, []string{probeOnWest + " program"}) {
+		t.Errorf("the calls of the probe are %q", calls)
+	}
+	if v := w.Value(key); v.From != keyring.Operator || string(v.Parts["token"]) != "of-the-operator" || !slices.Contains(w.record(probeOnWest).Secrets, key) {
+		t.Errorf("the value is from %q now, and the record names %q", v.From, w.record(probeOnWest).Secrets)
+	}
+	token := w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "consumer", Name: "token"})
+	if got := kube.Text(token, "data.token"); got != base64.StdEncoding.EncodeToString([]byte("of-the-operator")) {
+		t.Errorf("the consumer has the token %q", got)
+	}
+	if left := w.connects(); left != nil {
+		t.Errorf("these still wait: %q", left)
+	}
+
+	w.Write(func(writer *store.Writer) error {
+		r := w.record(probeOnWest)
+		r.State, r.HandedOver, r.Error = store.Failed, time.Time{}, &store.Failure{Code: "demo.failed", Message: "It failed."}
+		return writer.Put(r)
+	})
+	if r := w.run(t.Context(), "plan"); r.Code != "secrets.value-invalid" {
+		t.Errorf("a unit that is built again is not refused: %s", r.failures())
 	}
 }
 

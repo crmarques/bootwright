@@ -192,7 +192,8 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 		w.Notes = append(w.Notes, e)
 	}
 	older, moved := b.stale(ctx, w)
-	problems := slices.Concat(b.values(w), b.overwrites(w), b.images(ctx, w), b.duplicates(w), older)
+	taken, kept := b.overwrites(w)
+	problems := slices.Concat(b.values(w), taken, b.images(ctx, w), b.duplicates(w), older)
 	services, refused := b.outside(ctx, w)
 	if refused {
 		problems = append(problems, services...)
@@ -200,7 +201,7 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	if err := caused(ctx, problems.Err()); err != nil {
 		return nil, err
 	}
-	w.Notes = append(append(w.Notes, services...), moved...)
+	w.Notes = slices.Concat(w.Notes, kept, services, moved)
 	notes := make([]fail.List, len(p.Units))
 	err = parallel.Each(ctx, len(p.Units), func(ctx context.Context, i int) error {
 		if u := p.Units[i]; u.Action != plan.Skip && u.Action != plan.Connect && b.answers(u) {
@@ -313,9 +314,9 @@ func Specs(model *input.Model) (map[string]keyring.Spec, error) {
 	return specs, nil
 }
 
-// overwrites refuses a unit that would give a value that is there already from somebody else (SECRETS-114).
-func (b *Builder) overwrites(w *Work) fail.List {
-	var problems fail.List
+// overwrites refuses a unit that would give a value that is there already from somebody else (SECRETS-114). One that is only
+// connected again stands, and leaves that value as it is: see keep. So this is only a note.
+func (b *Builder) overwrites(w *Work) (problems, notes fail.List) {
 	for _, u := range w.Units {
 		if u.Action == plan.Skip || u.Action == plan.Extend {
 			continue
@@ -329,7 +330,15 @@ func (b *Builder) overwrites(w *Work) fail.List {
 			gives[one.key] = !one.free
 		}
 		for _, name := range slices.Sorted(maps.Keys(gives)) {
-			if v := b.ring[name]; gives[name] && v.Parts != nil && v.From != u.ID {
+			v := b.ring[name]
+			if !gives[name] || v.Parts == nil || v.From == u.ID {
+				continue
+			}
+			if u.Action == plan.Connect {
+				e := fail.New("secrets.value-invalid", "it gives the value `%s`, but the keyring has another one since (from: %s). That one stays", name, v.From)
+				e.Object, e.Next = u.ID, "When that one does not work any more, store a good one with `bootwright secret set --name "+name+"`."
+				notes = append(notes, e)
+			} else {
 				e := fail.New("secrets.value-invalid", "it gives the value `%s`, but the keyring has one already (from: %s)", name, v.From)
 				e.Object = u.ID
 				e.Next = "Declare another Secret in the input, and name that one in " + u.ID + "."
@@ -340,7 +349,7 @@ func (b *Builder) overwrites(w *Work) fail.List {
 			}
 		}
 	}
-	return problems
+	return problems, notes
 }
 
 // used gives the objects of these kinds that describe something for a unit with work to do.

@@ -36,7 +36,8 @@ func Free(context *store.Context, model *input.Model) error {
 		return err
 	}
 	w := &Work{Plan: p, source: &source{model: model}}
-	problems := append(b.duplicates(w), b.overwrites(w)...)
+	taken, _ := b.overwrites(w) // all is new here, and nothing is connected again
+	problems := append(b.duplicates(w), taken...)
 	for _, u := range p.Units {
 		if _, known := records[u.ID]; known && u.Object.Kind.Name == "Machine" {
 			e := u.Object.Wrong("", "runbook.recorded", "this context has recorded this machine, so it is there already")
