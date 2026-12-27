@@ -43,7 +43,7 @@ func (b *Builder) FetchCopies(ctx context.Context, egress Egress) (notes []*fail
 	}
 	var names []string
 	for _, unit := range slices.Sorted(maps.Keys(b.records)) {
-		if name, is := strings.CutPrefix(unit, "GitRepository/"); is && len(Pushed(b.records[unit])) > 0 {
+		if name, is := strings.CutPrefix(unit, "GitRepository/"); is && HasPush(b.records[unit]) {
 			names = append(names, name)
 		}
 	}

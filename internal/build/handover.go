@@ -309,6 +309,9 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	})
 }
 
+// HasPush says whether something was pushed to a repository, or was announced and can have arrived.
+func HasPush(r store.Record) bool { return r.Outputs["commit"] != nil || len(Pushed(r)) > 0 }
+
 // Pushed gives the commits of a repository whose content the input has: Bootwright made or announced them, or `capture`
 // took them (GIT-89, COPIES-9). The one that the last push found on the branch can be a commit of people.
 func Pushed(r store.Record) (commits []string) {

@@ -57,7 +57,7 @@ func (s *session) copies(records map[string]store.Record) (shown rows, old fail.
 	list, err := s.context.Copies(s.ctx)
 	for _, unit := range slices.Sorted(maps.Keys(records)) { // one that no fetch has seen yet
 		name, is := strings.CutPrefix(unit, repositories)
-		if is && err == nil && len(build.Pushed(records[unit])) > 0 && !slices.ContainsFunc(list, func(c store.Copy) bool { return c.Name == name }) {
+		if is && err == nil && build.HasPush(records[unit]) && !slices.ContainsFunc(list, func(c store.Copy) bool { return c.Name == name }) {
 			list = append(list, store.Copy{Name: name})
 		}
 	}

@@ -53,7 +53,7 @@ func (b *Builder) losses(ctx context.Context, gone []*plan.Removal, g *plan.Remo
 	case plan.Physical(g.Object) && g.Object.Get("spec.os.install") != nil:
 		return []string{g.ID + ": root disk " + t.rootDisk()}, nil
 	case g.Object.Kind.Name == "GitRepository":
-		if r, _ := b.record(g.ID); len(Pushed(r)) == 0 {
+		if r, _ := b.record(g.ID); !HasPush(r) {
 			return nil, nil
 		}
 		why, server := t.lastFetch(ctx, g.Object), "GitServer/"+g.Object.Text("spec.serverRef")
