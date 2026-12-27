@@ -2,6 +2,7 @@ package input
 
 import (
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -15,7 +16,6 @@ type span struct {
 	at, text    string
 	first, last netip.Addr // not valid when the text is no range
 	network     *Object    // nil: the binding names none
-	shared      bool
 }
 
 // spans gives the ranges of all runs, in a fixed order.
@@ -29,10 +29,9 @@ func (m *Model) spans() []span {
 			}
 			declared.Schema.Walk(in.Path, in.Value, func(at definition.Spot) {
 				text, ok := at.Value.(string)
-				if fields := at.Schema.AddressRange; ok && fields != nil {
-					s := span{run: run, at: at.Path, text: text, network: run.Binding.refers(yamltext.Key(at.Above, fields[0]))}
+				if field := at.Schema.AddressRange; ok && field != "" {
+					s := span{run: run, at: at.Path, text: text, network: run.Binding.refers(yamltext.Key(at.Above, field))}
 					s.first, s.last = ends(text)
-					s.shared, _ = at.Beside[fields[1]].(bool)
 					found = append(found, s)
 				}
 			})
@@ -103,7 +102,7 @@ func freeRanges(m *loader, say say) {
 	}
 }
 
-// held calls use for each text of a value that is an IP address, alone or with its prefix length.
+// held calls use for each text of a value that is an IP address, alone, with its prefix length or as the host of a URL.
 func held(value any, at string, use func(at string, ip netip.Addr)) {
 	switch v := value.(type) {
 	case map[string]any:
@@ -115,9 +114,12 @@ func held(value any, at string, use func(at string, ip netip.Addr)) {
 			held(one, yamltext.Item(at, i), use)
 		}
 	case string:
+		if u, err := url.Parse(v); err == nil && u.Host != "" {
+			v = u.Hostname()
+		}
 		if ip, err := netip.ParseAddr(v); err == nil {
 			use(at, ip)
-		} else if r, err := netip.ParsePrefix(v); err == nil && r != r.Masked() {
+		} else if r, err := netip.ParsePrefix(v); err == nil && (r != r.Masked() || r.IsSingleIP()) {
 			use(at, r.Addr())
 		}
 	}
@@ -132,8 +134,8 @@ func separateRanges(m *loader, say say) {
 			}
 			if s.run.Target == other.run.Target {
 				say(s.run.Binding, s.at, "the range overlaps `%s` of `%s`", other.text, other.run.ID())
-			} else if s.network != nil && s.network == other.network && !(s.shared && other.shared) {
-				say(s.run.Binding, s.at, "the range overlaps `%s` of `%s`, and not both are marked as shared", other.text, other.run.ID())
+			} else if s.network != nil && s.network == other.network {
+				say(s.run.Binding, s.at, "the range overlaps `%s` of `%s` in the same Network", other.text, other.run.ID())
 			}
 		}
 	}

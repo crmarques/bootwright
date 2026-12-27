@@ -96,7 +96,7 @@ In place of a schema, `true` fits every value and `false` none. So
 | `x-order` | `false` | Nothing. | **Order:** the `x-ref` beside it makes no unit wait. |
 | `x-exclusive` | `true` | Nothing. | **Order:** units whose `x-ref` beside it names the same object run one after the other, also units of different kinds (BUILD-10). |
 | `x-capability-on` | The name of a reference field beside it | Each text of the list is a capability that an add-on `delivers` on the object of that field. | **Order:** the unit waits for these add-ons there. |
-| `x-address-range` | The names of two fields beside it: an `x-ref` to a `Network`, and a boolean | Only in an input of an add-on. The text is a range of addresses that fits the named Network ([networks](../infra/networks.md#ranges-that-an-add-on-gives-out)). The boolean says that clusters share the range. | Nothing. |
+| `x-address-range` | The name of a field beside it with `x-ref: Network` | Only in an input of an add-on. The text is a range of addresses that fits the named Network ([networks](../infra/networks.md#ranges-that-an-add-on-gives-out)). | Nothing. |
 | `x-optional` | `true` | Only on an input or output of an interface: it can be absent. | Nothing. |
 | `x-message` | A text | Nothing. | The message when a value does not fit the schema that holds it (DEFINITIONS-32). |
 

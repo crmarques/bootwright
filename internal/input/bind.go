@@ -61,6 +61,10 @@ func Short(unit string) string {
 // Input gives what the run is built from, and what its record keeps (BUILD-7, BINDINGS-36).
 func (r *Run) Input() map[string]any {
 	inputs, all := map[string]any{}, map[string]any{}
+	schemas := map[string]*definition.Schema{}
+	for _, declared := range r.Addon.Inputs.Values {
+		schemas[declared.Name] = declared.Schema
+	}
 	for name, in := range r.Inputs {
 		for _, o := range in.Objects() {
 			if !o.unit() {
@@ -70,6 +74,8 @@ func (r *Run) Input() map[string]any {
 		}
 		if in.From != nil {
 			inputs[name] = map[string]any{"bindingRef": in.From.Binding.Name, "outputRef": in.Output}
+		} else if schema := schemas[name]; schema != nil {
+			inputs[name] = schema.Canonical(in.Value)
 		} else {
 			inputs[name] = in.Value
 		}

@@ -158,24 +158,33 @@ func TestWrongBindings(t *testing.T) {
 func lan(name, targets string, pools ...string) []string {
 	text := "apiVersion: bootwright.io/v1alpha1\nkind: AddonBinding\nmetadata:\n  name: " + name + "\nspec:\n  addon: balancer\n" +
 		"  targets:\n    kind: KubernetesCluster\n    names: [" + targets + "]\n  inputs:\n    values:\n      pools:\n"
-	for _, pool := range pools {
-		text += "        - {" + pool + "}\n"
+	for i, pool := range pools {
+		text += fmt.Sprintf("        - {name: pool-%d, %s}\n", i, pool)
 	}
 	return []string{"addons/" + name, "", text}
 }
 
-// Proves: DEFINITIONS-39, NETWORKS-45, NETWORKS-46, NETWORKS-47
+// Proves: DEFINITIONS-39, NETWORKS-45, NETWORKS-46, NETWORKS-47, OBJECTS-31
 func TestAddressRanges(t *testing.T) {
 	const machine, guest = "networkRef: machine, ", "networkRef: guest, "
-	store := []string{"storage/store", "    services:\n", "    virtualAddress: 192.0.2.77/24\n\n    services:\n"}
+	twin := func(name, site string) []string {
+		return []string{"networks/" + name, "", "apiVersion: bootwright.io/v1alpha1\nkind: Network\nmetadata:\n  name: " + name +
+			"\nspec:\n  siteRefs: [" + site + "]\n  ipv4:\n    cidr: 198.18.0.0/24\n"}
+	}
+	store := func(address string) []string {
+		return []string{"storage/store", "    services:\n", "    virtualAddress: " + address + "\n\n    services:\n"}
+	}
 	for name, changes := range map[string][]string{
-		"free addresses":           lan("lan", "hub", machine+`ranges: [192.0.2.128/28, 192.0.2.200-192.0.2.203, "192.0.2.210-192.0.2.210"]`),
+		"free addresses":           lan("lan", "hub", machine+`ranges: [192.0.2.128/28, 192.0.2.240-192.0.2.243, "192.0.2.250-192.0.2.250"]`),
 		"one address at the edges": lan("lan", "hub", machine+"ranges: [192.0.2.254/32, 192.0.2.2-192.0.2.9]"),
 		"no Network, so nothing is compared": slices.Concat(lan("lan", "hub", "ranges: [192.0.2.0/24]"),
 			lan("more", "west", "ranges: [192.0.2.0/24]")),
-		"shared by two clusters": slices.Concat(lan("lan", "hub", machine+"shared: true, ranges: [192.0.2.200/30]"),
-			lan("more", "west", machine+"shared: true, ranges: [192.0.2.200-192.0.2.201]")),
-		"shared in one binding": lan("lan", "hub, west", machine+"shared: true, ranges: [192.0.2.200/30]"),
+		"two Networks with one range, at two sites": slices.Concat(lan("lan", "hub", "networkRef: twin-1, ranges: [198.18.0.8/30]"),
+			lan("more", "west", "networkRef: twin-2, ranges: [198.18.0.8/30]"), twin("twin-1", "dc1"), twin("twin-2", "dc2")),
+		"an exception of a proxy": slices.Concat(lan("lan", "hub", machine+"ranges: [192.0.2.240/30]"),
+			[]string{"services/platform", "    - 192.0.2.0/24\n", "    - 192.0.2.0/24\n    - 192.0.2.241\n"}),
+		"only one of two names the Network": slices.Concat(lan("lan", "hub", machine+"ranges: [192.0.2.240/30]"),
+			lan("more", "west", "ranges: [192.0.2.240/30]")),
 	} {
 		if _, err := Load(platform(t, changes...), build(t, nil)); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -183,12 +192,12 @@ func TestAddressRanges(t *testing.T) {
 	}
 	const at = " AddonBinding/lan spec.inputs.values.pools[0]"
 	check(t, []wrong{
-		{"unknown Network", lan("lan", "hub", "networkRef: machines, ranges: [192.0.2.200/30]"),
+		{"unknown Network", lan("lan", "hub", "networkRef: machines, ranges: [192.0.2.240/30]"),
 			[]string{"input.unknown-reference" + at + ".networkRef: there is no `Network` with the name `machines`. Did you mean `machine`?"}},
 		{"NETWORKS-45 form", lan("lan", "hub", "ranges: [192.0.2.200, 192.0.2.201/30, 192.0.2.9-192.0.2.8, \"192.0.2.1-2001:db8::1\", 192.0.2.1 - 192.0.2.2]"),
 			[]string{"networks.invalid" + at + ".ranges[0]: this is no range of addresses", "networks.invalid" + at + ".ranges[1]: ", "networks.invalid" + at + ".ranges[2]: ",
 				"networks.invalid" + at + ".ranges[3]: ", "networks.invalid" + at + ".ranges[4]: "}},
-		{"NETWORKS-45", lan("lan", "west", guest+"ranges: [203.0.113.254-203.0.113.255, 192.0.2.200/30, \"2001:db8::/126\"]"),
+		{"NETWORKS-45", lan("lan", "west", guest+"ranges: [203.0.113.254-203.0.113.255, 192.0.2.240/30, \"2001:db8::/126\"]"),
 			[]string{"networks.invalid" + at + ".ranges[0]: each address must be a host address of `Network/guest`", "networks.invalid" + at + ".ranges[1]: ", "networks.invalid" + at + ".ranges[2]: "}},
 		{"NETWORKS-46 machine", lan("lan", "hub", machine+"ranges: [192.0.2.30-192.0.2.31]"),
 			[]string{"networks.invalid" + at + ".ranges[0]: the range holds `192.0.2.31`, which also stands in `Machine/store-01` at `spec.network.addresses[0].address`"}},
@@ -196,21 +205,39 @@ func TestAddressRanges(t *testing.T) {
 			[]string{"networks.invalid" + at + ".ranges[0]: the range holds `203.0.113.101`, which also stands in `KubernetesCluster/west` at `spec.endpoints.ingress.address`"}},
 		{"NETWORKS-46 service", lan("lan", "hub", machine+"ranges: [192.0.2.53/32]"),
 			[]string{"networks.invalid" + at + ".ranges[0]: the range holds `192.0.2.53`, which also stands in `DNSServer/names`"}},
-		{"NETWORKS-46 settings of a product", slices.Concat(store, lan("lan", "hub", machine+"ranges: [192.0.2.76/30]")),
+		{"NETWORKS-46 settings of a product", slices.Concat(store("192.0.2.77/24"), lan("lan", "hub", machine+"ranges: [192.0.2.76/30]")),
 			[]string{"networks.invalid" + at + ".ranges[0]: the range holds `192.0.2.77`, which also stands in `StorageCluster/store` at `spec.config.virtualAddress`"}},
-		{"NETWORKS-47 one target", lan("lan", "hub", "ranges: [192.0.2.200/30]", "shared: true, ranges: [192.0.2.203/32]"),
-			[]string{"networks.invalid AddonBinding/lan spec.inputs.values.pools[1].ranges[0]: the range overlaps `192.0.2.200/30` of `AddonBinding/lan on KubernetesCluster/hub`"}},
-		{"NETWORKS-47 two bindings on one target", slices.Concat(lan("lan", "hub", machine+"shared: true, ranges: [192.0.2.200/30]"), lan("more", "hub", machine+"shared: true, ranges: [192.0.2.200/30]")),
+		{"NETWORKS-46 one address as a CIDR", slices.Concat(store("192.0.2.77/32"), lan("lan", "hub", machine+"ranges: [192.0.2.76/30]")),
+			[]string{"networks.invalid" + at + ".ranges[0]: the range holds `192.0.2.77`"}},
+		{"NETWORKS-46 URL", lan("lan", "hub", machine+"ranges: [192.0.2.201/32]"),
+			[]string{"networks.invalid" + at + ".ranges[0]: the range holds `192.0.2.201`, which also stands in "}},
+		{"NETWORKS-45 first address", lan("lan", "hub", machine+"ranges: [192.0.2.0/32]"),
+			[]string{"networks.invalid" + at + ".ranges[0]: each address must be a host address of `Network/machine`"}},
+		{"NETWORKS-47 one target", lan("lan", "hub", "ranges: [192.0.2.240/30]", "ranges: [192.0.2.243/32]"),
+			[]string{"networks.invalid AddonBinding/lan spec.inputs.values.pools[1].ranges[0]: the range overlaps `192.0.2.240/30` of `AddonBinding/lan on KubernetesCluster/hub`"}},
+		{"NETWORKS-47 two bindings on one target", slices.Concat(lan("lan", "hub", machine+"ranges: [192.0.2.240/30]"), lan("more", "hub", machine+"ranges: [192.0.2.240/30]")),
 			[]string{"networks.invalid AddonBinding/more spec.inputs.values.pools[0].ranges[0]: "}},
-		{"NETWORKS-47 two targets", slices.Concat(lan("lan", "hub", machine+"shared: true, ranges: [192.0.2.200/30]"), lan("more", "west", machine+"ranges: [192.0.2.198-192.0.2.200]")),
-			[]string{"networks.invalid AddonBinding/more spec.inputs.values.pools[0].ranges[0]: the range overlaps `192.0.2.200/30` of `AddonBinding/lan on KubernetesCluster/hub`, and not both are marked as shared"}},
-		{"NETWORKS-47 one binding", lan("lan", "hub, west", machine+"ranges: [192.0.2.200/30]"),
+		{"NETWORKS-47 two targets", slices.Concat(lan("lan", "hub", machine+"ranges: [192.0.2.240/30]"), lan("more", "west", machine+"ranges: [192.0.2.238-192.0.2.240]")),
+			[]string{"networks.invalid AddonBinding/more spec.inputs.values.pools[0].ranges[0]: the range overlaps `192.0.2.240/30` of `AddonBinding/lan on KubernetesCluster/hub` in the same Network"}},
+		{"NETWORKS-47 one binding", lan("lan", "hub, west", machine+"ranges: [192.0.2.240/30]"),
 			[]string{"networks.invalid" + at + ".ranges[0]: "}},
 	})
-	m := load(t, build(t, nil), lan("lan", "hub", machine+"ranges: [192.0.2.200/30]")...)
+	m := load(t, build(t, nil), lan("lan", "hub", machine+"ranges: [192.0.2.240/30]")...)
 	run := m.Run(object(t, m, "AddonBinding/lan"), object(t, m, "KubernetesCluster/hub"))
 	if got := run.Input(); len(got) != 2 || !reflect.DeepEqual(got["Network/machine"], object(t, m, "Network/machine").Canonical()) {
 		t.Errorf("the Network is no part of the input: %v", got)
+	}
+
+	// The order of entries with a key locks nothing (BUILD-7, OBJECTS-31).
+	two := func(first, second string) map[string]any {
+		changes := lan("lan", "hub", "ranges: [192.0.2.240/30]")
+		changes[2] = changes[2][:strings.Index(changes[2], "        - {")] + "        - {" + first + "}\n        - {" + second + "}\n"
+		m := load(t, build(t, nil), changes...)
+		return m.Run(object(t, m, "AddonBinding/lan"), object(t, m, "KubernetesCluster/hub")).Input()
+	}
+	a, b := "name: a, ranges: [192.0.2.240/30]", "name: b, ranges: [192.0.2.248/30]"
+	if !reflect.DeepEqual(two(a, b), two(b, a)) || reflect.DeepEqual(two(a, b), two(a, "name: c, ranges: [192.0.2.248/30]")) {
+		t.Errorf("got %v and %v", two(a, b), two(b, a))
 	}
 }
 

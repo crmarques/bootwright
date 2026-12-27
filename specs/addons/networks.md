@@ -53,14 +53,14 @@ and one for each controller.
   address, a pool needs a route back, for example one by the source address. No add-on
   here makes one.
 - **Two answers for one address.** Nothing on the clusters notices when two of them
-  announce the same address of a shared pool. The operator lets only one do it.
+  announce the same address. Name the `Network` of each pool, so that `validate` does.
 
 ### What "Not proved yet" means
 
 None of these add-ons ever ran on a cluster. The part "Not proved yet" of each
 `README.md` names what rests only on documents, on a render, or on a fake API. The
 programs find some of it at the first `apply`: a missing bridge, a pool that gives no
-address, or a wrong certificate. For the rest, try the add-on on a cluster that nobody
+address, or another certificate than the declared one. For the rest, try the add-on on a cluster that nobody
 needs.
 
 ## Rules
@@ -90,9 +90,8 @@ needs.
 
 - **CLUSTER-ADDONS-1** A secondary network MUST reach only the namespaces that have all
   its labels.
-- **CLUSTER-ADDONS-29** A secondary network MUST give an address only when its entry has
-  `subnets`: then each pod gets one of these ranges, outside of `excludeSubnets`. Without
-  them the machines bring their own.
+- **CLUSTER-ADDONS-29** A secondary network MUST give no addresses. The machines bring
+  their own.
 - **CLUSTER-ADDONS-23** The step `created` MUST be done only when each network reports
   `NetworkCreated`, and each namespace with its labels has the
   `NetworkAttachmentDefinition` of that network.
@@ -107,9 +106,6 @@ needs.
 - **CLUSTER-ADDONS-26** `metallb` MUST announce a pool only on its `interfaces`, and
   without them on every one. A pool with `serviceAllocation` gives an address by itself
   only to the services that fit it.
-- **CLUSTER-ADDONS-27** A pool with `shared: true` MUST have a `networkRef`, and
-  `autoAssign: false` or a `serviceAllocation`. Otherwise every service of both clusters
-  takes its addresses by itself, and two clusters answer for the same one.
 
 ### More ingress controllers
 
@@ -119,7 +115,9 @@ needs.
 - **CLUSTER-ADDONS-32** The step `answers` MUST be done only when the controller is
   `Available`, its Service has an address of `addressPool`, and exactly `address` when
   that is given, and port 443 there shows the certificate of `tls` for a name of
-  `domain`. An address of another pool ends the step at once.
+  `domain`. An address of another pool ends the step at once. When this computer gets no
+  connection for 5 minutes, the step gives a note and is done, because a segment can be
+  closed for it.
 
 ## Kinds
 

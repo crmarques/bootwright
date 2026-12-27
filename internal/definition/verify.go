@@ -254,7 +254,7 @@ func (l *loader) keywords(s *Schema, in scope) {
 	}
 	if in.input {
 		l.inputKeywords(s, in)
-	} else if s.AddressRange != nil {
+	} else if s.AddressRange != "" {
 		l.wrong(s.at, "`x-address-range` only counts in an input of an add-on")
 	}
 }
@@ -267,16 +267,12 @@ func (l *loader) inputKeywords(s *Schema, in scope) {
 	if s.Ref == "Secret" {
 		l.wrong(s.at, "a Secret is an input of `inputs.secrets` (DEFINITIONS-39)")
 	}
-	if s.AddressRange == nil {
+	if s.AddressRange == "" {
 		return
 	}
-	if len(s.AddressRange) == 2 {
-		network, shared := in.beside.find(s.AddressRange[0]), in.beside.find(s.AddressRange[1])
-		if network != nil && network.Ref == "Network" && shared != nil && shared.Type == "boolean" {
-			return
-		}
+	if network := in.beside.find(s.AddressRange); network == nil || network.Ref != "Network" {
+		l.wrong(s.at, "`x-address-range` needs the name of a field beside it with `x-ref: Network`")
 	}
-	l.wrong(s.at, "`x-address-range` needs the names of two fields beside it: an `x-ref: Network`, and a boolean")
 }
 
 // entries finds the list that a path of `x-ref-entry` leads to (DEFINITIONS-31).

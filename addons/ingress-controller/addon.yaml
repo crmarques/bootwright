@@ -28,13 +28,14 @@ spec:
           type: string
           pattern: ^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$
 
-          if:
-            const: default
+          allOf:
+            - if:
+                const: default
 
-          then: false
-          x-message: >-
-            `default` is the controller of the cluster itself. Take another name
-            (CLUSTER-ADDONS-31)
+              then: false
+              x-message: >-
+                `default` is the controller of the cluster itself. Take another name
+                (CLUSTER-ADDONS-31)
 
       - name: domain
         type: string
@@ -88,6 +89,10 @@ spec:
         description: >-
           The exact address, when DNS names it before the controller is there. The pool
           then holds only this one.
+        schema:
+          type: string
+          description: An IPv4 or IPv6 address.
+          pattern: ^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)$
 
     secrets:
       - name: tls

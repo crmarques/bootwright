@@ -1,7 +1,7 @@
 # secondary-networks
 
 Offers networks outside of the cluster to selected namespaces, through OVN-Kubernetes
-(`ClusterUserDefinedNetwork` with the topology `Localnet`). A virtual machine or pod
+(`ClusterUserDefinedNetwork` with the topology `Localnet`). A virtual machine
 there is a direct member of the outside network. It delivers `secondaryNetworks`.
 
 | Step | Does |
@@ -21,26 +21,13 @@ It changes nothing on a node: no interface, no bond, no bridge.
 
 ## Addresses
 
-| Who uses the network | Fields of the entry |
-| --- | --- |
-| Virtual machines | Neither `subnets` nor `excludeSubnets`. The cluster gives no addresses (`ipam` is `Disabled`), and each machine brings its own. |
-| Pods | `subnets`, at most one for IPv4 and one for IPv6. Each pod gets an address from there. |
-
-The cluster knows only the addresses that it gave itself. So `excludeSubnets` must hold
-every other one of the segment: the gateway, the nodes, the hosts, the DHCP range and
-the pools of `metallb`. **Nothing checks this.** A pod with the address of a node or of
-the gateway can cut off the whole segment. Two clusters in one segment need different
-`subnets`, or each one excludes the part of the other.
-
-One entry serves pods or virtual machines, not both. Two entries must not lead to the
-same segment: this breaks the network there.
+The cluster gives no addresses here (`ipam` is `Disabled`): each virtual machine brings
+its own. Two entries must not lead to the same segment: this breaks the network there.
 
 ## Limits
 
 - The nodes often have all segments on one bond. Then this network shares the bandwidth
   with the API and the storage of the cluster, and nothing here limits it.
-- A pod has its default route in the network of the cluster. To reach something behind
-  a router of the segment, it needs a route of its own.
 - `mtu` must be the MTU of the outside network. A wrong one shows as connections that
   start and then hang.
 - No VLAN tag. The machine uses the network of the bridge as it is.
@@ -65,8 +52,4 @@ network until no pod or machine uses it any more, so a removal waits for them.
 ## Not proved yet
 
 This package never ran on a cluster. Only a render of the chart and a fake API have
-shown it. Look at these first:
-
-- `subnets` and `excludeSubnets`, and the limits of two and 25 entries. They come from
-  notes on the sources of OVN-Kubernetes.
-- The routes of a pod in such a network
+shown it.

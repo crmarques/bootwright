@@ -68,23 +68,13 @@ spec:
                 items:
                   type: string
 
-                  x-address-range:
-                    - networkRef
-                    - shared
+                  x-address-range: networkRef
 
               autoAssign:
                 type: boolean
                 description: >-
                   Whether a service gets an address without asking for this pool.
                 default: true
-
-              shared:
-                type: boolean
-                description: >-
-                  Whether a pool of another cluster has these addresses too. Only one of
-                  the two clusters may use an address at a time, and nothing on the
-                  clusters checks that.
-                default: false
 
               interfaces:
                 type: array
@@ -158,26 +148,6 @@ spec:
 
                           additionalProperties:
                             type: string
-
-            if:
-              properties:
-                shared:
-                  const: true
-
-            then:
-              required:
-                - networkRef
-
-              anyOf:
-                - properties:
-                    autoAssign:
-                      const: false
-
-                - required:
-                    - serviceAllocation
-              x-message: >-
-                a shared pool needs `networkRef`, and `autoAssign: false` or
-                `serviceAllocation` (CLUSTER-ADDONS-27)
 
   flow:
     - name: operator

@@ -4,11 +4,14 @@ import ipaddress
 import re
 import socket
 import ssl
+import time
 
 from bootwright import kube, wait
 from bootwright.call import Failure
 
 PORT = 443
+# After so many seconds without any connection, the step no longer waits for one.
+SILENT = 300
 SPACE = "openshift-ingress"
 # The operator puts this label on the Service of a controller. The pool selects it.
 LABEL = "ingresscontroller.operator.openshift.io/owning-ingresscontroller"
@@ -62,11 +65,19 @@ available() {
   [ -z "$said" ] || { echo "The controller is not available: $said"; return 1; }
 }
 print() { openssl x509 -noout -fingerprint -sha256 -in "$1"; }
+silent=$((SECONDS + 300))
 answers() { # ADDRESS
+  if ! timeout 10 bash -c ": < /dev/tcp/$1/%(port)d" 2> /dev/null; then
+    echo "$1 does not answer this computer."
+    [ ! -e "$FILES/reached" ] && [ "$SECONDS" -ge "$silent" ] || return 1
+    echo "Is the segment closed for this computer? Then look from inside of it."
+    return 0
+  fi
+  touch "$FILES/reached"
   case $1 in *:*) at="[$1]" ;; *) at=$1 ;; esac
   openssl s_client -connect "$at:%(port)d" -servername "bootwright-check.%(domain)s" \\
     < /dev/null > "$FILES/shown" 2> "$FILES/errors" ||
-    { echo "$1 does not answer this computer."; return 1; }
+    { echo "$1 breaks the connection off."; return 1; }
   shown=$(print "$FILES/shown") || return 1
   [ "$shown" = "$(print "%(certificate)s")" ] ||
     { echo "$1 shows another certificate than the declared one."; return 1; }
@@ -86,7 +97,22 @@ def program(call):
 
     address = until("the controller has an address", lambda: address_of(cluster, values))
     until("the controller is available", lambda: available(cluster, values["name"]))
-    until("%s answers with the certificate" % address, lambda: answers(address, PROBE + values["domain"], own))
+    end, reached = time.monotonic() + SILENT, False
+
+    def shown():
+        nonlocal reached
+        try:
+            plain = connect(address)
+        except wait.NotYet:
+            if reached or time.monotonic() < end:
+                raise
+            call.note("Nobody has seen %s answer. The controller is available and has this address, but this computer gets no"
+                      " connection to it. When the segment is closed for this computer, look from inside of it." % address)
+            return True
+        reached = True
+        return answers(plain, address, PROBE + values["domain"], own)
+
+    until("%s answers with the certificate" % address, shown)
 
 
 def remove(call):
@@ -161,15 +187,22 @@ def controller(cluster, name):
     return cluster.get("operator.openshift.io/v1", "IngressController", name, "openshift-ingress-operator")
 
 
-def answers(address, host, own):
+def connect(address):
+    try:
+        return socket.create_connection((address, PORT), 10)
+    except OSError as error:
+        raise wait.NotYet("%s port %d does not answer this computer: %s" % (address, PORT, error)) from None
+
+
+def answers(plain, address, host, own):
     # The bytes of the certificate are compared, so no authority and no name counts. The handshake proves the key.
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
     try:
-        with socket.create_connection((address, PORT), 10) as plain, context.wrap_socket(plain, server_hostname=host) as connection:
+        with plain, context.wrap_socket(plain, server_hostname=host) as connection:
             shown = connection.getpeercert(binary_form=True)
     except OSError as error:
-        raise wait.NotYet("%s port %d does not answer this computer: %s" % (address, PORT, error)) from None
+        raise wait.NotYet("%s port %d breaks the connection off: %s" % (address, PORT, error)) from None
     if shown != own:
         raise wait.NotYet("%s shows another certificate than the input `tls`" % address)
     return True

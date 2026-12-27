@@ -18,15 +18,21 @@ spec:
         description: The ranges of addresses.
         schema:
           type: array
+          x-key: name
 
           items:
             type: object
             additionalProperties: false
 
             required:
+              - name
               - ranges
 
             properties:
+              name:
+                type: string
+                description: The name.
+
               ranges:
                 type: array
                 description: CIDRs or `first-last`.
@@ -34,19 +40,12 @@ spec:
                 items:
                   type: string
 
-                  x-address-range:
-                    - networkRef
-                    - shared
+                  x-address-range: networkRef
 
               networkRef:
                 type: string
                 description: Where the addresses lie.
                 x-ref: Network
-
-              shared:
-                type: boolean
-                description: Whether another cluster has them too.
-                default: false
 
   flow:
     - name: pool

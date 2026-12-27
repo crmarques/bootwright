@@ -39,7 +39,6 @@
     pools:
       - name: guests
         networkRef: guests
-        shared: true
 
         addresses:
           - 198.51.100.16/28
@@ -96,34 +95,6 @@
 
         interfaces:
           - br-guests
-
-- case: a shared pool that every service of both clusters would use
-  step: pool
-
-  values:
-    pools:
-      - name: both
-        networkRef: guests
-        shared: true
-
-        addresses:
-          - 198.51.100.16/28
-
-  refused: a shared pool needs
-
-- case: a shared pool without its Network
-  step: pool
-
-  values:
-    pools:
-      - name: both
-        shared: true
-        autoAssign: false
-
-        addresses:
-          - 198.51.100.16/28
-
-  refused: a shared pool needs
 
 - case: a pool for no service at all
   step: pool

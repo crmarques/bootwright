@@ -39,7 +39,7 @@ type Schema struct {
 	SecretTypes  []string // `x-secret`
 	Key          []string // `x-key`
 	CapabilityOn string   // `x-capability-on`
-	AddressRange []string // `x-address-range`: the fields with the Network, and whether targets share the range
+	AddressRange string   // `x-address-range`: the field with the Network of the range
 	Message      string   // `x-message`
 	Config       bool     // `x-config`
 	Explicit     bool     // `x-explicit`
@@ -243,7 +243,7 @@ func (c *compiler) keyword(s *Schema, at place, f yamltext.Field) {
 	case "x-capability-on":
 		s.CapabilityOn = c.text(at, f.Name, v)
 	case "x-address-range":
-		s.AddressRange = c.textOrTexts(at, f.Name, v)
+		s.AddressRange = c.text(at, f.Name, v)
 	case "x-message":
 		s.Message = strings.TrimSpace(c.text(at, f.Name, v))
 	case "x-config":

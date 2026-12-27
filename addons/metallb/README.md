@@ -31,7 +31,6 @@ on an interface that it has since the install.
 | Services of another segment | `interfaces` with the interface that has the address of the node there, for example a VLAN interface or a Linux bridge |
 | Only services that ask for it | `autoAssign: false`. The Service then has the annotation `metallb.io/address-pool`. |
 | Only some services, by themselves | `serviceAllocation` with labels of the services, or names or labels of their namespaces |
-| An address that moves with a workload from one cluster to the other | `shared: true` in the pool of both clusters. **Only one cluster may have a Service with this address at a time.** When both have one, both answer, and connections break without any message. |
 
 A second segment needs more than the pool:
 
@@ -81,5 +80,7 @@ never ran on a cluster. Look at these first:
 - Channel and CSV
 - `interfaces` and `serviceAllocation`, and how the fields of `serviceAllocation` work
   together
+- What MetalLB does with `namespaceSelectors` that fit no namespace yet. Perhaps the pool
+  is then open for all of them.
 - That a pool on a VLAN interface or a Linux bridge answers there, and the way back of
   its answers

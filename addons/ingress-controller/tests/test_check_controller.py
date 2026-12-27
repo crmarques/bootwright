@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "runtime" / "tests"))
@@ -103,8 +104,9 @@ class Controller(Case):
         return {"tls": {"tls.crt": cert + more, "tls.key": key}}
 
     def check(self, limit=0.5, address=None, **change):
-        main.program(FakeCall("program", UNIT, limit=limit, tools={"oc": CLIENT}, secrets=self.secrets(**change),
-                              inputs={"values": self.inputs(address), "cluster": {"kubeconfig": self.api.kubeconfig}}))
+        self.call = FakeCall("program", UNIT, limit=limit, tools={"oc": CLIENT}, secrets=self.secrets(**change),
+                              inputs={"values": self.inputs(address), "cluster": {"kubeconfig": self.api.kubeconfig}})
+        main.program(self.call)
 
     def refused(self, kind=Failure, limit=0.5, **change):
         with self.assertRaises(kind) as raised:
@@ -159,6 +161,22 @@ class Controller(Case):
         self.router.shutdown()
         self.router.server_close()
         self.assertIn("127.0.0.1 port %d does not answer this computer" % main.PORT, self.refused().message)
+        self.assertEqual([], self.call.notes)
+        # The segment can be closed for this computer. That stops nobody for ever.
+        with mock.patch.object(main, "SILENT", 0):
+            self.check()
+        self.assertIn("Nobody has seen 127.0.0.1 answer", self.call.notes[0]["message"])
+
+    def test_it_answered_before(self):
+        found = iter([main.connect])
+        with mock.patch.object(main, "SILENT", 0), mock.patch.object(main.kube, "EVERY", 0.1), \
+                mock.patch.object(main, "connect", lambda address: next(found, self.silent)(address)):
+            self.assertIn("nobody there", self.refused(limit=5, pair=self.other).message)
+        self.assertEqual([], self.call.notes)
+
+    @staticmethod
+    def silent(address):
+        raise main.wait.NotYet("nobody there")
 
     def test_no_answer(self):
         self.api.broken = [("GET", self.api.status(503, "ServiceUnavailable"))] * 2
@@ -167,7 +185,7 @@ class Controller(Case):
         self.refused(NoAnswer, limit=60)
 
     def follow(self, limit=None, address=None, **change):
-        book = Runbook()
+        book = self.book = Runbook()
         book.ask(main.runbook, "program", UNIT, secrets=dict(
             self.secrets(**change), **{"west-kubeconfig": {"kubeconfig": pathlib.Path(self.api.kubeconfig).read_text()}}),
             inputs={"cluster": {"kubeconfig": "${WEST_KUBECONFIG_FILE}"}, "values": self.inputs(address)})
@@ -188,6 +206,13 @@ class Controller(Case):
         self.assertIn("The Service has no address yet.", self.follow("1"))
         self.pool()
         self.service("127.0.0.1")
+        self.router.shutdown()
+        self.router.server_close()
+        self.assertIn("127.0.0.1 does not answer this computer", self.follow("1"))
+        self.assertNotIn("Is the segment closed", self.follow("1"))
+        with mock.patch.object(main, "BY_HAND", main.BY_HAND.replace("SECONDS + 300", "SECONDS")):
+            self.assertEqual("", self.follow("1"))
+        self.assertIn("Is the segment closed for this computer?", self.book.printed[-1][1])
         self.controller(Available="False")
         self.assertIn("The controller is not available: because of Available", self.follow("1"))
 

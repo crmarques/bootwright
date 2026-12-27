@@ -118,12 +118,10 @@ An add-on can give addresses to services of a cluster. It marks this input with
 - **NETWORKS-45** Such a range MUST be a CIDR that begins at its first address, or
   `first-last`. When a Network is named, each address MUST be a host address of it.
 - **NETWORKS-46** When a Network is named, the range MUST NOT hold an address that a
-  field of another object holds. An `AddonBinding`, a `Secret` and an `EgressProfile` do
+  field of another object holds, alone, with a prefix length or in a URL. An `AddonBinding`, a `Secret` and an `EgressProfile` do
   not count: they can name an address that the range gives.
 - **NETWORKS-47** Two ranges for one target MUST NOT overlap. Two that name the same
-  Network, for different targets, MUST NOT overlap either, unless both are marked as
-  shared. The operator then makes sure that only one target at a time announces an
-  address of it.
+  Network, for different targets, MUST NOT overlap either.
 
 ### Which proxy applies
 

@@ -22,7 +22,7 @@ each controller.
 
   ```yaml
   - name: guests
-    networkRef: applications
+    networkRef: machine
 
     addresses:
       - 192.0.2.40/32
@@ -38,8 +38,9 @@ each controller.
 - For a fixed address, let the pool hold only this one, as above, and name it in
   `address`. DNS can then name it before the controller is there.
 - DNS records that lead the names below `domain` to the address.
-- The computer on which Bootwright runs reaches port 443 of the address. Else the step
-  `answers` waits until its time is over, while the clients may already get answers.
+- The computer on which Bootwright runs reaches port 443 of the address. When the segment
+  is closed for it, the step `answers` waits 5 minutes, gives a note and goes on. Then
+  look from inside of the segment.
 
 ## The default controller serves these routes too
 
@@ -65,6 +66,7 @@ out. Use `namespaceLabels` for that, which only administrators should set.
 
 ## Limits
 
+- Nothing compares the names in the certificate of `tls` with `domain`.
 - All traffic of an address goes through one node. When the nodes have their segments on
   one bond, it shares the bandwidth with the API and the storage of the cluster.
 - In a segment where the nodes have no address, or for clients behind a router, the
