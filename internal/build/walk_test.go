@@ -125,7 +125,11 @@ func saved(c *store.Context) map[string]string {
 	}
 	all := map[string]string{}
 	for unit, r := range records {
-		all[unit] = fmt.Sprintf("%s, outputs %v, facts %d, steps %d, all objects %v, secrets %v, handed over %v", r.State,
+		current := true
+		for need, made := range r.Uses {
+			current = current && made == records[need].Made
+		}
+		all[unit] = fmt.Sprintf("%s, uses what stands now %v, outputs %v, facts %d, steps %d, all objects %v, secrets %v, handed over %v", r.State, current,
 			slices.Sorted(maps.Keys(r.Outputs)), len(r.Facts), len(r.Steps),
 			!slices.ContainsFunc(r.Objects, func(o store.Object) bool { return o.UID == "" }), r.Secrets, !r.HandedOver.IsZero())
 	}

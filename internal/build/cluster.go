@@ -129,7 +129,7 @@ func (t *try) identify(o *input.Object, name string, identity any) error {
 	return t.change(o.ID(), func(r *store.Record) {
 		if !known {
 			now := time.Now().UTC()
-			r.State, r.Owner, r.Started, r.Ended = store.Done, t.mark(o.ID()), now, now
+			r.State, r.Owner, r.Started, r.Ended, r.Made = store.Done, t.mark(o.ID()), now, now, made()
 			r.Built = store.Source{Commit: t.commit, Digest: definition.Digest(t.model.Input(o))}
 		}
 		r.Outputs[name] = identity

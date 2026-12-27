@@ -152,7 +152,8 @@ and the new one does not know it.
 - **BUILD-22** To connect again, an add-on run MUST go through its `program` and `secrets`
   steps in their order, and wait for each `ready`. It applies nothing of a `k8s` step,
   because Git or a person may have changed that since. An engine does what BUILD-20 says
-  with every repository that it reads, also when no add-on is new.
+  with every repository that it reads, also when no add-on is new. A run whose engine file
+  the new repository lacks, because nobody captured it, is handed over once more.
 - **BUILD-23** A unit that is connected again MUST stay `done`, also after a failure or an
   interrupt. So nothing of it is ever removed for that, and the next `apply` connects it
   again. After a failure its record has the error.

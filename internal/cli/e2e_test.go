@@ -409,6 +409,140 @@ func TestAUnitWhoseNeedIsForgotten(t *testing.T) {
 	}
 }
 
+// A machine burns down with its storage cluster, and gets built again. An add-on of the operator stands on another machine and
+// has a login of the lost cluster. So it is connected again, and each command says so until that has gone well.
+//
+// Proves: BUILD-4, BUILD-18, BUILD-21, BUILD-22, BUILD-23, CONTEXT-19, DESTROY-86
+func TestALostClusterIsBuiltAgain(t *testing.T) {
+	p := newPlatform(t)
+	for name, text := range map[string]string{
+		"addons/guest/README.md": "# guest\n\nAn add-on that logs in.\n",
+		"addons/guest/addon.yaml": `apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: guest
+
+spec:
+  description: Keeps a login.
+
+  target:
+    kind: Machine
+
+  inputs:
+    secrets:
+      - name: login
+        type: usernamePassword
+        description: The login.
+
+  flow:
+    - name: enter
+      program:
+        path: enter.py
+
+        config:
+          file: ` + p.world + `/guest
+`,
+		"addons/guest/programs/enter.py": `"""Keeps a login."""
+
+import os
+
+from bootwright.call import Failure
+
+
+def program(call):
+    file = call.inputs["config"]["file"]
+    if os.path.exists(file + "-closed"):
+        raise Failure("addons.program", "The door is closed.")
+    with open(file, "w", encoding="utf-8") as stream:
+        stream.write(call.secret("login", "password"))
+
+
+def read(call):
+    return call.answer("present" if os.path.exists(call.inputs["config"]["file"]) else "absent")
+
+
+def remove(call):
+    if os.path.exists(call.inputs["config"]["file"]):
+        os.remove(call.inputs["config"]["file"])
+`,
+		"input-files/addons/guest.yaml": `apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: guest
+
+spec:
+  addon: guest
+
+  targets:
+    kind: Machine
+
+    names:
+      - controller
+
+  inputs:
+    secrets:
+      login: user-key
+`,
+	} {
+		write(t, p.repo+"/"+name, text, 0o644)
+	}
+	(&bench{t: t, repo: p.repo}).commit()
+	p.start()
+	p.values()
+	p.want("apply --confirm demo", 0)
+	login := func() (has, wants string) {
+		t.Helper()
+		data, err := os.ReadFile(p.world + "/guest")
+		ok(t, err)
+		ring, err := p.context().Keyring()
+		ok(t, err)
+		return string(data), string(ring["Secret/user-key"].Parts["password"])
+	}
+	old, _ := login()
+
+	for _, pattern := range []string{"storage_*", "object_*"} {
+		things, err := filepath.Glob(p.world + "/things/" + pattern)
+		if err != nil || len(things) == 0 {
+			t.Fatal(pattern, things, err)
+		}
+		for _, thing := range things {
+			ok(t, os.Remove(thing))
+		}
+	}
+	p.save("things/machine_host-store-01", map[string]any{"owner": nil, "nativeID": "~fedcba9876543210fedcba9876543210",
+		"macAddresses": []string{"02:00:00:00:01:01"}, "power": "off", "medium": nil, "disk": nil})
+	p.want("forget --name Machine/store-01 --confirm demo", 0, "Forgotten: ", "StorageCluster/store", "ObjectUser/user")
+
+	const guest = "AddonBinding/guest@controller"
+	p.want("status", 0, "Units: 3 done, 5 not done.", guest+"   it gets connected to ObjectUser/user again", "Next: Run `bootwright plan`, then `bootwright apply`.")
+	p.want("plan", 0, guest+"   connect ", "5 of 8 units are not done.", guest+" stands, and gets connected again, because ObjectUser/user is new.")
+	if plan := document(t, p.want("plan -o json", 0))["result"].(map[string]any); fmt.Sprint(plan["connects"]) != "[map[new:[ObjectUser/user] unit:"+guest+"]]" {
+		t.Error(plan["connects"])
+	}
+
+	// The new cluster stands, but the add-on does not get in.
+	write(t, p.world+"/guest-closed", "", 0o600)
+	p.want("apply --confirm demo", 1, guest+" stands, and gets connected again, because ObjectUser/user is new.", "The door is closed.", "Next: Remove the causes below")
+	if has, wants := login(); has != old || wants == old {
+		t.Errorf("the add-on has %q, and the keyring %q", has, wants)
+	}
+	p.want("status", 0, "Units: 8 done, 0 not done.", "it gets connected to ObjectUser/user again. The last try: The door is closed.", "Next: Run `bootwright logs --name "+guest+"`, remove the cause, then run `bootwright apply`.")
+	p.want("plan", 0, "Every unit is done, and 1 gets connected again.", "Next: Run `bootwright apply`.")
+	p.want("apply", 2, "safety.no-consent")
+
+	ok(t, os.Remove(p.world+"/guest-closed"))
+	p.want("apply --confirm demo", 0, guest+"   done")
+	if has, wants := login(); has != wants || has == old {
+		t.Errorf("the add-on has %q, and the keyring %q", has, wants)
+	}
+	if out := p.want("status", 0, "(applied)", "Units: 8 done, 0 not done."); strings.Contains(out, "again") || strings.Contains(out, "bootwright apply") {
+		t.Error(out)
+	}
+	if out := p.want("apply", 0, "Every unit is done already."); strings.Contains(out, "again") {
+		t.Error(out)
+	}
+}
+
 // Proves: CONTROLLER-41, CLI-38
 func TestRootDoesNothingWithoutTheProxyOfTheCaller(t *testing.T) {
 	p := newPlatform(t)

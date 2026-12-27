@@ -135,7 +135,7 @@ func Known(records map[string]store.Record) map[string]plan.Record {
 	known := map[string]plan.Record{}
 	for id, r := range records {
 		known[id] = plan.Record{Done: r.State == store.Done, Commit: r.Known.Commit, Digest: r.Known.Digest, Needs: r.Needs,
-			Removing: r.Removing, HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered}
+			Removing: r.Removing, HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered, Made: r.Made, Uses: r.Uses}
 	}
 	return known
 }
@@ -201,7 +201,7 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	w.Notes = append(w.Notes, services...)
 	notes := make([]fail.List, len(p.Units))
 	err = parallel.Each(ctx, len(p.Units), func(ctx context.Context, i int) error {
-		if u := p.Units[i]; u.Action != plan.Skip && b.answers(u) {
+		if u := p.Units[i]; u.Action != plan.Skip && u.Action != plan.Connect && b.answers(u) {
 			if err := b.try(w.source, u).look(ctx); ctx.Err() == nil {
 				notes[i] = about(u.ID, err)
 			}
@@ -479,7 +479,15 @@ func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
 	jobs := make([]job, len(w.Units))
 	for i, u := range w.Units {
 		if jobs[i].unit = u.ID; u.Action != plan.Skip {
-			jobs[i].Task = parallel.Task{Needs: those(slices.Concat(u.Needs, u.Awaits)), After: those(u.After), Resources: u.Exclusive}
+			needs, after := slices.Clone(u.Needs), slices.Clone(u.After)
+			for _, id := range u.Awaits {
+				if n, ok := at[id]; ok && w.Units[n].Action == plan.Connect { // it is done, also when its links fail now
+					after = append(after, id)
+				} else {
+					needs = append(needs, id)
+				}
+			}
+			jobs[i].Task = parallel.Task{Needs: those(needs), After: those(after), Resources: u.Exclusive}
 			jobs[i].work = b.try(w.source, u).build
 		}
 	}

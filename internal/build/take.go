@@ -221,7 +221,7 @@ func (t *try) unchanged(ctx context.Context, begun string) error {
 // renewed the value since (SECRETS-115).
 func (t *try) believe(kept in) error {
 	from := store.Source{Commit: t.commit, Digest: t.Digest}
-	r := store.Record{Unit: t.ID, State: store.Working, Owner: t.mark(t.ID), Needs: t.Needs, Outputs: in{}, Facts: in{}, Built: from, Known: from}
+	r := store.Record{Unit: t.ID, State: store.Working, Owner: t.mark(t.ID), Needs: t.Needs, Made: made(), Outputs: in{}, Facts: in{}, Built: from, Known: from}
 	gives, outputs, facts := t.gives(), asMap(kept["outputs"]), t.facts(t.Object)
 	for name := range outputs {
 		if gives[name].schema == nil {
@@ -319,7 +319,9 @@ func (t *try) take(ctx context.Context) error {
 		err = t.lastDays()
 	}
 	if err == nil {
-		return t.change(t.ID, func(r *store.Record) { r.State, r.Started, r.Ended, r.Log = store.Done, began, now(), t.log })
+		return t.change(t.ID, func(r *store.Record) {
+			r.State, r.Started, r.Ended, r.Log, r.Uses = store.Done, began, now(), t.log, t.uses()
+		})
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -332,7 +334,7 @@ func (t *try) take(ctx context.Context) error {
 func (t *try) proves(ctx context.Context) error {
 	engine := t.Object.Kind.Name == "GitOpsEngine"
 	if engine {
-		_, runs, err := t.finished(ctx, func(run *input.Run) bool { return run.Target == t.Target })
+		_, runs, err := t.finished(ctx, func(run *input.Run, inGit bool) bool { return run.Target == t.Target && !inGit })
 		if err != nil {
 			return err
 		}

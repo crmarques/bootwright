@@ -30,8 +30,9 @@ type Unit struct {
 	Input  map[string]any // what it is built from (BUILD-7)
 	Digest string
 	Action Action
+	New    []string     // the needs that are new for a unit with the action Connect
 	Loses  []string     // what is lost for good by this command, for the question (SAFETY-86)
-	Gets   []*input.Run // the finished runs whose content a repository or an engine gets now
+	Gets   []*input.Run // the finished runs whose content a repository or an engine can get now
 }
 
 // Value is a Secret that a unit needs.
@@ -48,6 +49,7 @@ const (
 	Restart  Action = "restart"  // its last try did not end well
 	Complete Action = "complete" // the same, but `read` finds that nothing is missing: it only gets its record (BUILD-19)
 	Extend   Action = "extend"   // it is done, and gets what a new add-on needs (BUILD-20)
+	Connect  Action = "connect"  // it is done, and what it needs is new, so its links are made once more (BUILD-21)
 	Skip     Action = "skip"     // it is done
 )
 
@@ -57,9 +59,11 @@ type Record struct {
 	Commit     string // the input that it was built from, or that `capture` proved since
 	Digest     string // of this input
 	Needs      []string
-	Removing   bool // its removal has begun
-	HandedOver bool // Git owns it
-	Offered    bool // an engine that was not finished can have it already
+	Removing   bool              // its removal has begun
+	HandedOver bool              // Git owns it
+	Offered    bool              // an engine that was not finished can have it already
+	Made       string            // another one for each try, and for each time that it was connected again
+	Uses       map[string]string // of each unit that it needs, what Made was when this one ended well
 }
 
 // Old gives the input of a former commit. The caller remembers what it loaded.
@@ -80,7 +84,7 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 	}
 	p := &Plan{Units: units, Digests: map[string]string{}}
 	var locked fail.List
-	inUse := usedByGit(records)
+	inUse, connects := usedByGit(records), Connects(records)
 	for _, u := range units {
 		p.Digests[u.ID] = u.Digest
 		r, known := records[u.ID]
@@ -91,11 +95,14 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 			u.Action = Restart
 		default:
 			u.Action, p.Digests[u.ID] = Skip, r.Digest // without a difference, only the definitions can be others (CONTEXT-11)
+			if u.New = connects[u.ID]; u.New != nil {
+				u.Action = Connect
+			}
 		}
 		if known && (r.Done || inUse[u.ID]) {
 			locked = append(locked, lock(u, r, old)...)
 		}
-		if u.Action != Skip {
+		if !r.Done {
 			u.Loses = lostByBuild(m, u.Object)
 			locked = append(locked, taken(m, u, records, false)...)
 			if u.Action == Restart {
@@ -276,7 +283,7 @@ func text(value any) string {
 }
 
 // extend lets a repository and an engine run again for each add-on whose content is not handed over yet (GIT-95,
-// ENGINE-72).
+// ENGINE-72). One that is new can need the content of every add-on, also of one that Git owns already (GIT-90).
 func (p *Plan) extend(m *input.Model, records map[string]Record) {
 	for _, run := range m.Runs {
 		r, repository := records[run.ID()], Repository(m, run)
@@ -285,8 +292,8 @@ func (p *Plan) extend(m *input.Model, records map[string]Record) {
 		}
 		for _, u := range p.Units {
 			engine := u.Object.Kind.Name == "GitOpsEngine" && u.Target == run.Target
-			again := engine && (u.Action == Build || u.Action == Restart) // it can get also what Git owned before
-			if u.Object != repository && !engine || r.Done && r.HandedOver && !again {
+			anew := u.Action != Skip && u.Action != Extend
+			if u.Object != repository && !engine || r.Done && r.HandedOver && !anew {
 				continue
 			}
 			if u.Action == Skip {

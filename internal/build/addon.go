@@ -25,6 +25,11 @@ func (t *try) addon(ctx context.Context) error {
 	if err := t.behind(ctx); err != nil {
 		return err
 	}
+	return t.through(ctx, (*addon.Run).Apply)
+}
+
+// through goes through the steps of an add-on, to apply it or to connect it again, and saves what it gives.
+func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, addon.Keeper) (map[string]any, error)) error {
 	run, keeper, err := t.prepared(ctx)
 	if err == nil && run.Cluster != nil {
 		err = run.Cluster.Administrator(ctx) // CLUSTERS-29
@@ -32,7 +37,7 @@ func (t *try) addon(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	given, err := run.Apply(ctx, keeper)
+	given, err := do(run, ctx, keeper)
 	if err != nil {
 		return err
 	}

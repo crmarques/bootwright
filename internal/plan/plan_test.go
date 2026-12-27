@@ -83,9 +83,13 @@ func built(t *testing.T, m *input.Model) (map[string]Record, Old) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records := map[string]Record{"KubernetesCluster/other": {Done: true, Commit: "first"}}
+	records := map[string]Record{"KubernetesCluster/other": {Done: true, Commit: "first", Made: "KubernetesCluster/other"}}
 	for _, u := range p.Units {
-		records[u.ID] = Record{Done: true, Commit: "first", Digest: u.Digest, Needs: u.Needs, HandedOver: u.Run != nil && Repository(m, u.Run) != nil}
+		records[u.ID] = Record{Done: true, Commit: "first", Digest: u.Digest, Needs: u.Needs, HandedOver: u.Run != nil && Repository(m, u.Run) != nil,
+			Made: u.ID, Uses: map[string]string{}}
+		for _, need := range u.Needs {
+			records[u.ID].Uses[need] = need
+		}
 	}
 	return records, func(commit string) (*input.Model, error) {
 		if commit != "first" {
@@ -197,6 +201,9 @@ func actions(p *Plan) string {
 			for _, run := range u.Gets {
 				text.WriteString(" with " + run.ID())
 			}
+			if len(u.New) > 0 {
+				text.WriteString(" because of " + strings.Join(u.New, ", "))
+			}
 			text.WriteString("\n")
 		}
 	}
@@ -228,15 +235,16 @@ func TestWhatApplyDoes(t *testing.T) {
 	records[engine+west] = stands
 
 	// An add-on that comes later lets its repository and the engine of its cluster run again, and nothing else.
-	delete(records, "AddonBinding/probe"+west)
-	plan("build AddonBinding/probe" + west + "\nextend GitRepository/base\nextend " + engine + west)
+	delete(records, "AddonBinding/consumer"+west)
+	plan("build AddonBinding/consumer" + west + "\nextend GitRepository/shared\nextend " + engine + west)
 	change(records, "AddonBinding/storage"+hub, func(r *Record) { r.HandedOver = false })
 	stood := " with AddonBinding/storage" + hub // the cluster must prove itself again for its content (CONTROLLER-84)
-	plan("build AddonBinding/probe" + west + "\nextend GitRepository/base" + stood + "\nextend " + engine + hub + stood + "\nextend " + engine + west)
+	plan("build AddonBinding/consumer" + west + "\nextend GitRepository/base" + stood + "\nextend GitRepository/shared\nextend " + engine + hub + stood + "\nextend " + engine + west)
 
-	// One that starts again can be another one than Git has.
+	// One that starts again can be another one than Git has. What needs it is connected again.
 	change(records, "AddonBinding/storage"+hub, func(r *Record) { r.Done, r.HandedOver = false, true })
-	plan("restart AddonBinding/storage" + hub + "\nbuild AddonBinding/probe" + west + "\nextend GitRepository/base\nextend " + engine + hub + "\nextend " + engine + west)
+	plan("restart AddonBinding/storage" + hub + "\nbuild AddonBinding/consumer" + west + "\nconnect AddonBinding/forge" + hub + " because of AddonBinding/storage" + hub +
+		"\nextend GitRepository/base\nextend GitRepository/shared\nextend " + engine + hub + "\nextend " + engine + west)
 
 	change(records, "Machine/store-01", func(r *Record) { r.Done, r.Digest = false, "of another input" })
 	delete(records, "StorageCluster/store")
@@ -245,6 +253,97 @@ func TestWhatApplyDoes(t *testing.T) {
 	if len(p.Digests) < 25 {
 		t.Errorf("a state needs the digest of every declared unit, and there are only %d", len(p.Digests))
 	}
+}
+
+// A thing is lost, and only its record goes. When it was built again, what uses it is connected again, and then what uses
+// this. Everything else stays as it is. `plan` and `status` say the same.
+//
+// Proves: BUILD-4, BUILD-5, BUILD-21, CONTEXT-19
+func TestWhatIsConnectedAgain(t *testing.T) {
+	const storage, probe, consumer, forge = "AddonBinding/storage", "AddonBinding/probe" + west, "AddonBinding/consumer" + west, "AddonBinding/forge" + hub
+	const content = "AddonBinding/content" + hub
+	const connected = "\nconnect " + storage + hub + " because of StoragePool/volumes\nconnect " + storage + west + " because of StoragePool/volumes" +
+		"\nconnect " + probe + " because of " + storage + west + ", ObjectUser/user, StorageCluster/store" +
+		"\nconnect " + consumer + " because of " + probe + "\nconnect " + forge + " because of " + storage + hub
+	m := platform(t)
+	var records map[string]Record
+	var old Old
+	plan := func(want string, only ...string) {
+		t.Helper()
+		p, err := Make(m, records, old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		status := ""
+		for _, u := range p.Units {
+			if found := Connects(records)[u.ID]; !slices.Equal(found, u.New) {
+				status += u.ID + " because of " + strings.Join(found, ", ") + "\n"
+			}
+		}
+		if status != "" {
+			t.Errorf("the records alone say something else about\n%s", status)
+		}
+		if only != nil {
+			p.Only(only)
+		}
+		compare(t, sorted(actions(p)), sorted(want))
+	}
+	anew := func(id string, made string) { change(records, id, func(r *Record) { r.Done, r.Made = true, made }) }
+
+	records, old = built(t, m)
+	lost := []string{"StorageCluster/store", "StoragePool/volumes", "ObjectGateway/objects", "ObjectUser/user"}
+	was := map[string]Record{}
+	for _, id := range lost {
+		was[id] = records[id]
+		delete(records, id)
+	}
+	plan("build StorageCluster/store\nbuild StoragePool/volumes\nbuild ObjectGateway/objects\nbuild ObjectUser/user" + connected)
+	plan("build StorageCluster/store\nbuild StoragePool/volumes", "StoragePool/volumes") // the others wait for the next command
+
+	// The command was cut after these were built, or it had only these.
+	for _, id := range lost {
+		records[id] = was[id]
+		anew(id, "again")
+	}
+	plan(connected)
+	change(records, storage+hub, func(r *Record) { r.Made, r.Uses = "again", map[string]string{"StoragePool/volumes": "again"} })
+	plan(strings.Replace(connected, "\nconnect "+storage+hub+" because of StoragePool/volumes", "", 1))
+
+	// One whose removal has begun, or whose last try failed, gets another try.
+	records, old = built(t, m)
+	change(records, "ObjectUser/user", func(r *Record) { r.Done, r.Removing = false, true })
+	plan("restart ObjectUser/user\nconnect " + probe + " because of ObjectUser/user\nconnect " + consumer + " because of " + probe)
+
+	// A member of a cluster, or of what stands in it, says nothing about the cluster.
+	records, old = built(t, m)
+	anew("Machine/west-01", "again")
+	anew("Machine/store-01", "again")
+	plan("")
+
+	// An engine reads the login of a repository. A repository or a Git server is never connected itself.
+	records, old = built(t, m)
+	anew(forge, "again")
+	plan("")
+	delete(records, "GitRepository/base")
+	const runs = " with " + content + " with " + forge + " with " + probe + " with " + storage + hub + " with " + storage + west
+	plan("build GitRepository/base" + runs +
+		"\nconnect " + engine + hub + " with " + content + " with " + forge + " with " + storage + hub + " because of GitRepository/base" +
+		"\nconnect " + engine + west + " with " + consumer + " with " + probe + " with " + storage + west + " because of GitRepository/base")
+
+	// The cluster of others was forgotten. Its next use shows whether it is the same.
+	records, old = built(t, m)
+	delete(records, "KubernetesCluster/other")
+	plan("connect AddonBinding/elsewhere on KubernetesCluster/other because of KubernetesCluster/other")
+
+	// Nobody knows with which ones this was built, so it counts as connected.
+	records, old = built(t, m)
+	change(records, probe, func(r *Record) { r.Uses = nil })
+	anew("ObjectUser/user", "again")
+	plan("")
+}
+
+func sorted(text string) string {
+	return strings.Join(slices.Sorted(strings.Lines(strings.TrimSpace(text)+"\n")), "")
 }
 
 func names(p *Plan) string {

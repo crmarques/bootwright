@@ -29,7 +29,7 @@ func status(s *session) error {
 	ring, ringErr := c.Keyring()
 
 	done, state := 0, "draft"
-	open, handedOver := rows{columns: "unit state reason"}, []string{}
+	open, connect, handedOver := rows{columns: "unit state reason"}, rows{columns: "unit reason"}, []string{}
 	begun, first := []string{}, map[bool]string{} // what `destroy` has begun with, and what comes before it, or before `apply`, after a failure
 	for _, name := range slices.Sorted(maps.Keys(records)) {
 		r := records[name]
@@ -64,15 +64,27 @@ func status(s *session) error {
 		changed, inputErr = c.LastChange(s.ctx, commit)
 		at = of(changed)
 	}
+	var declared []string
 	if at >= 0 {
-		var units []string
 		state = states[at].Name
-		units, inputErr = s.declaredUnits(states[at].Commit)
-		for _, unit := range units {
+		declared, inputErr = s.declaredUnits(states[at].Commit)
+		for _, unit := range declared {
 			if _, known := records[unit]; !known && recordsErr == nil {
 				open.add(short(unit), "new", "it is not built")
 			}
 		}
+	}
+	again := plan.Connects(build.Known(records))
+	for _, unit := range slices.Sorted(maps.Keys(again)) {
+		if at >= 0 && inputErr == nil && !slices.Contains(declared, unit) {
+			continue // `apply` leaves alone what is not in the input any more
+		}
+		reason := "it gets connected to " + strings.Join(shortNames(again[unit]), ", ") + " again"
+		if e := records[unit].Error; e != nil {
+			first[false] = cmp.Or(first[false], "`bootwright logs --name "+short(unit)+"`, remove the cause, then run ")
+			reason += fmt.Sprintf(". The last try: %s (%s)", e.Message, e.Code)
+		}
+		connect.add(short(unit), reason)
 	}
 	note := c.ExportNote()
 	if note != nil && ringErr == nil && recordsErr == nil {
@@ -86,19 +98,20 @@ func status(s *session) error {
 		next = "Run " + first[true] + "`bootwright destroy --name " + strings.Join(shortNames(plan.Unfinished(build.Known(records), begun, s.former())), ",") + "` to go on with the removal, or `bootwright apply` to build what the input files declare."
 	case first[false] != "":
 		next = "Run " + first[false] + "`bootwright apply`."
-	case len(open.list) > 0 || state == "draft" || state == store.Incomplete:
+	case len(open.list) > 0 || len(connect.list) > 0 || state == "draft" || state == store.Incomplete:
 		next = "Run `bootwright plan`, then `bootwright apply`."
 	case note != nil:
 		next = "Run `bootwright export --to <file>`."
 	}
 	ends := endings(ring, time.Now().Add(soon))
 	result := map[string]any{"context": c.Name, "repository": c.Repository, "commit": commit, "state": state, "running": running,
-		"done": done, "open": open, "handedOver": handedOver, "ends": ends, "next": next}
+		"done": done, "open": open, "connects": connect, "handedOver": handedOver, "ends": ends, "next": next}
 	showCopies, copiesErr := s.showCopies(records, result)
 	s.show(result, func(w io.Writer) {
 		fmt.Fprintf(w, "Context %s\nInput repository %s, commit %.12s (%s)\nUnits: %d done, %d not done.\n",
 			c.Name, c.Repository, cmp.Or(commit, "none"), state, done, len(open.list))
 		open.write(w, "Not done:")
+		connect.write(w, "Done, but something that they use is not the same any more:")
 		if len(handedOver) > 0 {
 			fmt.Fprintf(w, "\nGit owns: %s\n", strings.Join(handedOver, ", "))
 		}

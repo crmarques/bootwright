@@ -1,6 +1,7 @@
 package addon
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -24,6 +25,7 @@ const ownManager = "bootwright"
 type try struct {
 	*Run
 	Keeper
+	stands  bool                  // the add-on is finished, and only its links are made once more
 	objects []store.Object        // what the record names now, in the order of the steps
 	wanted  map[string][]kube.Ref // the objects of each step: first as rendered before any effect, then as applied
 }
@@ -67,9 +69,29 @@ func (r *Run) Apply(ctx context.Context, k Keeper) (map[string]any, error) {
 	return r.Given(outputs), t.drop(ctx, applied, false)
 }
 
+// Connect makes the links of a finished add-on once more: it runs its programs and places its Secrets, each step behind the
+// one before it (BUILD-22). Git or a person can have changed what a `k8s` step applied. So it only waits until that is
+// ready. It gives the same as Apply.
+func (r *Run) Connect(ctx context.Context, k Keeper) (map[string]any, error) {
+	t, outputs := &try{r, k, true, slices.Clone(r.Last.Objects), map[string][]kube.Ref{}}, map[string]map[string]any{}
+	for _, s := range r.Addon.Flow {
+		err := within(ctx, s, func(ctx context.Context) (err error) {
+			if s.K8s != nil {
+				return t.wait(ctx, s, t.checks(s))
+			}
+			outputs[s.Name], err = t.step(ctx, s)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return r.Given(outputs), nil
+}
+
 // start gives a try that knows which objects each step will have.
 func (r *Run) start(ctx context.Context, k Keeper) (*try, error) {
-	t := &try{r, k, slices.Clone(r.Last.Objects), map[string][]kube.Ref{}}
+	t := &try{r, k, false, slices.Clone(r.Last.Objects), map[string][]kube.Ref{}}
 	for _, s := range r.Addon.Flow {
 		err := within(ctx, s, func(ctx context.Context) (err error) { t.wanted[s.Name], err = t.names(ctx, s); return err })
 		if err != nil {
@@ -290,8 +312,8 @@ func (t *try) placed(ctx context.Context, s *definition.Step) ([]kube.Object, er
 			if err != nil {
 				return nil, err
 			}
-			// One that a product made is ours by its UID, and still gets no mark.
-			if live == nil || t.owns(ref, live) && (hasMark(live, t.Mark) || existing(ref, t.Addon.Flow...) == nil) {
+			// One that a product made is ours by its UID, and still gets no mark. That of a finished add-on can belong to Git.
+			if live == nil || !t.stands && t.owns(ref, live) && (hasMark(live, t.Mark) || existing(ref, t.Addon.Flow...) == nil) {
 				spaces = append(spaces, kube.Object{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": p.Namespace}})
 			}
 		}
@@ -399,8 +421,8 @@ func recorded(s *definition.Step, ref kube.Ref, live kube.Object) store.Object {
 		UID: kube.Text(live, "metadata.uid"), Existing: entry != nil && !entry.FromRun}
 }
 
-// record names objects of a step in the record before they are written (ADDONS-34). What the record has besides stays,
-// in the order of the flow.
+// record names objects of a step in the record before they are written (ADDONS-34). What the record has besides stays, in
+// the order of the flow and of ADDONS-30: a removal goes backwards, and a Namespace is the last to go.
 func (t *try) record(step string, named []store.Object) error {
 	rest := slices.DeleteFunc(slices.Clone(t.objects), func(old store.Object) bool {
 		return old.Step == step && slices.ContainsFunc(named, func(o store.Object) bool { return refOf(o).Same(refOf(old)) })
@@ -409,7 +431,8 @@ func (t *try) record(step string, named []store.Object) error {
 	at := func(o store.Object) int {
 		return slices.IndexFunc(t.Addon.Flow, func(s *definition.Step) bool { return s.Name == o.Step })
 	}
-	slices.SortStableFunc(t.objects, func(a, b store.Object) int { return at(a) - at(b) })
+	kind := func(o store.Object) int { return rank(kube.Object{"apiVersion": o.APIVersion, "kind": o.Kind}) }
+	slices.SortStableFunc(t.objects, func(a, b store.Object) int { return cmp.Or(at(a)-at(b), kind(a)-kind(b)) })
 	return t.Objects(slices.Clone(t.objects))
 }
 

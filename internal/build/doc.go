@@ -13,6 +13,7 @@
 //	build.go    Look and Apply: the checks before the first effect, and all units in parallel
 //	services.go the proxy of the controller, and a look at each service that others run
 //	try.go      one try of one unit, from its first look to `done`; the only place that writes records
+//	connect.go  the links of a finished unit, made once more after a loss
 //	flow.go     one function per row of the two tables in calls.md
 //	request.go  what one call gets, and how its outputs are saved
 //	publish.go  the files of an install on the artifact server

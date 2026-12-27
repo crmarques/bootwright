@@ -3,7 +3,7 @@
 import subprocess
 
 from bootwright.call import Failure
-from lib.world import World
+from lib.world import World, load
 
 
 def validate(call):
@@ -60,6 +60,14 @@ def create(call):
             path, repository = source(call, one)
             thing["applications"][one["name"]] = {"path": path, "repository": repository, "automatic": False}
     thing["repositories"] = sorted(set(thing["repositories"]) | {one["name"] for one in call.inputs["repositories"]})
+    # A test looks whether each login that the engine has still works.
+    logins = world.path("logins-" + call.inputs["cluster"]["name"])
+    kept = load(logins) or {}
+    for one in call.inputs["repositories"]:
+        folder(world, call, one["name"])
+        with open(one["login"]["password"], encoding="utf-8") as stream:
+            kept[one["name"]] = stream.read()
+    world.whole(logins, kept)
     world.effect("applications", name, thing)
     return world.result()
 

@@ -178,8 +178,14 @@ class World:
             return
         if record.get("owner") != call.mark:
             self.broken("its record has no owner")
-        if record.get("state") != "working" and not (call.operation in MEMBER and self.in_a_cluster()):
+        if record.get("state") != "working" and not (call.operation in MEMBER and self.in_a_cluster()) and not self.connects(record):
             self.broken("nothing says that somebody works on it")
+
+    def connects(self, record):
+        """Whether a finished add-on or engine uses something that was built again since. Then the core makes its links once
+        more, and never says that somebody works on it (BUILD-23)."""
+        return (record.get("state") == "done" and self.call.unit.startswith(("AddonBinding/", "GitOpsEngine/")) and self.call.operation != "remove"
+                and any((self.record(need) or {}).get("made") != made for need, made in record.get("uses", {}).items()))
 
     def in_a_cluster(self):
         """Whether somebody works on a cluster whose record names this machine. A real provider does not know either which

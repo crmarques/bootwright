@@ -25,26 +25,28 @@ const (
 
 // Record is what Bootwright knows of one unit. It never holds a secret value.
 type Record struct {
-	Format     int            `json:"format"` // Put fills it
-	Unit       string         `json:"unit"`
-	State      string         `json:"state"`
-	Removing   bool           `json:"removing,omitempty"`  // its removal has begun, so nothing that is found finishes it
-	Destroying bool           `json:"destroying,omitzero"` // it goes with `destroy`, by itself or with what it stands in
-	Built      Source         `json:"built"`               // what the thing was built from
-	Known      Source         `json:"known"`               // what `apply` compares with; empty means Built
-	Owner      string         `json:"owner"`               // the mark that the thing carries
-	Needs      []string       `json:"needs,omitempty"`     // the units that it needs, for the order of `destroy`
-	Facts      map[string]any `json:"facts,omitempty"`     // what other units read from it; a number is a json.Number
-	Outputs    map[string]any `json:"outputs,omitempty"`   // what its calls gave, without secret values
-	Secrets    []string       `json:"secrets,omitempty"`   // the names in the keyring of what it gave
-	Steps      []string       `json:"steps,omitempty"`     // the steps of an add-on that ended well in the last try
-	Objects    []Object       `json:"objects,omitempty"`   // what the steps of an add-on applied
-	Error      *Failure       `json:"error,omitempty"`     // why the last try failed
-	Offered    bool           `json:"offered,omitempty"`   // an engine that is not finished can have it already
-	HandedOver time.Time      `json:"handedOver,omitzero"` // since when Git owns it
-	Started    time.Time      `json:"started,omitzero"`    // of the last try
-	Ended      time.Time      `json:"ended,omitzero"`      // of the last try
-	Log        string         `json:"log,omitempty"`       // of the last call
+	Format     int               `json:"format"` // Put fills it
+	Unit       string            `json:"unit"`
+	State      string            `json:"state"`
+	Removing   bool              `json:"removing,omitempty"`  // its removal has begun, so nothing that is found finishes it
+	Destroying bool              `json:"destroying,omitzero"` // it goes with `destroy`, by itself or with what it stands in
+	Built      Source            `json:"built"`               // what the thing was built from
+	Known      Source            `json:"known"`               // what `apply` compares with; empty means Built
+	Owner      string            `json:"owner"`               // the mark that the thing carries
+	Needs      []string          `json:"needs,omitempty"`     // the units that it needs, for the order of `destroy`
+	Made       string            `json:"made,omitempty"`      // a random name: each new try has another one, and each time that it was connected again
+	Uses       map[string]string `json:"uses,omitempty"`      // of each unit that it needs, its Made of the time when this one ended well
+	Facts      map[string]any    `json:"facts,omitempty"`     // what other units read from it; a number is a json.Number
+	Outputs    map[string]any    `json:"outputs,omitempty"`   // what its calls gave, without secret values
+	Secrets    []string          `json:"secrets,omitempty"`   // the names in the keyring of what it gave
+	Steps      []string          `json:"steps,omitempty"`     // the steps of an add-on that ended well in the last try
+	Objects    []Object          `json:"objects,omitempty"`   // what the steps of an add-on applied
+	Error      *Failure          `json:"error,omitempty"`     // why the last try failed
+	Offered    bool              `json:"offered,omitempty"`   // an engine that is not finished can have it already
+	HandedOver time.Time         `json:"handedOver,omitzero"` // since when Git owns it
+	Started    time.Time         `json:"started,omitzero"`    // of the last try
+	Ended      time.Time         `json:"ended,omitzero"`      // of the last try
+	Log        string            `json:"log,omitempty"`       // of the last call
 }
 
 // Source is the input of a unit: a commit of the input repository, and the digest of what the unit takes from it.

@@ -95,6 +95,9 @@ func (t *try) logged(name string, failed bool) {
 
 // build brings the unit to `done`, or leaves a record that says why it is not.
 func (t *try) build(ctx context.Context) error {
+	if t.Action == plan.Connect {
+		return t.connect(ctx)
+	}
 	err := t.failed(ctx, t.work(ctx))
 	if err != nil {
 		for _, note := range t.held {
@@ -111,8 +114,7 @@ func (t *try) failed(ctx context.Context, err error) error {
 	}
 	e := reason(t.ID, err)
 	return errors.Join(err, t.change(t.ID, func(r *store.Record) {
-		r.State, r.Ended, r.Log = store.Failed, now(), t.log
-		r.Error = &store.Failure{Code: e.Code, Message: e.Message, Detail: e.Detail}
+		r.State, r.Ended, r.Error, r.Log = store.Failed, now(), failure(e), t.log
 	}))
 }
 
@@ -143,6 +145,9 @@ func (t *try) work(ctx context.Context) error {
 		r.Built, r.Known = store.Source{Commit: t.commit, Digest: t.Digest}, store.Source{}
 		r.Steps, r.Started, r.Ended, r.Log = nil, now(), time.Time{}, ""
 		r.Offered, r.HandedOver = false, time.Time{} // what is built again is handed over again
+		if t.Action != plan.Extend {
+			r.Made, r.Uses = made(), nil
+		}
 	})
 	if err != nil {
 		return err
@@ -150,6 +155,14 @@ func (t *try) work(ctx context.Context) error {
 	if err := t.flow(ctx); err != nil {
 		return err
 	}
+	if err := t.stands(ctx); err != nil {
+		return err
+	}
+	return t.done()
+}
+
+// stands proves the end of a flow (BUILD-12).
+func (t *try) stands(ctx context.Context) error {
 	found, err := t.read(ctx)
 	if err != nil {
 		return err
@@ -161,16 +174,17 @@ func (t *try) work(ctx context.Context) error {
 		return err
 	}
 	if t.Object.Kind.Name == "GitOpsEngine" {
-		if err := t.takenOver(ctx); err != nil {
-			return err
-		}
+		return t.takenOver(ctx)
 	}
-	return t.done()
+	return nil
 }
 
 func (t *try) done() error {
 	return t.change(t.ID, func(r *store.Record) {
-		r.State, r.Destroying, r.Error, r.Ended, r.Log = store.Done, false, nil, now(), t.log
+		r.State, r.Destroying, r.Error, r.Ended, r.Log, r.Uses = store.Done, false, nil, now(), t.log, t.uses()
+		if t.Action == plan.Connect { // what uses this one follows
+			r.Made, r.Needs = made(), t.Needs
+		}
 		if t.Object.Implementation("MachineOS") == nil { // OS-99
 			delete(r.Outputs, "rootDisk")
 		}

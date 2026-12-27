@@ -21,7 +21,8 @@ type planned struct {
 	*worker
 	work      *build.Work
 	units     rows
-	open      int // units that are not done
+	connects  rows // units that are done, and use something new (BUILD-21)
+	open      int  // units that are not done, and these
 	lost      []string
 	downloads []string // the programs of vendors that are not here yet
 }
@@ -37,7 +38,7 @@ func (s *session) look() (*planned, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &planned{units: rows{columns: "unit action needs"}, lost: []string{}}
+	p := &planned{units: rows{columns: "unit action needs"}, connects: rows{columns: "unit new"}, lost: []string{}}
 	if p.worker, err = s.worker(place, in.Model); err != nil {
 		return nil, err
 	}
@@ -55,6 +56,9 @@ func (s *session) look() (*planned, error) {
 			needs = []string{}
 		} else {
 			p.open++
+		}
+		if u.Action == plan.Connect {
+			p.connects.add(short(u.ID), shortNames(u.New))
 		}
 		p.units.add(short(u.ID), u.Action, needs)
 		p.lost = append(p.lost, u.Loses...)
@@ -86,10 +90,17 @@ func (p *planned) tryGenerate() error {
 
 func (p *planned) write(w io.Writer) {
 	p.units.write(w, "")
-	fmt.Fprintf(w, "\n%d of %d units are not done.\n", p.open, len(p.units.list))
+	if again := len(p.connects.list); again > 0 && again == p.open {
+		fmt.Fprintf(w, "\nEvery unit is done, and %d gets connected again.\n", again)
+	} else {
+		fmt.Fprintf(w, "\n%d of %d units are not done.\n", p.open-again, len(p.units.list))
+	}
 	for _, u := range p.work.Units {
-		if u.Action == plan.Complete {
+		switch u.Action {
+		case plan.Complete:
 			fmt.Fprintf(w, "%s is complete, and only gets its record.\n", short(u.ID))
+		case plan.Connect:
+			fmt.Fprintf(w, "%s stands, and gets connected again, because %s.\n", short(u.ID), isNew(u.New))
 		}
 	}
 	if len(p.work.Generates) > 0 {
@@ -98,6 +109,14 @@ func (p *planned) write(w io.Writer) {
 	if len(p.downloads) > 0 {
 		fmt.Fprintf(w, "Bootwright downloads: %s\n", strings.Join(p.downloads, ", "))
 	}
+}
+
+func isNew(units []string) string {
+	verb := " is new"
+	if len(units) > 1 {
+		verb = " are new"
+	}
+	return strings.Join(shortNames(units), ", ") + verb
 }
 
 func planCommand(s *session) error {
@@ -109,7 +128,7 @@ func planCommand(s *session) error {
 	if p.open > 0 {
 		next = "Run `bootwright apply`."
 	}
-	result := map[string]any{"units": p.units, "loses": p.lost, "generates": p.work.Generates, "downloads": p.downloads, "next": next}
+	result := map[string]any{"units": p.units, "connects": p.connects, "loses": p.lost, "generates": p.work.Generates, "downloads": p.downloads, "next": next}
 	s.show(result, func(w io.Writer) {
 		p.write(w)
 		writeLoss(w, p.lost)
@@ -141,14 +160,14 @@ func apply(s *session) error {
 			return err
 		}
 	}
-	before := s.marks()
+	before, alone := s.marks(), p.Alone(p.work)
 	outcomes, err := p.run(p.open, func() ([]build.Outcome, error) { return p.Apply(ctx, p.work) })
 	if outcomes == nil && err != nil { // nothing was built, but the commit can have its mark
 		s.began = s.marks() != before
 		return err
 	}
 	s.began = true
-	return s.report(p, outcomes, err)
+	return s.report(p, outcomes, alone, err)
 }
 
 // marks counts the states of the context.
@@ -182,12 +201,19 @@ func (s *session) ended(all []build.Outcome) (units rows, failures fail.List, wh
 	return units, failures, whole
 }
 
-// report ends `apply` (BUILD-18). The error is an interrupt, or a fault of Bootwright itself.
-func (s *session) report(p *planned, all []build.Outcome, err error) error {
+// report ends `apply` (BUILD-18). alone gives the finished cluster of each member that was built again. The error is an
+// interrupt, or a fault of Bootwright itself.
+func (s *session) report(p *planned, all []build.Outcome, alone map[string]string, err error) error {
 	all = slices.DeleteFunc(all, func(o build.Outcome) bool { // what was done before is no news
 		return slices.ContainsFunc(p.work.Units, func(u *plan.Unit) bool { return u.ID == o.Unit && u.Action == plan.Skip })
 	})
 	units, failures, whole := s.ended(all)
+	members := rows{columns: "machine cluster"}
+	for _, o := range all {
+		if cluster := alone[o.Unit]; cluster != "" && o.Done {
+			members.add(o.Unit, cluster)
+		}
+	}
 	note := s.context.ExportNote()
 	if note != nil {
 		s.notes = append(s.notes, note)
@@ -195,9 +221,9 @@ func (s *session) report(p *planned, all []build.Outcome, err error) error {
 	next := nothingLeft
 	switch {
 	case len(failures) > 0:
-		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are not done, and one that is complete by then only gets its record."
+		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are left, and one that is complete by then only gets its record."
 	case !whole:
-		next = "Run `bootwright apply` again. It goes on with the units that are not done."
+		next = "Run `bootwright apply` again. It goes on with the units that are left."
 		if s.ctx.Err() != nil {
 			next += " What a machine does already, such as its install, goes on there."
 		}
@@ -208,10 +234,11 @@ func (s *session) report(p *planned, all []build.Outcome, err error) error {
 		failures = fail.List{fail.New("build.waits", "some units were not built")}
 	}
 	services, values, ends, readErr := s.staying()
-	s.show(map[string]any{"units": units, "services": services, "values": values, "ends": ends, "next": next}, func(w io.Writer) {
+	s.show(map[string]any{"units": units, "members": members, "services": services, "values": values, "ends": ends, "next": next}, func(w io.Writer) {
 		if units.write(w, ""); len(all) == 0 {
 			fmt.Fprintln(w, "Every unit is done already.")
 		}
+		members.write(w, "These machines were built again, and their clusters stand without them. Add each one with the tools of the cluster:")
 		if whole && len(services) > 0 {
 			fmt.Fprintf(w, "\nThese services run on this controller: %s\n", strings.Join(services, ", "))
 		}

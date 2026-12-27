@@ -23,6 +23,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright"
+	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/definition"
@@ -647,6 +648,19 @@ func TestAStateSaysWhatIsMissingWithEqualInput(t *testing.T) {
 	b.want("state show --state 1", 0, "State 1: applied", "Every declared unit was built from this commit")
 	if out := b.want("status", 0, "(applied)"); strings.Contains(out, "bootwright apply") {
 		t.Error(out)
+	}
+}
+
+// Proves: BUILD-21
+func TestTheReportNamesAMachineWithoutItsCluster(t *testing.T) {
+	b := newBench(t)
+	var out strings.Builder
+	s := &session{context: b.context(), ctx: t.Context(), typed: &typed{command: &command{}}, out: &cleaner{to: &out}, err: &cleaner{to: &out}}
+	built := []build.Outcome{{Unit: "Machine/store-01", Done: true}, {Unit: "Machine/store-02", Err: fail.New("build.waits", "it waits")}}
+	_ = s.report(&planned{work: &build.Work{Plan: &plan.Plan{}}}, built, map[string]string{"Machine/store-01": "StorageCluster/store", "Machine/store-02": "StorageCluster/store"}, nil)
+	const text = "Add each one with the tools of the cluster:\nMACHINE            CLUSTER\nMachine/store-01   StorageCluster/store\n\n"
+	if !strings.Contains(out.String(), text) {
+		t.Error(out.String())
 	}
 }
 

@@ -8,6 +8,8 @@
 //
 // # What a unit waits for
 //
+// Connects in connect.go says which finished units use something that is new since. `status` asks it too.
+//
 // needs.go has one function for each row of the table "Order" in build.md, and a need comes only from there. Unit.Needs
 // are the things without which the unit cannot be built. They go into its record, because `destroy` takes them in the
 // opposite order. What goes with a unit is only what stands in it: place in remove.go is the table "What a removal takes"

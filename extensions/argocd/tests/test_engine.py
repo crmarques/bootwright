@@ -671,6 +671,33 @@ class Activate(Case):
         self.assertEqual({"root"}, {name for name, _ in self.argo.syncs})
         self.assertEqual("present", self.do("read").name)
 
+    # Proves: BUILD-22, ENGINE-65, ENGINE-71, ARGOCD-30
+    def test_a_new_server_and_no_new_application(self):
+        """The Git server was lost and built again. The engine stands, and gets only the new logins."""
+        self.hand_over()
+        kept = {name: copy.deepcopy(self.application(name)["spec"]) for name in ("storage-operator", "shop-web", "team")}
+        everything, self.applications = self.applications, []
+        for one in self.repositories:
+            self.argo.repositories[one["url"]] = Repository("another-token-" + one["name"])
+            pathlib.Path(one["login"]["password"]).write_text("another-token-" + one["name"])
+        self.push("base", {"storage/clusters/west/operator": self.content["storage-operator"]})
+        self.push("apps", {"shop/clusters/west/web": self.content["shop-web"], "team": [thing("Widget", "team", {"size": 5})]})
+        self.push("engines", {"clusters/west": [self.file(one) for one in everything]})
+        # The root has the old commit and the old login, so the engine is not ready before both are new.
+        self.assertEqual({"files": {}}, self.do("render"))
+        self.argo.syncs.clear()
+        self.assertEqual([], self.hold())
+        self.do("activate")
+        self.assertEqual("present", self.do("read").name)
+        self.assertEqual(self.commits["engines"], self.application("root")["status"]["sync"]["revision"])
+        self.assertEqual(kept, {name: self.application(name)["spec"] for name in kept})
+        for name in kept:  # with its next look, each one reads the new server
+            self.application(name)["metadata"].setdefault("annotations", {})[REFRESH] = "normal"
+        self.applications = everything
+        found = self.do("read")
+        self.assertEqual(("present", {"base": self.commits["base"], "apps": self.commits["apps"]}), (found.name, found.outputs["commits"]),
+                         found.reason)
+
     # Proves: ARGOCD-30, ENGINE-70
     def test_the_branch_moves_meanwhile(self):
         """Another cluster gets its engine files, and somebody pushes content, before the end."""

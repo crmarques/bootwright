@@ -25,14 +25,29 @@ import (
 )
 
 // repository makes the project, and pushes the content of each run that is not handed over yet. One that is done only gets
-// the push: an operator can have replaced its login since (BUILD-20).
+// the push: an operator can have replaced its login since (BUILD-20). The first commit has the content of every run (GIT-90):
+// a run outlives the server that had its content.
 func (t *try) repository(ctx context.Context) error {
-	if t.Action != plan.Extend && !ofOthers(t.model, t.Object) {
-		if err := t.own().do(ctx, "project", in{"repository": t.describe(t.Object)}); err != nil {
+	first := false
+	if t.Action != plan.Extend {
+		if !ofOthers(t.model, t.Object) {
+			if err := t.own().do(ctx, "project", in{"repository": t.describe(t.Object)}); err != nil {
+				return err
+			}
+		}
+		commit, _, err := t.branch(ctx, t.Object)
+		if err != nil {
 			return err
 		}
+		if first = commit == ""; first {
+			if err := t.undefined(); err != nil {
+				return err
+			}
+		}
 	}
-	tries, runs, err := t.finished(ctx, func(run *input.Run) bool { return plan.Repository(t.model, run) == t.Object })
+	tries, runs, err := t.finished(ctx, func(run *input.Run, inGit bool) bool {
+		return plan.Repository(t.model, run) == t.Object && (first || !inGit)
+	})
 	if err != nil {
 		return err
 	}
@@ -49,12 +64,39 @@ func (t *try) repository(ctx context.Context) error {
 	return err
 }
 
-// finished gives the runs with content for Git that are done and not handed over yet, as far as wanted takes them. A
-// repository leaves out one whose cluster cannot be asked now: the others go on, and the next `apply` pushes it.
-func (t *try) finished(ctx context.Context, wanted func(*input.Run) bool) (tries []*try, runs []*addon.Run, err error) {
+// undefined notes the runs whose engine files went away with the former engine repository, because nobody captured them. Their
+// engine still has the applications, and defines them again as those of a new run (ENGINE-69).
+func (t *try) undefined() error {
+	files := t.repositoryFolder(t.Object)
+	for _, engine := range t.model.Objects("GitOpsEngine") {
+		for _, run := range t.model.Runs {
+			r, _ := t.record(run.ID())
+			if engine.Text("spec.repositoryRef") != t.Object.Name || r.HandedOver.IsZero() || plan.Find(t.model, input.UnitID(engine, run.Target)) == nil {
+				continue
+			}
+			one := t.resolved(run)
+			lost := func(s *definition.Step) bool {
+				_, err := fs.Stat(files, handover.EngineFile(one, s))
+				return err != nil
+			}
+			if files != nil && !slices.ContainsFunc(one.InGit(), lost) {
+				continue
+			}
+			if err := t.back(run.ID(), true); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// finished gives the runs with content for Git that are done, as far as wanted takes them. inGit says that a run is handed
+// over already. A repository leaves out one whose cluster cannot be asked now: the others go on, and the next `apply`
+// pushes it.
+func (t *try) finished(ctx context.Context, wanted func(run *input.Run, inGit bool) bool) (tries []*try, runs []*addon.Run, err error) {
 	for _, run := range t.model.Runs {
 		r, _ := t.record(run.ID())
-		if r.State != store.Done || !r.HandedOver.IsZero() || plan.Repository(t.model, run) == nil || !wanted(run) {
+		if r.State != store.Done || plan.Repository(t.model, run) == nil || !wanted(run, !r.HandedOver.IsZero()) {
 			continue
 		}
 		one := t.try(t.source, plan.Find(t.model, run.ID()))
@@ -66,6 +108,11 @@ func (t *try) finished(ctx context.Context, wanted func(*input.Run) bool) (tries
 			e := reason(one.ID, err)
 			e.Message = "The content of " + one.ID + " does not go to Git now: " + e.Message
 			t.note(e)
+			if !r.HandedOver.IsZero() { // this Git is new, and does not have the content
+				if err := t.back(one.ID, true); err != nil {
+					return nil, nil, err
+				}
+			}
 		default:
 			return nil, nil, err
 		}
@@ -165,13 +212,14 @@ func Pushed(r store.Record) (commits []string) {
 	return commits
 }
 
-// engine gives the finished runs of a cluster to its engine, with what only Git has (ENGINE-78).
+// engine gives the finished runs of a cluster to its engine, with what only Git has (ENGINE-78). One that is connected
+// again gets every login that it reads with, also when no run is new (BUILD-22).
 func (t *try) engine(ctx context.Context) error {
 	c, err := t.cluster(ctx, t.Target)
 	if err != nil {
 		return err
 	}
-	tries, runs, err := t.finished(ctx, func(run *input.Run) bool { return run.Target == t.Target })
+	tries, runs, err := t.finished(ctx, func(run *input.Run, inGit bool) bool { return run.Target == t.Target && !inGit })
 	if err != nil {
 		return err
 	}
@@ -188,7 +236,8 @@ func (t *try) engine(ctx context.Context) error {
 	inGit, _ := json.Marshal(added)
 	for _, git := range t.model.Objects("GitRepository") {
 		address, _, _ := t.address(git)
-		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == git })
+		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == git }) || t.Action == plan.Connect &&
+			slices.ContainsFunc(t.model.RunsOn(t.Target), func(run *input.Run) bool { return plan.Repository(t.model, run) == git })
 		if git == engine || !ofRun && !bytes.Contains(inGit, []byte(address.URL)) {
 			continue
 		}
@@ -298,7 +347,7 @@ func (t *try) namespace(target *input.Object) any {
 
 // takenOver looks at each run once more, and then notes that Git owns it (HANDOVER-8, HANDOVER-9).
 func (t *try) takenOver(ctx context.Context) error {
-	runs, _, err := t.finished(ctx, func(run *input.Run) bool { return run.Target == t.Target })
+	runs, _, err := t.finished(ctx, func(run *input.Run, inGit bool) bool { return run.Target == t.Target && !inGit })
 	if err != nil {
 		return err
 	}
@@ -354,9 +403,13 @@ func (t *try) takenBack(offered bool) error {
 		if r, _ := t.record(run.ID()); r.HandedOver.IsZero() && !r.Offered {
 			continue
 		}
-		if err := t.change(run.ID(), func(r *store.Record) { r.HandedOver, r.Offered = time.Time{}, offered }); err != nil {
+		if err := t.back(run.ID(), offered); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (t *try) back(run string, offered bool) error {
+	return t.change(run, func(r *store.Record) { r.HandedOver, r.Offered = time.Time{}, offered })
 }

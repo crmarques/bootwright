@@ -51,6 +51,14 @@ func (w *world) state() []string {
 		for _, name := range []string{"built", "known"} {
 			delete(plain[name].(in), "commit")
 		}
+		if uses := asMap(plain["uses"]); strings.HasPrefix(unit, "AddonBinding/") || strings.HasPrefix(unit, "GitOpsEngine/") {
+			for need, made := range uses { // whether it still has what stands now (BUILD-21)
+				uses[need] = made == records[need].Made
+			}
+		} else {
+			delete(plain, "uses") // nobody reads it
+		}
+		plain["made"] = r.Made != ""
 		if plain["handedOver"] != nil {
 			plain["handedOver"] = "yes"
 		}

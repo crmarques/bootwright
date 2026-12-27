@@ -6,6 +6,9 @@
 // belongs to the run, and deletes what the new content does not have. Right before that, keeper.Lost gets what goes with it
 // at this moment, and can refuse. An object that the record does not name is foreign, also one with the mark (SAFETY-83).
 //
+// Connect makes the links of a finished add-on once more, when something that it uses was built again. It deletes nothing,
+// and applies nothing of a `k8s` step.
+//
 // An object with `fromRun` must not be there before the first write of the run. The record then names it without a UID, and
 // what is there later under this name belongs to the run, also after a cut. Its UID follows as soon as it is seen
 // (ADDONS-29).

@@ -172,7 +172,7 @@ func forget(s *session) error {
 		}
 	}
 	s.done(map[string]any{"forgotten": names}, "Forgotten: "+strings.Join(names, ", ")+".",
-		"For what is gone, run `bootwright capture`, then `bootwright apply`: it builds again what the input files declare. "+
+		"For what is gone, run `bootwright capture`, then `bootwright apply`: it builds again what the input files declare, and connects what uses that. "+
 			"When one of these things still stands and somebody needs it, first take its object out of the input files.")
 	return nil
 }
