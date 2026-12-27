@@ -43,6 +43,7 @@ func destroy(s *session) error {
 	if err != nil {
 		return err
 	}
+	fmt.Fprintln(s.err, "Looking at what goes ...") // a Git server can take minutes to give no answer (GIT-97)
 	gone, err := k.LookAway(s.ctx, units)
 	if err != nil {
 		return err

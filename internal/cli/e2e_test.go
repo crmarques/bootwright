@@ -337,7 +337,7 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p.want("status", 0, "Units: 7 done, 0 not done.")
 	p.want("secret reveal --name user-key --part username", 0, "user")
 
-	p.want("destroy --all", 2, "safety.no-consent", "--confirm demo")
+	p.want("destroy --all", 2, "Looking at what goes ...", "safety.no-consent", "--confirm demo")
 	p.want("destroy --name StorageCluster/store", 2, "it goes together with StorageCluster/store", "data disk serialNumber DATA-STORE-01",
 		"but others can still read it with the right tools")
 	p.want("destroy --name StorageCluster/store --confirm other", 2, "names the context other, but this is demo")
