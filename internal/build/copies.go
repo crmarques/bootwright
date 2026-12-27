@@ -129,7 +129,11 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 		t := b.try(w.source, plan.Find(w.source.model, all[i].ID()))
 		r, _ := b.record(t.ID)
 		if r.Outputs["commit"] == nil && (users != nil || works) {
-			if _, _, err := t.older(ctx, t.Object); err != nil {
+			copied, late, err := t.older(ctx, t.Object)
+			if err == nil && works {
+				noted[i], err = t.replaced(ctx, copied, late)
+			}
+			if err != nil {
 				refused[i] = about(t.ID, err)
 				return nil
 			}
@@ -304,6 +308,33 @@ func (t *try) older(ctx context.Context, o *input.Object) (copied store.Copy, la
 	}
 	return copied, false, captureFirst("People changed %s, and `gitops-repos/%s/` lacks it. %d files are others than in the copy that was fetched on %s, such as `%s`.",
 		o.ID(), o.Name, len(changes), copied.Fetched.Format(time.RFC3339), changes[0].Path)
+}
+
+// replaced notes what the first push changes in the copy and takes away from it (COPIES-10).
+func (t *try) replaced(ctx context.Context, copied store.Copy, late bool) (fail.List, error) {
+	if copied.Commit == "" {
+		return nil, nil
+	}
+	files, err := t.Context.CopyFiles(ctx, copied.Commit)
+	if err != nil {
+		return nil, err
+	}
+	push := handover.Push{Base: t.repositoryFolder(t.Object), Stands: t.fromCopy(files, late)}
+	for _, run := range t.model.Runs { // nobody knows yet what is made again. Only an engine that stands removes it meanwhile
+		if r, _ := t.record(run.ID()); r.State == store.Done || !t.Builder.done(run.Target.ID()) {
+			push.Stands = append(push.Stands, slices.DeleteFunc(t.paths(run), func(path string) bool { return exists(push.Base, path) })...)
+		}
+	}
+	changed, taken, lines, err := push.Replaces(files)
+	if err != nil || len(lines) == 0 {
+		return nil, err
+	}
+	e := fail.New("copies.replaced", "The first push to it goes on from the copy of %s, but changes %d of its files and takes away %d.",
+		copied.Fetched.Format(time.RFC3339), changed, taken)
+	if e.Object, e.Detail = t.ID, lines; len(lines) > 10 {
+		e.Detail = append(lines[:10:10], fmt.Sprintf("and %d more", len(lines)-10))
+	}
+	return fail.List{e}, nil
 }
 
 // undeclared refuses to make a repository again without the content of a finished run that uses it, because its engine would

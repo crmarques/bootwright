@@ -814,7 +814,22 @@ func TestAnotherValueAfterDestroy(t *testing.T) {
 		t.Fatal("the removed run has no content")
 	}
 	w.works("destroy")
+	replaced := func() map[string]*fail.Error {
+		t.Helper()
+		r := w.run(t.Context(), "plan")
+		if r.Error != "" {
+			t.Fatal(r.Error)
+		}
+		return r.noted("copies.replaced")
+	}
+	if notes := replaced(); len(notes) > 0 { // everything comes back as it was
+		t.Error("nothing differs, and `plan` says", notes)
+	}
 	w.input(edits...)
+	if notes := replaced(); len(notes) != 2 || !slices.Equal(notes["GitRepository/shared"].Detail, []string{"takes away `consumer/`"}) ||
+		!slices.Equal(notes["GitRepository/engines"].Detail, []string{"takes away `clusters/west/consumer-place.yaml`"}) {
+		t.Error("`plan` does not say that the content of the removed run goes:", notes)
+	}
 	w.disturb(hurt("GitRepository/base", "GitRepository/engines", "GitRepository/shared")...)
 	w.walk(func(int) {}, "apply")
 	points := strings.Join(w.lines("disturbed"), "\n")

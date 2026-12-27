@@ -48,7 +48,7 @@ func (s *session) look() (*planned, error) {
 	}
 	s.notes = append(s.notes, p.work.Notes...)
 	s.keepLogs = slices.ContainsFunc(p.work.Notes, func(e *fail.Error) bool { // the others come from a call that failed
-		return !slices.Contains([]string{"build.failed", "build.undeclared", "calls.not-as-declared", "git.behind", "secrets.value-invalid", "services.no-answer"}, e.Code)
+		return !slices.Contains([]string{"build.failed", "build.undeclared", "calls.not-as-declared", "copies.replaced", "git.behind", "secrets.value-invalid", "services.no-answer"}, e.Code)
 	})
 	for _, u := range p.work.Units {
 		needs := shortNames(u.Needs)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/fail"
@@ -309,3 +310,66 @@ func TestPeopleAreFasterThanTheFirstPush(t *testing.T) {
 // push takes it out of Git, is said before.
 //
 // Proves: COPIES-10
+func TestWhatTheFirstPushTakesAway(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.Input(withCache)
+	w.edit("input-files/machines/cloud.yaml", "hostClusterRef: hub\n\n    requires:\n      - volumes\n", "hostClusterRef: other\n") // west needs nothing of hub
+	write(w, w.path("input"), "gitops-repos/base/team/one.yaml", "a: 1\n")
+	write(w, w.path("input"), "gitops-repos/base/team/two.yaml", "a: 1\n")
+	w.Commit()
+	_, err := w.apply(t.Context())
+	w.Must(err)
+	w.Lose("cluster/hub")
+	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil}) // new hardware
+	w.Must(os.RemoveAll(w.path("git/platform")))
+	w.forget("Machine/hub-01")
+	restore := w.keep()
+	says := func(want ...string) {
+		t.Helper()
+		var said []string
+		for _, note := range w.notes("copies.replaced") {
+			said = append(append(said, note.Object), note.Detail...)
+			if !strings.Contains(note.Message, w.theCopy(strings.TrimPrefix(note.Object, "GitRepository/")).Fetched.Format(time.RFC3339)) {
+				t.Error("it does not say how old the copy is:", note.Message)
+			}
+		}
+		if !slices.Equal(said, want) {
+			t.Errorf("`plan` says %q, not %q", said, want)
+		}
+	}
+	says()
+
+	// The input has another content than the copy, and the run on west is forgotten but still declared.
+	w.edit("gitops-repos/base/team/one.yaml", "a: 1", "a: 2")
+	w.Must(os.Remove(w.path("input/gitops-repos/base/team/two.yaml")))
+	write(w, w.path("input"), "gitops-repos/base/team/three.yaml", "a: 1\n") // it is new, so it replaces nothing
+	w.Commit()
+	says(baseRepository, "changes `team/one.yaml`", "takes away `team/two.yaml`")
+	w.forget(cacheOnWest)
+	says(baseRepository, "changes `team/one.yaml`", "takes away `cache/clusters/west/`", "takes away `team/two.yaml`",
+		"GitRepository/engines", "takes away `clusters/west/cache-instance.yaml`", "takes away `clusters/west/cache-operator.yaml`")
+	if note := w.notes("copies.replaced")[0]; !strings.Contains(note.Message, "changes 1 of its files and takes away 5") {
+		t.Error(note.Message)
+	}
+
+	// A run that nobody declares, and that was only forgotten. With a `capture` it stays.
+	restore()
+	w.forget(cacheOnWest)
+	w.edit(cacheFile, "      - west\n", "")
+	w.Commit()
+	says(baseRepository, "takes away `cache/clusters/west/`",
+		"GitRepository/engines", "takes away `clusters/west/cache-instance.yaml`", "takes away `clusters/west/cache-operator.yaml`")
+	before := w.theCopy("base").Commit
+	_, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	says()
+	w.Must(os.Remove(w.path("input/gitops-repos/base/probe/clusters/west/base/values.yaml"))) // a run that stands keeps its folder
+	w.Commit()
+	says()
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	if changes := buildtest.Git(w, w.path("git/platform/base.git"), "log", "--format=", "--name-status", "--diff-filter=a", before+"..main"); changes != "" {
+		t.Error("nobody said this before:", changes)
+	}
+}

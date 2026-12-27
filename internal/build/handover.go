@@ -70,8 +70,7 @@ func (t *try) repository(ctx context.Context) error {
 }
 
 // first gets a repository ready for its first commit, which has the whole content. It goes on top of this commit of the
-// copy. stands are the folders and files that it takes from there as they are, because their run stands (COPIES-10). Only
-// what `capture` took since then is newer in the input.
+// copy, and takes stands from there.
 func (t *try) first(ctx context.Context) (copied string, stands []string, err error) {
 	one, late, err := t.older(ctx, t.Object) // again: much time has passed, and only now there can be a login
 	if err != nil {
@@ -83,23 +82,30 @@ func (t *try) first(ctx context.Context) (copied string, stands []string, err er
 				return "", nil, err
 			}
 		}
-		input := t.repositoryFolder(t.Object)
 		files, err := t.Context.CopyFiles(ctx, copied)
 		if err != nil {
 			return "", nil, err
 		}
-		for _, run := range t.model.Runs {
-			if r, _ := t.record(run.ID()); r.State == store.Done && (r.Offered || !r.HandedOver.IsZero()) {
-				gone := func(path string) bool { return !exists(files, path) || late && exists(input, path) }
-				stands = append(stands, slices.DeleteFunc(t.paths(run), gone)...)
-			}
-		}
+		stands = t.fromCopy(files, late)
 	}
 	commit, _, err := t.branch(ctx, t.Object)
 	if err == nil && (commit == "" || commit == copied) {
 		err = t.undefined(stands)
 	}
 	return copied, stands, err
+}
+
+// fromCopy gives the folders and files that the first commit takes from the copy as they are, because their run stands
+// (COPIES-10). Only what `capture` took after a late copy is newer in the input.
+func (t *try) fromCopy(copied fs.FS, late bool) (stands []string) {
+	input := t.repositoryFolder(t.Object)
+	for _, run := range t.model.Runs {
+		if r, _ := t.record(run.ID()); r.State == store.Done && (r.Offered || !r.HandedOver.IsZero()) {
+			gone := func(path string) bool { return !exists(copied, path) || late && exists(input, path) }
+			stands = append(stands, slices.DeleteFunc(t.paths(run), gone)...)
+		}
+	}
+	return stands
 }
 
 // somewhere refuses to go on with a repository whose content nobody has any more. The next push would have only new runs.

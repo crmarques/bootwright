@@ -120,7 +120,15 @@ func (r *Repository) Push(ctx context.Context, p Push) (commit string, err error
 }
 
 func (w *work) push(ctx context.Context, p Push) (string, error) {
-	whole, err := w.whole(ctx, p)
+	var copied fs.FS
+	var err error
+	if len(p.Stands) > 0 {
+		copied, err = w.repo.Read(ctx, p.Copy)
+	}
+	if err != nil {
+		return "", err
+	}
+	whole, err := p.whole(copied)
 	if err != nil {
 		return "", err
 	}
@@ -207,8 +215,8 @@ func (r *Repository) refuse(code, format string, args ...any) *fail.Error {
 	return e
 }
 
-// whole gives the content of the first commit (GIT-90, COPIES-10).
-func (w *work) whole(ctx context.Context, p Push) (map[string]file, error) {
+// whole gives the content of the first commit (GIT-90, COPIES-10). Only with Stands it needs the files of the copy.
+func (p Push) whole(copied fs.FS) (map[string]file, error) {
 	whole, err := filesOf(p.Base)
 	if err != nil {
 		return nil, err
@@ -223,10 +231,6 @@ func (w *work) whole(ctx context.Context, p Push) (map[string]file, error) {
 	if len(p.Stands) == 0 {
 		return whole, nil
 	}
-	copied, err := w.repo.Read(ctx, p.Copy)
-	if err != nil {
-		return nil, err
-	}
 	there, err := filesOf(copied)
 	for _, folder := range p.Stands {
 		inside := func(name string, _ file) bool { return within(name, folder) }
@@ -238,6 +242,35 @@ func (w *work) whole(ctx context.Context, p Push) (map[string]file, error) {
 		}
 	}
 	return whole, err
+}
+
+// Replaces tells what the first commit changes in the copy and what it takes away, for people (COPIES-10). A folder that goes
+// with all its files is one line. taken counts the files.
+func (p Push) Replaces(copied fs.FS) (changed, taken int, lines []string, err error) {
+	whole, err := p.whole(copied)
+	there, err2 := filesOf(copied)
+	stays := map[string]bool{".": true}
+	for name := range whole {
+		for folder := path.Dir(name); !stays[folder]; folder = path.Dir(folder) {
+			stays[folder] = true
+		}
+	}
+	for _, c := range between(there, whole) {
+		if _, old := there[c.Path]; !old {
+			continue
+		}
+		name, does := c.Path, "changes"
+		if changed++; c.Remove {
+			changed, taken, does = changed-1, taken+1, "takes away"
+			for folder := path.Dir(name); !stays[folder]; folder = path.Dir(folder) {
+				name = folder + "/"
+			}
+		}
+		if line := does + " `" + name + "`"; !slices.Contains(lines, line) {
+			lines = append(lines, line)
+		}
+	}
+	return changed, taken, lines, errors.Join(err, err2)
 }
 
 // knows refuses a branch without a commit of this context. When it goes on from the copy, people changed it meanwhile.
