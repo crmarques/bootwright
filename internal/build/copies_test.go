@@ -1,0 +1,295 @@
+package build
+
+import (
+	"context"
+	"io/fs"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/build/buildtest"
+	"github.com/crmarques/bootwright/internal/call"
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/keyring"
+)
+
+func noProxy(*input.Model, keyring.Ring) (call.Proxy, []byte, error) { return call.Proxy{}, nil, nil }
+
+// fetch is `context fetch`, which locks nothing.
+func (c core) fetch(ctx context.Context, command string, _ ...string) (r report) {
+	stop := func(err error) report {
+		r.Error, r.Code = err.Error(), fail.Code(err)
+		return r
+	}
+	about, err := c.store().Open(c.name)
+	if err != nil {
+		return stop(err)
+	}
+	build, err := files()
+	if err != nil {
+		return stop(err)
+	}
+	b, err := New(Settings{Context: about, Command: command, Files: build, Calls: &call.Place{Context: c.name, Private: c.path("private"), Large: about.CopiesWork()}})
+	if err != nil {
+		return stop(err)
+	}
+	defer b.Drop()
+	if r.Notes, err = b.FetchCopies(ctx, noProxy); err != nil {
+		return stop(err)
+	}
+	return r
+}
+
+// fetched wants that a fetch gives a note with these codes, by the names of the repositories.
+func (w *world) fetched(codes map[string]string) report {
+	w.Helper()
+	r := w.fetch(w.Context(), "context fetch")
+	for _, note := range r.Notes {
+		if name := strings.TrimPrefix(note.Object, "GitRepository/"); codes[name] != note.Code {
+			w.Errorf("%s: %v", name, note)
+		}
+	}
+	if r.Error != "" || len(r.Notes) != len(codes) {
+		w.Errorf("%s %v, not %v", r.Error, r.notes(), codes)
+	}
+	return r
+}
+
+func (w *world) copy(name string) (found store.Copy) {
+	w.Helper()
+	list, err := w.Store().Copies(w.Context())
+	w.must(err)
+	for _, one := range list {
+		if one.Name == name {
+			found = one
+		}
+	}
+	return found
+}
+
+func (w *world) tip(project string) string {
+	return buildtest.Git(w, w.path("git", project+".git"), "rev-parse", "main")
+}
+
+// loaded names what the fetches got from the servers, and is no copy yet.
+func (w *world) loaded() (folders []string) {
+	entries, err := os.ReadDir(w.Store().CopiesWork())
+	w.must(missing(err))
+	for _, entry := range entries {
+		folders = append(folders, entry.Name())
+	}
+	return folders
+}
+
+// private names every file below the private folder.
+func (w *world) private() (files []string) {
+	w.must(filepath.WalkDir(w.path("private"), func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			files = append(files, path)
+		}
+		return missing(err)
+	}))
+	return files
+}
+
+// Proves: COPIES-1, COPIES-2, COPIES-4, SECRETS-1
+func TestFetchCopies(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.disturb(rule{Unit: "GitRepository/engines", Operation: "project", At: "begin", Do: "fail"})
+	if r := w.run(t.Context(), "apply", "GitRepository/engines"); r.code("GitRepository/engines") != "demo.failed" {
+		t.Fatal(r.failures())
+	}
+	w.fetched(nil)
+	if list, err := w.Store().Copies(t.Context()); err != nil || len(list) != 0 {
+		t.Fatal("nothing was pushed yet:", list, err)
+	}
+	w.build()
+	w.fresh("requests")
+	records, err := w.Store().Records()
+	w.must(err)
+	w.fetched(nil)
+	for name, project := range map[string]string{"base": "platform/base", "engines": "platform/engines", "shared": "teams/shared"} {
+		if one := w.copy(name); one.Commit != w.tip(project) || one.Fetched.IsZero() || one.Failed != nil {
+			t.Errorf("the copy of %s: %v", name, one)
+		}
+	}
+
+	// The operator works on the files at this time, and they are broken.
+	w.must(os.WriteFile(w.path("input/input-files/git/forge.yaml"), []byte("kind: ["), 0o600))
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+	w.fetched(nil)
+	good := w.copy("base")
+	if good.Commit != w.tip("platform/base") {
+		t.Fatal(good)
+	}
+	content, err := w.Store().CopyFiles(t.Context(), good.Commit)
+	w.must(err)
+	if text, err := fs.ReadFile(content, "apps/new.yaml"); err != nil || string(text) != "a: 1\n" {
+		t.Fatal(string(text), err)
+	}
+
+	// Somebody writes the history of one again, another one is emptied, and the login of the third is wrong.
+	base := w.path("git/platform/base.git")
+	buildtest.Git(w, base, "update-ref", "refs/heads/main", buildtest.Git(w, base, "commit-tree", "-m", "again", "main^{tree}"))
+	engines := w.copy("engines")
+	buildtest.Git(w, w.path("git/platform/engines.git"), "update-ref", "-d", "refs/heads/main")
+	const wrong = "a-wrong-token-for-the-copies"
+	w.Set(map[string]map[string]string{"outside-read": {"token": wrong}})
+	plain := w.Web.Config.Handler
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		if _, password, _ := r.BasicAuth(); password == wrong {
+			http.Error(answer, strings.Repeat("a line\n", 100)+strings.Repeat("long ", 1000)+"\nnobody has the token "+password, http.StatusForbidden)
+			return
+		}
+		plain.ServeHTTP(answer, r)
+	})
+	r := w.fetched(map[string]string{"base": "copies.refused", "engines": "copies.refused", "shared": "git.refused"})
+	if w.copy("base").Commit != good.Commit || w.copy("engines").Commit != engines.Commit || w.copy("shared").Failed == nil {
+		t.Error("a copy moved:", w.copy("base"), w.copy("engines"), w.copy("shared"))
+	}
+	text := strings.Join(w.copy("shared").Failed.Detail, "\n")
+	for _, note := range r.Notes {
+		text += note.Message + strings.Join(note.Detail, "\n")
+	}
+	if len(text) > 2000 {
+		t.Error("a server fills the disk with its text:", len(text))
+	}
+	if strings.Contains(text, wrong) || strings.Count(text, "nobody has the token ***") != 2 {
+		t.Error(text)
+	}
+	w.Set(map[string]map[string]string{"outside-read": {"token": "a-token-that-reads"}})
+
+	// The server is away.
+	w.Web.Config.Handler = http.NotFoundHandler()
+	w.fetched(map[string]string{"base": "git.refused", "engines": "git.refused", "shared": "git.refused"})
+	if w.copy("base").Commit != good.Commit || w.copy("base").Fetched != good.Fetched {
+		t.Error(w.copy("base"))
+	}
+
+	if after, err := w.Store().Records(); err != nil || len(after) != len(records) || len(w.lines("requests")) != 0 || len(w.private())+len(w.loaded()) != 0 {
+		t.Error("a fetch does more than it may:", err, w.lines("requests"), w.private(), w.loaded())
+	}
+}
+
+// A fetch that waits for the server meets every other command, and a second fetch.
+//
+// Proves: COPIES-3, CONTROLLER-82
+func TestFetchAndOtherCommandsDoNotMeet(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.build()
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+
+	arrived, goOn, plain := make(chan bool), make(chan bool), w.Web.Config.Handler
+	var hold atomic.Bool
+	hold.Store(true)
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		if _, _, login := r.BasicAuth(); login && strings.Contains(r.URL.Path, "platform/base.git") && hold.CompareAndSwap(true, false) {
+			arrived <- true
+			<-goOn
+		}
+		plain.ServeHTTP(answer, r)
+	})
+	first := make(chan report)
+	go func() { first <- w.fetch(t.Context(), "context fetch") }()
+	<-arrived
+	if files := w.private(); len(files) == 0 || len(w.loaded()) == 0 || slices.ContainsFunc(files, func(file string) bool { return filepath.Base(file) != "read" }) {
+		t.Error("only the login may be in memory:", files, w.loaded())
+	}
+	b, end, err := w.open("apply") // it empties the private folder, and has the lock of the context
+	w.must(err)
+	w.fetched(nil)
+	if w.copy("base").Commit != w.tip("platform/base") {
+		t.Error("the second fetch waits for the first one, or for the command")
+	}
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 2\n"})
+	goOn <- true
+	if r := <-first; r.Error != "" || len(r.Notes) != 0 {
+		t.Error("the first fetch lost its login:", r.Error, r.notes())
+	}
+	if b.Close(); w.copy("base").Commit != w.tip("platform/base") || len(w.private()) != 0 {
+		t.Error(w.copy("base"), w.private())
+	}
+	end()
+}
+
+// Proves: COPIES-3, CONTROLLER-82
+func TestNoLoginStaysAfterAKill(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.build()
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+	plain := w.Web.Config.Handler
+	var kill atomic.Bool
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		if _, _, login := r.BasicAuth(); login && kill.CompareAndSwap(true, false) {
+			text, _ := os.ReadFile(w.path("core"))
+			pid, _ := strconv.Atoi(string(text))
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+		plain.ServeHTTP(answer, r)
+	})
+	for _, next := range []string{"plan", "context fetch"} {
+		kill.Store(true)
+		if r := w.begin("context fetch")(); r.Error != "killed" || !slices.ContainsFunc(w.private(), func(file string) bool { return filepath.Base(file) == "read" }) {
+			t.Fatal("this test does not see what a killed fetch leaves:", r.Error, w.private())
+		}
+		if next == "plan" {
+			w.run(t.Context(), next)
+		} else {
+			w.fetched(nil)
+		}
+		if left := w.private(); len(left) != 0 {
+			t.Errorf("after `%s`: %v", next, left)
+		}
+	}
+	if w.copy("base").Commit != w.tip("platform/base") || len(w.loaded()) != 0 {
+		t.Error(w.copy("base"), w.loaded())
+	}
+
+	// The context is deleted while a fetch waits for the server.
+	about := w.Store()
+	b, err := New(Settings{Context: about, Command: "context fetch", Calls: &call.Place{Context: w.name, Private: w.path("private"), Large: about.CopiesWork()}})
+	w.must(err)
+	w.must(w.store().Delete(t.Context(), w.name, about.ID, slices.Sorted(maps.Keys(b.records)), true))
+	if _, _, _, err := b.room([]byte("x")); err == nil || len(w.private()) != 0 {
+		t.Error("the login of a deleted context:", err, w.private())
+	}
+	if left, err := os.ReadDir(w.path("store/contexts")); err != nil || len(left) != 0 {
+		t.Error("the deleted context comes back:", left, err)
+	}
+}
+
+// The proxy belongs to the input of the record.
+//
+// Proves: COPIES-1, NETWORKS-42
+func TestFetchTakesTheProxyOfTheInput(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.build()
+	build, err := files()
+	w.must(err)
+	b, err := New(Settings{Context: w.Store(), Command: "context fetch", Files: build, Calls: &call.Place{Context: w.name, Private: w.path("private"), Large: w.Store().CopiesWork()}})
+	w.must(err)
+	defer b.Drop()
+	notes, err := b.FetchCopies(t.Context(), func(m *input.Model, ring keyring.Ring) (call.Proxy, []byte, error) {
+		if m.Object("GitServer", "outside") == nil || len(ring) == 0 {
+			t.Error("this is not the input of the record")
+		}
+		return call.Proxy{HTTPS: "http://127.0.0.1:1"}, nil, nil
+	})
+	w.must(err)
+	if len(notes) != 1 || notes[0].Object != "GitRepository/shared" {
+		t.Error("only the server of others is behind the proxy:", notes)
+	}
+}

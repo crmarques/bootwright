@@ -229,7 +229,11 @@ func child(text string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(c.run(context.Background(), o.Command, o.Units...)); err != nil {
+	run := c.run
+	if o.Command == "context fetch" {
+		run = c.fetch
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(run(context.Background(), o.Command, o.Units...)); err != nil {
 		return 1
 	}
 	return 0

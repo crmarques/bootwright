@@ -2,6 +2,7 @@ package handover
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -28,6 +29,7 @@ type Repository struct {
 	Access            any    // `spec.access`; nil for the repository of an engine
 	Trust             []byte // the authority of the server as PEM; empty: those of the system
 	Read, Write       Login
+	Folder            string // for its private copy; empty: beside the logins, which is in memory
 
 	// The proxy of the controller, and the authority of one that opens TLS as PEM. A server that an add-on of this
 	// platform runs is reached without them (NETWORKS-44).
@@ -61,7 +63,7 @@ type work struct {
 
 func (r *Repository) open(ctx context.Context, do func(*work) error) error {
 	// Beside the logins, so that it goes with them, also after the command was killed (CALLS-18).
-	folder, err := os.MkdirTemp(filepath.Dir(r.Read.File), "copy-")
+	folder, err := os.MkdirTemp(cmp.Or(r.Folder, filepath.Dir(r.Read.File)), "copy-")
 	if err != nil {
 		return err
 	}
@@ -98,23 +100,68 @@ func (r *Repository) trust() ([]byte, error) {
 const seen = "refs/bootwright/seen"
 
 func (w *work) look(ctx context.Context) (string, fs.FS, error) {
-	branch := "refs/heads/" + w.Branch
-	list, err := w.git(ctx, w.Read, nil, "ls-remote", w.URL, branch)
+	tip, err := w.tip(ctx)
 	if err != nil {
 		return "", nil, err
 	}
-	if !strings.HasSuffix(list, "\t"+branch) {
+	if tip == "" {
 		return "", embed.FS{}, nil
 	}
-	if _, err := w.git(ctx, w.Read, nil, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", w.URL, "+"+branch+":"+seen); err != nil {
-		return "", nil, err
-	}
-	commit, err := w.git(ctx, Login{}, nil, "rev-parse", "--verify", seen)
+	commit, err := w.fetch(ctx)
 	if err != nil {
 		return "", nil, err
 	}
 	files, err := w.repo.Read(ctx, commit)
 	return commit, files, err
+}
+
+// tip asks the server where the branch is. Without the branch it is empty.
+func (w *work) tip(ctx context.Context) (string, error) {
+	branch := "refs/heads/" + w.Branch
+	list, err := w.git(ctx, w.Read, nil, "ls-remote", w.URL, branch)
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.Lines(list) { // a longer name can end like this one
+		if commit, name, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t"); name == branch {
+			return commit, nil
+		}
+	}
+	return "", nil
+}
+
+// fetch loads the branch with its history.
+func (w *work) fetch(ctx context.Context) (commit string, err error) {
+	if _, err := w.git(ctx, w.Read, nil, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", w.URL, "+refs/heads/"+w.Branch+":"+seen); err != nil {
+		return "", err
+	}
+	return w.git(ctx, Login{}, nil, "rev-parse", "--verify", seen+"^{commit}")
+}
+
+// Fetch reads the branch for the copy of the controller, with the read login (COPIES-1). keep gets the commit, and a
+// private repository with it. That one borrows from kept, which may be nil, so only what is new gets loaded. Both hold no
+// lock while the server answers. Nothing is loaded for the known commit, and none exists without a branch: then the
+// repository is nil.
+func (r *Repository) Fetch(ctx context.Context, kept *git.Repo, known string, keep func(commit string, from *git.Repo) error) error {
+	return r.open(ctx, func(w *work) error {
+		commit, err := w.tip(ctx)
+		if err != nil {
+			return err
+		}
+		if commit == "" || commit == known {
+			return keep(commit, nil)
+		}
+		if kept != nil {
+			borrow := filepath.Join(w.repo.Path(), "objects/info/alternates")
+			if err := os.WriteFile(borrow, []byte(filepath.Join(kept.Path(), "objects")+"\n"), 0o600); err != nil {
+				return err
+			}
+		}
+		if commit, err = w.fetch(ctx); err != nil {
+			return err
+		}
+		return keep(commit, w.repo)
+	})
 }
 
 // helper is what Git asks for a login. The password goes from the private file to Git by a pipe. No argument and no

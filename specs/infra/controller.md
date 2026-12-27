@@ -114,7 +114,8 @@ In the input, the controller is the Machine with `access.local`.
   `/run/bootwright/<context>/`, for `root` only. Exceptions are a private file of a
   publication while it lasts, and what a [service](services.md) here needs to start
   again, such as its private key. A command that changes a context empties this folder
-  when it starts.
+  when it starts. It leaves what belongs to a command that still runs, such as a fetch
+  (COPIES-3).
 
 ## Diagnostics
 
