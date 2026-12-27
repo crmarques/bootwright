@@ -27,6 +27,17 @@ spec:
         type: string
         description: The exact operator version (the CSV) that is installed.
 
+      - name: probeDNSName
+        type: string
+        required: false
+        description: >-
+          A name that the DNS server of the nodes answers. After each change a node asks
+          for it, and takes the change back without an answer. Without this input the
+          product asks for `root-servers.net`.
+        schema:
+          type: string
+          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+
   flow:
     - name: operator
       k8s:
@@ -60,7 +71,9 @@ spec:
     # The NMState resource starts the handler and the webhook of the operator.
     # Without the webhook, a node network policy is refused.
     - name: instance
-      k8s: {}
+      k8s:
+        values:
+          - probeDNSName
       ready:
         - condition:
             apiVersion: nmstate.io/v1

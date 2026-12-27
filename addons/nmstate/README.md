@@ -15,6 +15,12 @@ delivers `nmstate`, which `node-networks` needs.
 The catalog of `catalogSource` offers the package `kubernetes-nmstate-operator` in
 `channel`, with `startingCSV`.
 
+Set `probeDNSName` when the DNS server of the nodes does not answer for names of the
+internet. After each change of its network, a node asks for one name, by default
+`root-servers.net`. Without an answer it takes the change back, and the policy fails
+with a correct network. Take a name that this DNS server always answers. The input is
+only a test: it changes no DNS setting of a node.
+
 ## Without Bootwright
 
 | Task | How |
@@ -35,4 +41,8 @@ network that it has.
 
 ## Not proved yet
 
-Channel and CSV come from vendor documents. This package never ran on a cluster.
+This package never ran on a cluster. Channel, CSV and the field
+`spec.probeConfiguration.dns.host` behind `probeDNSName` come from documents of the
+vendor. The schema of the pinned release was not looked at. When the release does not
+know the field, the step `instance` ends with an error that names it, because Bootwright
+applies strictly.

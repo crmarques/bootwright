@@ -1,0 +1,35 @@
+# What the chart makes of the values. The tests of `internal/addon` render each case.
+- case: the default of the product
+  step: instance
+  values: {}
+
+  objects:
+    - apiVersion: nmstate.io/v1
+      kind: NMState
+      metadata:
+        name: nmstate
+
+- case: a name of the platform
+  step: instance
+
+  values:
+    probeDNSName: ns.example.test
+
+  objects:
+    - apiVersion: nmstate.io/v1
+      kind: NMState
+      metadata:
+        name: nmstate
+
+      spec:
+        probeConfiguration:
+          dns:
+            host: ns.example.test
+
+- case: an address is no name
+  step: instance
+
+  values:
+    probeDNSName: https://ns.example.test
+
+  refused: the text does not have the right form

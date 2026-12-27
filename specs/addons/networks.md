@@ -52,11 +52,17 @@ add-on has to change a live interface.
   `Available` and has, for each node of the cluster, one enactment that is `Available`.
   A policy reports success also when it reached no node. A node that takes a change back
   ends the step with its name and the reason of the enactment.
+- **CLUSTER-ADDONS-30** With `probeDNSName`, the `NMState` object MUST name it as the
+  host that a changed node asks its DNS server for. Without it, the field stays absent,
+  and the default of the product holds.
 
 ### Networks for virtual machines
 
 - **CLUSTER-ADDONS-1** A secondary network MUST reach only the namespaces that have all
   its labels.
+- **CLUSTER-ADDONS-29** A secondary network MUST give an address only when its entry has
+  `subnets`: then each pod gets one of these ranges, outside of `excludeSubnets`. Without
+  them the machines bring their own.
 - **CLUSTER-ADDONS-23** The step `created` MUST be done only when each network reports
   `NetworkCreated`, and each namespace with its labels has the
   `NetworkAttachmentDefinition` of that network.

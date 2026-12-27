@@ -18,7 +18,21 @@ spec:
       physicalNetworkName: {{ .physicalNetworkName | quote }}
       mtu: {{ int .mtu }}
 
-      # The machines bring their own addresses.
+      # Without subnets, the machines bring their own addresses.
       ipam:
-        mode: Disabled
+        mode: {{ if .subnets }}Enabled{{ else }}Disabled{{ end }}
+      {{- with .subnets }}
+
+      subnets:
+        {{- range . }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      {{- with .excludeSubnets }}
+
+      excludeSubnets:
+        {{- range . }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- end }}
 {{- end }}

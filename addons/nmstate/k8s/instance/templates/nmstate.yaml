@@ -1,0 +1,11 @@
+apiVersion: nmstate.io/v1
+kind: NMState
+metadata:
+  name: nmstate
+{{- with .Values.probeDNSName }}
+
+spec:
+  probeConfiguration:
+    dns:
+      host: {{ . | quote }}
+{{- end }}
