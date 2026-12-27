@@ -433,14 +433,6 @@ func TestTheCopyStandsForASilentServer(t *testing.T) {
 	if r := w.run(t.Context(), "apply", run); r.failures() != "" {
 		t.Error("the operator has captured it:", r.failures())
 	}
-
-	// A run that is only connected again takes nothing from the folder (BUILD-22).
-	silent(false)
-	w.people("teams/shared", map[string]string{"apps/other.yaml": "a: 1\n"})
-	w.loseStorage()
-	if r := w.run(t.Context(), "plan"); r.Error != "" || r.action(run) != "connect" || len(r.noted("git.behind")) > 0 {
-		t.Error("`plan` says that it would be refused:", r.failures(), r.notes())
-	}
 }
 
 // A fetch that waits for the server meets every other command, and a second fetch.

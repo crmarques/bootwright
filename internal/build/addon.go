@@ -22,16 +22,16 @@ import (
 // addon goes through the steps of an add-on on its target. The package `addon` does the work, and gets from here what
 // only the build has: records, secret values and calls.
 func (t *try) addon(ctx context.Context) error {
-	if repository := plan.Repository(t.model, t.Run); repository != nil {
-		if err := t.behind(ctx, repository); err != nil {
-			return err
-		}
-	}
 	return t.through(ctx, (*addon.Run).Apply)
 }
 
 // through goes through the steps of an add-on, to apply it or to connect it again, and saves what it gives.
 func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, addon.Keeper) (map[string]any, error)) error {
+	if repository := plan.Repository(t.model, t.Run); repository != nil {
+		if err := t.behind(ctx, repository); err != nil {
+			return err
+		}
+	}
 	run, keeper, err := t.prepared(ctx)
 	if err == nil && run.Cluster != nil {
 		err = run.Cluster.Administrator(ctx) // CLUSTERS-29

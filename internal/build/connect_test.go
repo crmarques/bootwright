@@ -348,6 +348,44 @@ func TestATryThatEndedBeforeTheLoss(t *testing.T) {
 	w.connected()
 }
 
+// People changed Git after the hand-over, and nobody captured it. The program of an add-on works with the values of the
+// input, so connecting it now would take the change back.
+//
+// Proves: BUILD-22, BUILD-23, GIT-89
+func TestConnectingTakesNothingBack(t *testing.T) {
+	t.Parallel()
+	toShared := edit{"input-files/addons/probe.yaml", "repositoryRef: base", "repositoryRef: shared"} // not where the add-on is that it needs
+	w := newWorld(t)
+	w.input(toShared)
+	w.build()
+	w.people("teams/shared", map[string]string{"probe/clusters/west/base/note.yaml": "of: the people\n"})
+	w.loseStorage()
+	before := w.record(probeOnWest)
+	if r := w.run(t.Context(), "plan"); r.Error != "" || r.action(probeOnWest) != "connect" || r.noted("git.behind")[probeOnWest] == nil {
+		t.Error("`plan` does not say that the branch moved:", r.failures(), r.notes())
+	}
+	w.fresh("calls")
+	w.APIs["west"].Writes = nil
+	r := w.run(t.Context(), "apply")
+	after := w.record(probeOnWest)
+	if r.code(probeOnWest) != "git.behind" || r.code(consumerOnWest) != "build.waits" || r.code(storageOnWest) != "" || r.code(forgeOnHub) != "" {
+		t.Error("it is connected, or something else waits for it:", r.failures())
+	}
+	if after.State != store.Done || after.Error == nil || after.Error.Code != "git.behind" || after.Made != before.Made {
+		t.Errorf("the record is %+v", after)
+	}
+	if calls := w.called(probeOnWest); len(calls) > 0 || slices.ContainsFunc(w.APIs["west"].Writes, func(line string) bool { return strings.Contains(line, "probe") }) {
+		t.Errorf("the refused run changes something: %q %q", calls, w.APIs["west"].Writes)
+	}
+	w.capture("shared", "teams/shared")
+	w.input(toShared)
+	w.build()
+	w.connected()
+	if after := w.record(probeOnWest); after.Error != nil {
+		t.Errorf("the old error stays: %+v", after.Error)
+	}
+}
+
 // Only a part of the platform is wanted now. The rest waits for a command that takes it.
 //
 // Proves: BUILD-5, BUILD-21

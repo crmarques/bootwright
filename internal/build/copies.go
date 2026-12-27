@@ -118,7 +118,7 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 	_ = parallel.Each(ctx, len(all), func(ctx context.Context, i int) error {
 		var users []string
 		for _, u := range w.Units {
-			if u.Action != plan.Skip && u.Action != plan.Connect && u.Run != nil && plan.Repository(w.source.model, u.Run) == all[i] {
+			if u.Action != plan.Skip && u.Run != nil && plan.Repository(w.source.model, u.Run) == all[i] {
 				users = append(users, u.ID)
 			}
 		}
