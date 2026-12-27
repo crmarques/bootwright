@@ -74,6 +74,9 @@ func (n *Node) Value() any {
 	return n.Scalar
 }
 
+// Raw gives the text of a scalar as the file has it, without quotes and folding: `4.20` stays `4.20`.
+func (n *Node) Raw() string { return n.raw }
+
 // Field gives the value of a key, or nil.
 func (n *Node) Field(name string) *Node {
 	if f := n.field(name); f != nil {

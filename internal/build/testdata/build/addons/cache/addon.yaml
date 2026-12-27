@@ -1,0 +1,72 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: cache
+
+spec:
+  description: Has a version that a program checks, as the operators of a real add-on.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    values:
+      - name: version
+        type: string
+        description: The version that is installed.
+
+      - name: replicas
+        type: integer
+        default: 1
+        description: How many there are.
+
+      - name: debug
+        type: boolean
+        default: false
+        description: Whether the log has everything.
+
+      - name: zones
+        type: list
+        required: false
+        description: Where they run.
+        schema:
+          type: array
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+
+            properties:
+              name:
+                type: string
+                description: The name of the zone.
+
+              weight:
+                type: integer
+                description: How many of them run there, compared with the others.
+                default: 10
+
+  flow:
+    - name: operator
+      k8s:
+        values:
+          - version
+          - replicas
+          - debug
+
+        facts:
+          - appsDomain
+
+    - name: install
+      program:
+        path: cache.py
+        extension: demo
+
+    - name: instance
+      k8s:
+        values:
+          - version
+          - zones

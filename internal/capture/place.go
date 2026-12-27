@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing/fstest" // its map of files needs no test, and nothing else of the library is a changeable fs.FS
 
 	"github.com/crmarques/bootwright/internal/definition"
@@ -22,6 +23,7 @@ import (
 // real value, and it changes no finished unit that did not say so itself.
 func (l *look) place(ctx context.Context) error {
 	placed := []Value{}
+	l.overrides = map[*input.Object][]*input.Run{}
 	for _, v := range l.Values {
 		if l.aim(&v) {
 			placed = append(placed, v)
@@ -32,10 +34,14 @@ func (l *look) place(ctx context.Context) error {
 	seen, added := map[string]bool{}, map[string]int{} // a file has one object, but for Secrets (OBJECTS-4)
 	for _, v := range l.Values {
 		if seen[v.File+" "+v.At] {
-			continue // a default that several objects have
+			continue // a default that several objects have, or an input with several differences
 		}
 		seen[v.File+" "+v.At] = true
-		c := yamltext.Change{Document: v.document, Path: v.At, Value: v.plain, Remove: v.New == nil && !v.null}
+		c := yamltext.Change{Document: v.document, Path: v.At, Value: v.plain, Remove: v.New == nil && !v.null && v.run == nil}
+		if v.names != nil && !seen[v.File+" "+v.override] {
+			seen[v.File+" "+v.override] = true
+			edits[v.File] = append(edits[v.File], yamltext.Change{Document: v.document, Path: v.override + ".targets", Value: map[string]any{"names": v.names}})
+		}
 		if steps, _ := yamltext.Split(v.At); v.Old == nil && steps[len(steps)-1].Match != nil { // a new entry
 			list := yamltext.Join("", steps[:len(steps)-1]...)
 			c.Path = yamltext.Item(list, v.entries+added[v.File+" "+list])
@@ -89,6 +95,10 @@ func (l *look) place(ctx context.Context) error {
 
 // aim finds the place of a value (CAPTURE-3). It gives false when there is none, and says so.
 func (l *look) aim(v *Value) bool {
+	if v.run != nil {
+		l.aimRun(v)
+		return true
+	}
 	o := plan.Object(l.model, v.Object)
 	at, own := o.Origin(v.Path), o.Origin("metadata.name")
 	steps, _ := yamltext.Split(v.Path)
@@ -134,7 +144,11 @@ func (l *look) prove(model *input.Model, before map[string]string) error {
 		e.Object, e.Path = id, path
 		wrong = append(wrong, e)
 	}
+	l.proveRuns(model, refuse)
 	for _, v := range l.Values {
+		if v.run != nil {
+			continue
+		}
 		o := plan.Object(model, v.Object)
 		if v.New == nil && o.Get(v.Path) != nil || v.New != nil && len(o.Differences(v.Path, v.plain)) > 0 {
 			refuse(v.Object, v.Path, "the files cannot say that it is %s", text(v.New))
@@ -155,6 +169,65 @@ func (l *look) prove(model *input.Model, before map[string]string) error {
 		return invalid(wrong.Err())
 	}
 	return nil
+}
+
+// source gives the place of a value of a run: where its binding gives it, or would give it instead of a default.
+func source(r *input.Run, name string) input.Origin {
+	path := yamltext.Key("spec.inputs.values", name)
+	if in := r.Inputs[name]; in != nil && in.Path != "" {
+		path = in.Path
+	}
+	return r.Binding.Origin(path)
+}
+
+// aimRun finds the place of a value of a run. The present place gets it when every run with a value from there has the
+// same new one. Else the target gets it in an override: in the last one that it has for itself, or in a new one.
+func (l *look) aimRun(v *Value) {
+	at := source(v.run, v.input)
+	if slices.ContainsFunc(l.model.Runs, func(other *input.Run) bool {
+		return source(other, v.input) == at && !slices.ContainsFunc(l.Values, func(have Value) bool {
+			return have.run == other && have.input == v.input && reflect.DeepEqual(have.whole, v.whole)
+		})
+	}) {
+		binding, own := v.run.Binding, []any{v.run.Target.Name}
+		overrides, _ := binding.Get("spec.overrides").([]any)
+		n := -1
+		for i, override := range overrides {
+			if names, _ := yamltext.Lookup(override, "targets.names"); reflect.DeepEqual(names, own) {
+				n = i
+			} else if in := v.run.Inputs[v.input]; in != nil && strings.HasPrefix(in.Path, yamltext.Item("spec.overrides", i)) {
+				n = -1 // the present place, and only an entry behind it counts
+			}
+		}
+		if n < 0 {
+			if !slices.Contains(l.overrides[binding], v.run) {
+				l.overrides[binding] = append(l.overrides[binding], v.run)
+			}
+			n, v.names = len(overrides)+slices.Index(l.overrides[binding], v.run), own
+		}
+		v.override = yamltext.Item("spec.overrides", n)
+		at = binding.Origin(yamltext.Key(v.override+".inputs.values", v.input))
+	}
+	v.File, v.Line, v.At, v.document = at.File, at.Line, at.Path, at.Document
+}
+
+// proveRuns says where the runs do not get exactly the values that Git has, and everything else as before.
+func (l *look) proveRuns(model *input.Model, refuse func(id, path, format string, args ...any)) {
+	for _, r := range l.model.Runs {
+		want := r.Input()[r.ID()].(map[string]any)
+		for _, v := range l.Values {
+			if v.run == r {
+				want["inputs"].(map[string]any)[v.input] = v.whole
+			}
+		}
+		var have any
+		if after := plan.Find(model, r.ID()); after != nil {
+			have = after.Input[r.ID()]
+		}
+		for _, d := range definition.Differences("spec", want, have) {
+			refuse(r.ID(), d.Path, "the files cannot say that it is %s", text(d.Old))
+		}
+	}
 }
 
 // with gives the files with some changes.

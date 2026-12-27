@@ -3,6 +3,7 @@
 #
 #   edits       changes of the input before the build
 #   byHand      changes of the input after it, which no record knows
+#   git         changes of what the hand-over put into the repositories. Their paths start at `gitops-repos/`
 #   only        the units of `--name`
 #   real        what `read` of some units gives; `list` starts from the declared list, in another order
 #   changes     the lines that change in each file; every other file must stay
@@ -367,3 +368,187 @@
     Machine/hub-east-master-01 spec: false
     Machine/hub-east-master-02 spec: false
     Machine/hub-east-master-03 spec: false
+
+- name: one cluster gets a newer operator in Git
+  git:
+    - &nmstate {file: infra-basic/nmstate/clusters/ocp-east/operator/inputs.yaml, old: 4.22.0-202611031655, now: 4.22.1-202612010000}
+  changes:
+    addon-bindings/nmstate.yaml: |
+      +
+      +  overrides:
+      +    - targets:
+      +        names:
+      +          - ocp-east
+      +      inputs:
+      +        values:
+      +          startingCSV: kubernetes-nmstate-operator.4.22.1-202612010000
+
+- name: every cluster gets a newer operator in Git
+  git:
+    - *nmstate
+    - {file: infra-basic/nmstate/clusters/ocp-west/operator/inputs.yaml, old: 4.22.0-202611031655, now: 4.22.1-202612010000}
+  changes:
+    addon-bindings/nmstate.yaml: |
+      -      startingCSV: kubernetes-nmstate-operator.4.22.0-202611031655
+      +      startingCSV: kubernetes-nmstate-operator.4.22.1-202612010000
+
+- name: a cluster with an override for something else
+  git:
+    - {file: infra-basic/fdf-external-ceph/clusters/ocp-east/operator/inputs.yaml, old: "channel: stable-4.22", now: "channel: stable-4.23"}
+    - {file: infra-basic/fdf-external-ceph/clusters/ocp-east/operator/inputs.yaml, old: odf-operator.v4.22.8, now: odf-operator.v4.23.0}
+  changes:
+    addon-bindings/data-foundation.yaml: |
+      +        values:
+      +          channel: stable-4.23
+      +          startingCSV: odf-operator.v4.23.0
+      +
+
+- name: two values of one cluster, and one of another
+  git:
+    - {file: management/acm/clusters/hub-east/operator/inputs.yaml, old: release-2.16, now: release-2.17}
+    - {file: management/acm/clusters/hub-east/operator/inputs.yaml, old: advanced-cluster-management.v2.16.0, now: advanced-cluster-management.v2.17.0}
+    - {file: management/acm/clusters/hub-west/operator/inputs.yaml, old: advanced-cluster-management.v2.16.0, now: advanced-cluster-management.v2.16.1}
+  changes:
+    addon-bindings/cluster-management.yaml: |
+      +
+      +  overrides:
+      +    - targets:
+      +        names:
+      +          - hub-east
+      +      inputs:
+      +        values:
+      +          channel: release-2.17
+      +          startingCSV: advanced-cluster-management.v2.17.0
+      +
+      +    - targets:
+      +        names:
+      +          - hub-west
+      +      inputs:
+      +        values:
+      +          startingCSV: advanced-cluster-management.v2.16.1
+
+- name: a list and an object of a chart, with defaults inside
+  git:
+    - &shop {file: infra-basic/global-load-balancer/clusters/ocp-east/balancer/values.yaml, old: "      path: /\n", now: "      path: /\n    - host: api.example.test\n"}
+    - {<<: *shop, file: infra-basic/global-load-balancer/clusters/ocp-west/balancer/values.yaml, now: "      path: /\n    - path: /\n      host: api.example.test\n"}
+    - &peer {file: infra-basic/global-load-balancer/clusters/ocp-east/balancer/values.yaml, old: "192.0.2.20\n", now: "192.0.2.23\n"}
+    - {<<: *peer, file: infra-basic/global-load-balancer/clusters/ocp-west/balancer/values.yaml}
+  changes:
+    addon-bindings/global-load-balancer.yaml: |
+      -            - 192.0.2.20
+      +            - 192.0.2.23
+      +        - host: api.example.test
+
+- name: an entry of a list goes, and another one changes
+  git:
+    - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: 192.0.2.110/32, now: 192.0.2.111/32}
+    - file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml
+      old: "    - addresses:\n        - 192.0.2.100-192.0.2.109\n      autoAssign: false\n      name: services\n      networkRef: machine-east\n\n"
+      now: ""
+  changes:
+    addon-bindings/load-balancer.yaml: |
+      -            - name: services
+      -              networkRef: machine-east
+      -              autoAssign: false
+      -
+      -              addresses:
+      -                - 192.0.2.100-192.0.2.109
+      -
+      -            - name: partners
+      +            - addresses:
+      +                - 192.0.2.111/32
+      +              name: partners
+      -
+      -              addresses:
+      -                - 192.0.2.110/32
+      -
+
+- name: a default of the add-on on every cluster
+  git:
+    - &replicas {file: infra-basic/ingress-controller-ingress-partners/clusters/ocp-east/controller/values.yaml, old: "replicas: 2", now: "replicas: 3"}
+    - {<<: *replicas, file: infra-basic/ingress-controller-ingress-partners/clusters/ocp-west/controller/values.yaml}
+  changes:
+    addon-bindings/ingress-partners.yaml: |
+      +      replicas: 3
+      +
+
+- name: a default of the add-on on one cluster
+  git:
+    - *replicas
+  changes:
+    addon-bindings/ingress-partners.yaml: |
+      +          replicas: 3
+
+- name: what is only listed, beside a value that goes into the files
+  git:
+    - {file: infra-basic/ingress-controller-ingress-partners/clusters/ocp-east/controller/values.yaml, old: "replicas: 2", now: "replicas: many"}
+    - {file: infra-basic/ingress-controller-ingress-partners/clusters/ocp-west/controller/values.yaml, old: "replicas: 2", now: "replicas: 0"}
+    - {file: infra-basic/global-load-balancer/clusters/ocp-east/balancer/values.yaml, old: "name: ocp-east", now: "name: ocp-west"}
+    - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: "name: partners\n      networkRef: machine-east", now: "name: partners\n      networkRef: machine-north"}
+    - {file: infra-basic/metallb/clusters/ocp-east/operator/inputs.yaml, old: "  channel: stable\n", now: ""}
+    - {file: infra-basic/openshift-virtualization/clusters/ocp-east/operator/inputs.yaml, old: "  name: inputs\n", now: "  name: mine\n"}
+    - {file: management/gitlab/clusters/hub-east/instance/values.yaml, old: "databaseHost: database", now: "databaseHost: elsewhere"}
+    - *nmstate
+  changes:
+    addon-bindings/nmstate.yaml: |
+      +
+      +  overrides:
+      +    - targets:
+      +        names:
+      +          - ocp-east
+      +      inputs:
+      +        values:
+      +          startingCSV: kubernetes-nmstate-operator.4.22.1-202612010000
+  left:
+    gone:
+      - AddonBinding/load-balancer on KubernetesCluster/ocp-east spec.inputs.channel
+      - AddonBinding/virtualization on KubernetesCluster/ocp-east spec.inputs.catalogSource
+      - AddonBinding/virtualization on KubernetesCluster/ocp-east spec.inputs.channel
+      - AddonBinding/virtualization on KubernetesCluster/ocp-east spec.inputs.startingCSV
+    notGiven:
+      - AddonBinding/git-server on KubernetesCluster/hub-east spec.inputs.databaseHost
+      - AddonBinding/global-load-balancer on KubernetesCluster/ocp-east target.name
+    undeclared:
+      - AddonBinding/load-balancer on KubernetesCluster/ocp-east spec.inputs.pools
+    unreadable:
+      - AddonBinding/ingress-partners on KubernetesCluster/ocp-east spec.inputs.replicas
+      - AddonBinding/ingress-partners on KubernetesCluster/ocp-west spec.inputs.replicas
+
+- name: a value that breaks a rule of the input
+  git:
+    - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: 192.0.2.110/32, now: 198.51.100.1/32}
+  refused: spec.overrides[0].inputs.values.pools
+
+- name: the override that gives the value stands behind the one of the target
+  edits:
+    - file: addon-bindings/nmstate.yaml
+      old: "      startingCSV: kubernetes-nmstate-operator.4.22.0-202611031655\n"
+      now: |2
+              startingCSV: kubernetes-nmstate-operator.4.21.0
+
+          overrides:
+            - targets:
+                names:
+                  - ocp-east
+              inputs:
+                values:
+                  channel: other
+
+            - targets:
+                selector:
+                  matchLabels:
+                    role: workload
+              inputs:
+                values:
+                  startingCSV: kubernetes-nmstate-operator.4.22.0-202611031655
+  git:
+    - *nmstate
+  changes:
+    addon-bindings/nmstate.yaml: |
+      +
+      +    - targets:
+      +        names:
+      +          - ocp-east
+      +      inputs:
+      +        values:
+      +          startingCSV: kubernetes-nmstate-operator.4.22.1-202612010000

@@ -13,5 +13,6 @@
 //	`apply` builds something     prove refuses an input that changes a finished unit that did not answer.
 //	a half written input         All changes are one commit of store.Writer. Before it, nothing is written.
 //
-// look.go asks the platform, compare.go sorts the answers, place.go makes the new files, write.go writes.
+// look.go asks the platform, values.go compares what Git has for the add-ons, compare.go sorts the answers, place.go makes
+// the new files, write.go writes.
 package capture

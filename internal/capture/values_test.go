@@ -1,0 +1,349 @@
+package capture
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/build/buildtest"
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/kube"
+	"github.com/crmarques/bootwright/internal/store"
+)
+
+const (
+	cacheFile   = "input-files/addons/cache.yaml"
+	cacheOnHub  = "AddonBinding/cache on KubernetesCluster/hub"
+	cacheOnWest = "AddonBinding/cache on KubernetesCluster/west"
+)
+
+// withCache binds the add-on `cache` to two clusters. Its content goes to the repository `base`.
+func withCache(files map[string]string) {
+	files[cacheFile] = `apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cache
+
+spec:
+  addon: cache
+
+  targets:
+    kind: KubernetesCluster
+
+    names:
+      - hub
+      - west
+
+  gitOps:
+    repositoryRef: base
+
+  inputs:
+    values:
+      # Tested in March.
+      version: "4.20" # with the vendor
+      replicas: 3
+
+      zones:
+        - name: a # the old one
+        - name: b
+          weight: 20
+`
+}
+
+// inBranch changes a text in files of the branch of `base`, each given with the old and the new text.
+func (w *world) inBranch(edits ...[3]string) string {
+	w.Helper()
+	return w.push("platform/base", func(folder string) {
+		for _, e := range edits {
+			path := filepath.Join(folder, e[0])
+			data, err := os.ReadFile(path)
+			w.Must(err)
+			if strings.Count(string(data), e[1]) != 1 {
+				w.Fatalf("%s has %q %d times:\n%s", e[0], e[1], strings.Count(string(data), e[1]), data)
+			}
+			w.Must(os.WriteFile(path, []byte(strings.Replace(string(data), e[1], e[2], 1)), 0o644))
+		}
+	})
+}
+
+// upgrade does what people do for a new version: they change Git, and the cluster follows.
+func (w *world) upgrade(cluster, old, now string) {
+	w.Helper()
+	w.inBranch([3]string{"cache/clusters/" + cluster + "/operator/inputs.yaml", old, now}, [3]string{"cache/clusters/" + cluster + "/instance/values.yaml", old, now})
+	values := w.Thing("cache/" + cluster)["values"].(in)
+	w.Change("cache/"+cluster, in{"values": merged(values, in{"version": now})})
+}
+
+func merged(old, now in) in {
+	all := maps.Clone(old)
+	maps.Copy(all, now)
+	return all
+}
+
+// inputDiff gives the changed lines of `input-files/` in the last commit.
+func (w *world) inputDiff() string {
+	w.Helper()
+	var lines []string
+	for _, line := range strings.Split(buildtest.Git(w, w.path("input"), "diff", "--unified=0", "HEAD^", "HEAD", "--", "input-files"), "\n") {
+		if (strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-")) && !strings.HasPrefix(line, "+++") && !strings.HasPrefix(line, "---") {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Proves: CAPTURE-10, CAPTURE-5, CAPTURE-7
+func TestAnUpgradeInGitComesBackAfterALoss(t *testing.T) {
+	t.Parallel()
+	w, _ := builtWorld(t, withCache)
+	built := w.Head()
+
+	w.upgrade("west", "4.20", "4.21")
+	found, err := w.capture(t.Context(), nil)
+	w.Must(err)
+	if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) || !found.Differs() || w.Head() != built {
+		t.Fatal(got)
+	}
+	if v := found.Values[0]; v.Old != "4.20" || v.File != cacheFile {
+		t.Errorf("%+v", v)
+	}
+	w.wantLeft(found)
+	_, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	if got := w.inputDiff(); got != `+
++  overrides:
++    - targets:
++        names:
++          - west
++      inputs:
++        values:
++          version: "4.21"` {
+		t.Error(got)
+	}
+	r := w.records()
+	if r[cacheOnWest].Known.Commit != w.Head() || r[cacheOnWest].Known.Digest == r[cacheOnWest].Built.Digest || r[cacheOnHub].Known.Digest != r[cacheOnHub].Built.Digest {
+		t.Errorf("the records are %+v and %+v", r[cacheOnWest], r[cacheOnHub])
+	}
+
+	// Nothing is left to do for `capture` and `apply`.
+	quiet := func() {
+		t.Helper()
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if found.Differs() || found.Writes() {
+			t.Errorf("a second look finds %s", text(found))
+		}
+		if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+			t.Errorf("apply builds %q: %s", again, everything(err))
+		}
+	}
+	quiet()
+
+	// The last cluster follows, so the shared value is the new one. The override stays.
+	w.upgrade("hub", "4.20", "4.21")
+	_, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	if got := w.inputDiff(); got != "-      version: \"4.20\" # with the vendor\n+      version: \"4.21\" # with the vendor" {
+		t.Error(got)
+	}
+	quiet()
+
+	// The disaster: the programs of the add-on get the version that Git has.
+	w.Must(w.destroy(t.Context()))
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	for _, cluster := range []string{"hub", "west"} {
+		if got := w.Thing("cache/" + cluster)["values"].(in)["version"]; got != "4.21" {
+			t.Errorf("the program on %s got %v", cluster, got)
+		}
+	}
+	quiet()
+}
+
+func TestWhatGitHasForAnAddOn(t *testing.T) {
+	t.Parallel()
+	w, restore := builtWorld(t, withCache)
+	before := w.known()
+	run := func(name string, test func(t *testing.T)) {
+		t.Run(name, func(t *testing.T) {
+			restore()
+			test(t)
+		})
+	}
+	const west = "cache/clusters/west/"
+
+	run("every cluster has the new version", func(t *testing.T) { // Proves: CAPTURE-10
+		w.upgrade("west", "4.20", "4.21")
+		w.upgrade("hub", "4.20", "4.21")
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if len(found.Values) != 2 || w.inputDiff() != "-      version: \"4.20\" # with the vendor\n+      version: \"4.21\" # with the vendor" {
+			t.Error(changed(found), w.inputDiff())
+		}
+		if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+			t.Errorf("apply builds %q: %s", again, everything(err))
+		}
+	})
+
+	run("the cluster does not run it yet", func(t *testing.T) { // Proves: CAPTURE-10
+		w.upgrade("west", "4.20", "4.21")
+		w.Change("cache/west", in{"values": in{"version": "4.20"}})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		w.wantLeft(found, "incomplete "+cacheOnWest)
+		if len(found.Left) == 1 && !strings.Contains(found.Left[0].About, "The version is 4.20, not 4.21.") || len(found.Values) != 1 {
+			t.Error(text(found))
+		}
+	})
+
+	run("the cluster gives no answer, or its add-on is gone", func(t *testing.T) { // Proves: CAPTURE-10
+		w.upgrade("west", "4.20", "4.21")
+		w.upgrade("hub", "4.20", "4.21")
+		w.answers(in{"unit": cacheOnWest, "answer": "unknown"})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if got := changed(found); !slices.Equal(got, []string{cacheOnHub + ` spec.inputs.version="4.21"`}) || len(found.NoAnswer) != 1 {
+			t.Error(got, found.NoAnswer)
+		}
+		if w.known()[cacheOnWest] != before[cacheOnWest] {
+			t.Error("the record takes a value that nothing proves")
+		}
+		if got := w.inputDiff(); !strings.Contains(got, "+          - hub\n") || strings.Contains(got, "west") {
+			t.Error(got)
+		}
+	})
+
+	run("only one cluster is asked", func(t *testing.T) { // Proves: CAPTURE-10, CAPTURE-9
+		w.upgrade("west", "4.20", "4.21")
+		w.upgrade("hub", "4.20", "4.21")
+		found, err := w.capture(t.Context(), yes, cacheOnWest)
+		w.Must(err)
+		if len(found.Values)+len(found.Branches) > 0 { // the branch is not asked either
+			t.Error(changed(found), found.Branches)
+		}
+		found, err = w.capture(t.Context(), yes, "GitRepository/base", cacheOnWest)
+		w.Must(err)
+		if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) || w.known()[cacheOnHub] != before[cacheOnHub] {
+			t.Error(got)
+		}
+	})
+
+	run("a branch that came without its values", func(t *testing.T) { // Proves: CAPTURE-10
+		w.upgrade("west", "4.20", "4.21")
+		_, err := w.capture(t.Context(), yes, "GitRepository/base")
+		w.Must(err)
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) || len(found.Branches) > 0 {
+			t.Error(got, found.Branches)
+		}
+	})
+
+	run("a number, a boolean and a default", func(t *testing.T) { // Proves: CAPTURE-10
+		w.inBranch([3]string{west + "operator/inputs.yaml", `replicas: "3"`, `replicas: "5"`}, [3]string{west + "operator/inputs.yaml", `debug: "false"`, `debug: "true"`})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.replicas=5`, cacheOnWest + ` spec.inputs.debug=true`}) {
+			t.Error(got)
+		}
+		if got := w.inputDiff(); !strings.HasSuffix(got, "+        values:\n+          replicas: 5\n+          debug: true") {
+			t.Error(got)
+		}
+	})
+
+	run("a chart has a list", func(t *testing.T) { // Proves: CAPTURE-10
+		w.inBranch([3]string{west + "instance/values.yaml", "weight: 10", "weight: 15"})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.zones=[{"name":"a","weight":15},{"name":"b","weight":20}]`}) {
+			t.Error(got)
+		}
+		if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+			t.Errorf("apply builds %q: %s", again, everything(err))
+		}
+	})
+
+	run("two steps do not have the same", func(t *testing.T) { // Proves: CAPTURE-10
+		w.inBranch([3]string{west + "instance/values.yaml", "4.20", "4.21"}, [3]string{west + "operator/inputs.yaml", `"3"`, `"4"`})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		w.wantLeft(found, "disputed "+cacheOnWest+" spec.inputs.version")
+		if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.replicas=4`}) || strings.Contains(w.inputDiff(), "version") {
+			t.Error(got, w.inputDiff())
+		}
+	})
+
+	run("the operator has corrected the binding", func(t *testing.T) { // Proves: CAPTURE-10, CAPTURE-5
+		w.upgrade("west", "4.20", "4.21")
+		w.upgrade("hub", "4.20", "4.21")
+		w.edit(cacheFile, "4.20", "4.21")
+		w.Commit()
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if len(found.Values) > 0 || len(found.Edited) != 2 || !found.Edited[0].Proved || !found.Edited[1].Proved {
+			t.Error(changed(found), found.Edited)
+		}
+		if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+			t.Errorf("apply builds %q: %s", again, everything(err))
+		}
+	})
+
+	run("what the binding does not give", func(t *testing.T) { // Proves: CAPTURE-10
+		w.push("teams/shared", func(folder string) {
+			file := filepath.Join(folder, "consumer/clusters/west/place/inputs.yaml")
+			data, err := os.ReadFile(file)
+			w.Must(err)
+			w.Must(os.WriteFile(file, []byte(strings.Replace(string(data), "192.0.2.99", "192.0.2.98", 1)), 0o644))
+		})
+		w.inBranch([3]string{west + "operator/inputs.yaml", "appsDomain: ", "appsDomain: other."})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		w.wantLeft(found, "notGiven "+cacheOnWest+" target.appsDomain", "notGiven AddonBinding/consumer on KubernetesCluster/west spec.inputs.server")
+		if len(found.Values) > 0 || w.inputDiff() != "" || !found.Differs() {
+			t.Error(changed(found), w.inputDiff())
+		}
+	})
+
+	run("a value of the keyring", func(t *testing.T) { // Proves: CAPTURE-10, CAPTURE-8
+		// It is in the input already, and must not go to one more place.
+		w.edit("gitops-repos/base/"+west+"operator/inputs.yaml", "4.20", "a-password-of-the-hardware")
+		head := w.Commit()
+		_, err := w.capture(t.Context(), yes, cacheOnWest)
+		if fail.Code(err) != "capture.invalid" || !strings.Contains(everything(err), "Secret/hardware") || strings.Contains(everything(err), "a-password") || w.Head() != head {
+			t.Error(everything(err))
+		}
+	})
+
+	run("a file that cannot be read stops nothing", func(t *testing.T) { // Proves: CAPTURE-10
+		w.upgrade("hub", "4.20", "4.21")
+		w.inBranch([3]string{west + "operator/inputs.yaml", "\ndata:\n", "\ndata: &all\n"})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		w.wantLeft(found, "unreadable "+cacheOnWest)
+		if got := changed(found); !slices.Equal(got, []string{cacheOnHub + ` spec.inputs.version="4.21"`}) || len(found.Left) == 1 && !strings.Contains(found.Left[0].About, "gitops-repos/base/"+west+"operator/inputs.yaml:") {
+			t.Error(got, found.Left)
+		}
+	})
+
+	// The last one, because nobody brings the objects of a cluster back.
+	run("the run has no record after a loss", func(t *testing.T) { // Proves: CAPTURE-10
+		w.upgrade("west", "4.20", "4.21")
+		w.Write(func(writer *store.Writer) error { return writer.Drop(cacheOnWest) })
+		w.Must(os.Remove(w.path(buildtest.File("cache/west"))))
+		w.APIs["west"].Remove(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "cache"})
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		w.wantLeft(found, "notBuilt "+cacheOnWest)
+		if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) {
+			t.Error(got)
+		}
+		again, err := w.apply(t.Context())
+		w.Must(err)
+		if got := w.Thing("cache/west")["values"].(in)["version"]; got != "4.21" || !slices.Contains(again, cacheOnWest) {
+			t.Error("the program got", got, again)
+		}
+	})
+}

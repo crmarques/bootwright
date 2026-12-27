@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"math/big"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -393,14 +394,14 @@ func TestRootDoesNothingWithoutTheProxyOfTheCaller(t *testing.T) {
 	}
 }
 
-// Proves: CAPTURE-5, CAPTURE-6, CAPTURE-7, CAPTURE-9, OUTPUT-12
+// Proves: CAPTURE-5, CAPTURE-6, CAPTURE-7, CAPTURE-9, CAPTURE-10, OUTPUT-12
 func TestCapture(t *testing.T) {
 	p := newPlatform(t)
 	p.start()
 	p.values()
 	const same = "What was built is as the input files say."
 	p.want("apply --confirm demo --only Machine/store-01", 0)
-	if out := p.want("capture --check", 0, same); !regexp.MustCompile(`Never built to the end, so not compared: .*StorageCluster/store`).MatchString(out) || strings.Contains(out, "Machine/store-01") {
+	if out := p.want("capture --check", 0, same); !regexp.MustCompile(`Never built to the end, so not compared with the platform: .*StorageCluster/store`).MatchString(out) || strings.Contains(out, "Machine/store-01") {
 		t.Error(out)
 	}
 	p.want("apply --confirm demo", 0)
@@ -442,6 +443,34 @@ func TestCapture(t *testing.T) {
 	p.want("capture --check", 0)
 	p.want("apply", 0, "Every unit is done already.")
 	p.want("state show --state 2", 0, "State 2: captured", "StorageCluster/store", `"1"`, `"2"`)
+
+	// A repository has another value than the binding of an add-on (CAPTURE-10).
+	web := httptest.NewServer(nil) // only its address counts
+	defer web.Close()
+	files, err := buildtest.Input(p.world, web, nil)
+	ok(t, err)
+	for _, name := range []string{"clusters/other", "git/outside", "git/shared", "git/engines", "git/engine", "addons/engine"} {
+		name = "input-files/" + name + ".yaml"
+		write(t, p.repo+"/"+name, strings.NewReplacer("serverRef: forge", "serverRef: outside", "      - hub\n      - west\n", "      - other\n").Replace(files[name]), 0o644)
+	}
+	file = p.repo + "/input-files/addons/cache.yaml"
+	write(t, file, "apiVersion: bootwright.io/v1alpha1\nkind: AddonBinding\nmetadata:\n  name: cache\n\nspec:\n  addon: cache\n\n  targets:\n    kind: KubernetesCluster\n\n    names:\n      - other\n\n"+
+		"  gitOps:\n    repositoryRef: shared\n\n  inputs:\n    values:\n      version: \"4.20\"\n", 0o644)
+	inGit := p.repo + "/gitops-repos/shared/cache/clusters/other/operator/inputs.yaml"
+	write(t, inGit, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: inputs\n\ndata:\n  version: \"4.21\"\n", 0o644)
+	git := &bench{t: t, repo: p.repo}
+	git.commit()
+	const run = "capture --name AddonBinding/cache@other"
+	p.want(run+" --check", 3, "AddonBinding/cache@other", "spec.inputs.version", `"4.20"`, `"4.21"`, "input-files/addons/cache.yaml:20")
+	p.want(run+" --yes", 0, "This is commit ")
+	if data, err := os.ReadFile(file); err != nil || !strings.HasSuffix(string(data), "version: \"4.21\"\n") {
+		t.Errorf("%s %v", data, err)
+	}
+	p.want(run+" --check", 0)
+	write(t, inGit, "data: [\n", 0o644)
+	git.commit()
+	p.want(run+" --check", 3, "unreadable", "gitops-repos/shared/cache/clusters/other/operator/inputs.yaml:")
+
 	write(t, file, "changed", 0o644)
 	p.want("capture --yes", 2, "input.uncommitted")
 }

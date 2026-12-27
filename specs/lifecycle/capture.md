@@ -65,7 +65,9 @@ is a state that is `captured`: true, but never built.
   run with this value. CAPTURE-3 says where it goes. When other targets share the old
   value and do not have the new one, this target gets it in an override. A value that the
   binding does not give, such as a fact or an output of another add-on, one that is gone
-  in Git, and one that two steps have with different contents are only listed.
+  in Git, one that two steps have with different contents, and one that cannot be read
+  are only listed. A run that was never finished is compared with Git too, because a
+  build after a loss needs these values.
 
 A captured state is proved by building it: on spare machines with
 [`import --rebuild`](context.md#export-and-import), or [after a loss](copies.md).

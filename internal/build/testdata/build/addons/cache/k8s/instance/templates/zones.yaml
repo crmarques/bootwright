@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zones
+  namespace: cache
+
+data:
+  zones: {{ .Values.zones | toJson | quote }}

@@ -114,7 +114,7 @@ func (l *look) compare() (wrong fail.List) {
 
 // take keeps the differences of one field. An entry that names something that no file declares is left to the operator.
 func (l *look) take(o *input.Object, path string, real any) {
-	real, unknown := l.known(o, path, real)
+	real, unknown := l.known(schemaAt(o, path), real)
 	for _, name := range unknown {
 		l.leave(Undeclared, o.ID(), path, "The platform has %s here, and no file declares it.", name)
 	}
@@ -132,9 +132,7 @@ func (l *look) take(o *input.Object, path string, real any) {
 	}
 }
 
-// known takes the entries out of a real value that name an object that is not declared, and gives these names. When it
-// is no list of members that can go one by one, nothing of the value stays.
-func (l *look) known(o *input.Object, path string, real any) (any, []string) {
+func schemaAt(o *input.Object, path string) *definition.Schema {
 	var implementations []*definition.Implementation
 	for _, service := range o.Kind.ServedBy {
 		implementations = append(implementations, o.Implementation(service.Interface))
@@ -146,6 +144,12 @@ func (l *look) known(o *input.Object, path string, real any) (any, []string) {
 		schema = schema.Inside(value, step)
 		value, _ = yamltext.Lookup(value, yamltext.Join("", step))
 	}
+	return schema
+}
+
+// known takes the entries out of a real value that name an object that is not declared, and gives these names. When it
+// is no list of members that can go one by one, nothing of the value stays.
+func (l *look) known(schema *definition.Schema, real any) (any, []string) {
 	keyed := false
 	out := map[int]bool{} // the entries that go
 	var unknown []string
@@ -228,7 +232,7 @@ func (l *look) notChecked() {
 		for _, id := range append(slices.Collect(maps.Keys(u.Input)), u.Object.ID()) {
 			if o := plan.Object(l.model, id); o != nil && o.Kind.Name != "Secret" && !seen[id] {
 				seen[id] = true
-				l.unread(o, slices.Collect(maps.Keys(l.given[id])), "spec", o.Canonical())
+				l.unread(o, slices.Concat(slices.Collect(maps.Keys(l.given[id])), l.compared[id]), "spec", o.Canonical())
 			}
 		}
 	}

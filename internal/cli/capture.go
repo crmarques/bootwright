@@ -61,7 +61,7 @@ func captureCommand(s *session) error {
 func writeFound(w io.Writer, f *capture.Found) {
 	values, edited, left := rows{columns: "object field input platform file"}, rows{columns: "unit field input proved"}, rows{columns: "what field why about"}
 	for _, v := range f.Values {
-		values.add(v.Object, v.Path, value(v.Old), value(v.New), fmt.Sprintf("%s:%d", v.File, v.Line))
+		values.add(short(v.Object), v.Path, value(v.Old), value(v.New), fmt.Sprintf("%s:%d", v.File, v.Line))
 	}
 	for _, e := range f.Edited {
 		proved := "no"
@@ -91,7 +91,7 @@ func writeFound(w io.Writer, f *capture.Found) {
 		fmt.Fprintf(w, "\nNot checked, because nothing can read them: %d fields. `-o json` names them.\n", n)
 	}
 	if never := apart[capture.NotBuilt]; len(never) > 0 {
-		fmt.Fprintf(w, "\nNever built to the end, so not compared: %s\n", strings.Join(never, ", "))
+		fmt.Fprintf(w, "\nNever built to the end, so not compared with the platform: %s\n", strings.Join(never, ", "))
 	}
 	if begun := apart[capture.Removing]; len(begun) > 0 {
 		fmt.Fprintf(w, "\n`destroy` has begun with these, so they are not compared: %s\nRun `bootwright destroy --name %s` to go on with the removal, or `bootwright apply` to build them again.\n",

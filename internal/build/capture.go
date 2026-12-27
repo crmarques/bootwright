@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/addon"
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
@@ -66,6 +67,12 @@ func (t *try) declares(kind string) *input.Object {
 		}
 	}
 	return nil
+}
+
+// Resolved gives a run with its values and its folders in some files. The facts that only its running cluster gives are
+// there after Read.
+func (b *Builder) Resolved(files fs.FS, model *input.Model, unit *plan.Unit) *addon.Run {
+	return b.try(&source{files: files, model: model}, unit).resolved(unit.Run)
 }
 
 // Branch gives the branch of a GitRepository as it is on the server now. The commit is empty when there is none.

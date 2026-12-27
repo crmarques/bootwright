@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/crmarques/bootwright"
+	"github.com/crmarques/bootwright/internal/addon"
 	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/definition"
@@ -31,6 +32,7 @@ type example struct {
 	Name       string
 	Edits      []edit
 	ByHand     []edit `yaml:"byHand"`
+	Git        []edit
 	Only       []string
 	Real       []real
 	Changes    map[string]string
@@ -62,10 +64,10 @@ func loadExample(files fs.FS) (*input.Model, error) {
 	return input.Load(files, set, plan.Order)
 }
 
-func edited(t *testing.T, files fs.FS, edits []edit) fs.FS {
+func edited(t *testing.T, files fs.FS, folder string, edits []edit) fs.FS {
 	t.Helper()
 	for _, e := range edits {
-		file := "input-files/" + e.File
+		file := folder + e.File
 		data, err := fs.ReadFile(files, file)
 		if err != nil || strings.Count(string(data), e.Old) != 1 {
 			t.Fatalf("%s has %q %d times: %v", file, e.Old, strings.Count(string(data), e.Old), err)
@@ -73,6 +75,38 @@ func edited(t *testing.T, files fs.FS, edits []edit) fs.FS {
 		if files, err = with(files, []git.Change{{Path: file, Data: []byte(strings.Replace(string(data), e.Old, e.Now, 1))}}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	return files
+}
+
+// resolved gives a run as a build does it, with made-up facts.
+func resolved(files fs.FS, model *input.Model, run *input.Run) *addon.Run {
+	return addon.New(model, run, files, func(id string) map[string]any {
+		_, name, _ := strings.Cut(id, "/")
+		return in{"name": name, "appsDomain": "apps." + name + ".example.test", "blockStorageClass": "block",
+			"databaseHost": "database", "redisHost": "redis", "bucketPrefix": "prefix"}
+	})
+}
+
+// handedOver gives the input with what the hand-over puts into the repositories.
+func handedOver(t *testing.T, files fs.FS, model *input.Model) fs.FS {
+	t.Helper()
+	var changes []git.Change
+	for _, run := range model.Runs {
+		r := resolved(files, model, run)
+		for _, s := range r.InGit() {
+			all, err := r.Files(s, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, data := range all {
+				changes = append(changes, git.Change{Path: "gitops-repos/" + r.Git.Name + "/" + name, Data: data})
+			}
+		}
+	}
+	files, err := with(files, changes)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return files
 }
@@ -93,7 +127,8 @@ func looked(t *testing.T, before *input.Model, files fs.FS, only []string, value
 		records[u.ID] = store.Record{Unit: u.ID, State: store.Done, Known: store.Source{Commit: "one", Digest: u.Digest}}
 	}
 	l := &look{Found: &Found{Commit: "two", records: records}, in: Input{"two", files, model, loadExample}, model: model,
-		former: func(context.Context, string) (*input.Model, error) { return before, nil }}
+		former:   func(context.Context, string) (*input.Model, error) { return before, nil },
+		resolved: func(files fs.FS, u *plan.Unit) *addon.Run { return resolved(files, model, u.Run) }}
 	if err := l.choose(only); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +200,7 @@ func whole64(value any) any {
 	return value
 }
 
-// Proves: CAPTURE-2, CAPTURE-3, CAPTURE-4, CAPTURE-7, CAPTURE-9
+// Proves: CAPTURE-2, CAPTURE-3, CAPTURE-4, CAPTURE-7, CAPTURE-9, CAPTURE-10
 func TestTheExamplePlatform(t *testing.T) {
 	data, err := os.ReadFile("testdata/example.yaml")
 	if err != nil {
@@ -184,13 +219,23 @@ func TestTheExamplePlatform(t *testing.T) {
 }
 
 func (c *example) run(t *testing.T) {
-	built := edited(t, os.DirFS("../../examples/cloud-platform"), c.Edits)
+	built := edited(t, os.DirFS("../../examples/cloud-platform"), "input-files/", c.Edits)
 	before, err := loadExample(built)
 	if err != nil {
 		t.Fatal(everything(err))
 	}
-	files := edited(t, built, c.ByHand)
+	files := edited(t, built, "input-files/", c.ByHand)
+	if c.Git != nil {
+		files = edited(t, handedOver(t, files, before), "gitops-repos/", c.Git)
+	}
 	l := looked(t, before, files, c.Only, c.Real)
+	if l.files = files; c.Git != nil {
+		for _, u := range l.units {
+			if u.Run != nil {
+				l.fromGit(u)
+			}
+		}
+	}
 	found, err := l.judge(t.Context())
 	if c.Refused != "" {
 		if fail.Code(err) != "capture.invalid" || !strings.Contains(everything(err), c.Refused) || found == nil || len(found.Values) != 1 {

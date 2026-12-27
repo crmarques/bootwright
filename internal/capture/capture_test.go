@@ -191,9 +191,13 @@ func TestAPlatformComesBackFromWhatWasCaptured(t *testing.T) {
 }
 
 // builtWorld gives a world that is built, and a function that brings the context, the input and the Git server back.
-func builtWorld(t *testing.T) (*world, func()) {
+// change edits its input before. It can be nil.
+func builtWorld(t *testing.T, change func(files map[string]string)) (*world, func()) {
 	t.Helper()
 	w := newWorld(t)
+	if change != nil {
+		w.Input(change)
+	}
 	_, err := w.apply(t.Context())
 	w.Must(err)
 	_, err = w.capture(t.Context(), yes) // the first one takes what Bootwright pushed
@@ -241,7 +245,7 @@ func changed(found *Found) (all []string) {
 
 func TestOnOnePlatform(t *testing.T) {
 	t.Parallel()
-	w, restore := builtWorld(t)
+	w, restore := builtWorld(t, nil)
 	built, before, folder := w.Head(), w.known(), tree(t, w.path("input"))
 	unchanged := func(t *testing.T) {
 		t.Helper()
@@ -469,7 +473,7 @@ func TestAnEndAtEachStepIsBroughtToTheEnd(t *testing.T) {
 
 // endAtSteps ends a capture at this step, and at each one that is so many steps after it.
 func endAtSteps(t *testing.T, first, between int32) {
-	w, restore := builtWorld(t)
+	w, restore := builtWorld(t, nil)
 	units := []string{"ArtifactServer/media", "GitRepository/base", "KubernetesCluster/hub", "KubernetesCluster/west", "StorageCluster/store"}
 	change := func() {
 		restore()

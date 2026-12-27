@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/addon"
 	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
@@ -57,13 +58,20 @@ type Value struct {
 	Object string `json:"object"`
 	definition.Difference
 	File string `json:"file"` // where Write puts it
-	Line int    `json:"line"` // of the present value, or of the name of the object that gets a new one
+	Line int    `json:"line"` // of the present value, or of what gets a new one
 	At   string `json:"at"`   // the path in that file; it is another one for a default of the Environment
 
 	plain    any  // New as a file has it
 	document int  // in the file
 	entries  int  // of the list that gets New as an entry
 	null     bool // the file gets `null`, because a default would give a value
+
+	// Of a value of a run (CAPTURE-10). Several differences can be in one input, and the file gets it as a whole.
+	run      *input.Run
+	input    string
+	whole    any    // the input in the form that is compared
+	override string // the path of the entry that gets it
+	names    []any  // the targets of this entry, when it is a new one
 }
 
 // Branch is a repository whose branch goes to its folder in the input. Without files, only the record lacks it.
@@ -97,6 +105,8 @@ const (
 	Disputed   = "disputed"   // several units have one value in the input, and did not all give the same real one
 	NotBuilt   = "notBuilt"   // it was never finished, so there is nothing to read
 	Removing   = "removing"   // `destroy` has begun with it, so there is nothing to compare (DESTROY-89)
+	NotGiven   = "notGiven"   // Git has another value than the target or another add-on gives, and no binding can say it
+	Unreadable = "unreadable" // Git has something that is no value of an add-on
 )
 
 // Differs says whether the platform and the input are not the same, for `--check`.
@@ -119,6 +129,14 @@ type unit struct {
 	gone   bool    // the branch, although it was pushed
 	real   *build.Real
 	err    error
+
+	// Of a run, what fromGit found (CAPTURE-10).
+	held     []addon.Held
+	asked    plan.Unit // the unit with the values that Git has
+	values   []Value
+	left     []Left
+	fits     []string // the inputs that are the same, as paths of the unit
+	compared []string // the places in the binding
 }
 
 func (u *unit) done() bool { return u.record.State == store.Done }
@@ -137,9 +155,15 @@ type look struct {
 	ring  keyring.Ring
 	// former gives the input of an earlier commit.
 	former func(ctx context.Context, commit string) (*input.Model, error)
-	users  map[string][]string                  // by object, the finished units that are built from it
-	given  map[string]map[string]map[string]any // by object, path and unit, the real values
-	fits   map[string][]string                  // by object, the paths whose real values are those of the input
+	// resolved gives a run with its values and its folders in some files.
+	resolved func(files fs.FS, unit *plan.Unit) *addon.Run
+	files    fs.FS                                // the input with the content that Write takes from the branches
+	users    map[string][]string                  // by object, the finished units that are built from it
+	given    map[string]map[string]map[string]any // by object, path and unit, the real values
+	fits     map[string][]string                  // by object, the paths whose real values are those of the input
+	compared map[string][]string                  // by binding, the paths of the values that Git has too
+
+	overrides map[*input.Object][]*input.Run // by binding, the runs whose target gets a new entry
 }
 
 // Look reads the units that are done, or only some of them, and compares them with the input. It changes nothing. An
@@ -153,6 +177,7 @@ func Look(ctx context.Context, b *build.Builder, in Input, only []string) (*Foun
 	found := &Found{Commit: in.Commit, records: records, // and lists that are `[]` in JSON
 		Values: []Value{}, Branches: []Branch{}, Edited: []Edited{}, Left: []Left{}, NoAnswer: fail.List{}, NotChecked: []Field{}}
 	l := &look{Found: found, in: in, model: in.Model, built: b, ring: ring, former: b.Former}
+	l.resolved = func(files fs.FS, unit *plan.Unit) *addon.Run { return b.Resolved(files, in.Model, unit) }
 	if err := l.choose(only); err != nil {
 		return nil, err
 	}
@@ -181,7 +206,7 @@ func (l *look) choose(only []string) error {
 		} else if wanted(u.ID) {
 			l.leave(NotBuilt, u.ID, "", "It was never finished, so there is nothing to read.")
 		}
-		if known && wanted(u.ID) {
+		if (known || u.Run != nil) && wanted(u.ID) { // Git can have the values of a run also after a loss
 			l.units = append(l.units, &unit{Unit: u, record: r})
 		}
 	}
@@ -198,7 +223,7 @@ func (l *look) choose(only []string) error {
 	return nil
 }
 
-// read asks the platform. The branches come first: what Git owns is read with the content that Git has now.
+// read asks the platform. The branches come first: what Git owns is read with the content and the values that Git has now.
 func (l *look) read(ctx context.Context) error {
 	branches, refused := make([][]git.Change, len(l.units)), make([]fail.List, len(l.units))
 	err := parallel.Each(ctx, len(l.units), func(ctx context.Context, i int) error {
@@ -212,13 +237,21 @@ func (l *look) read(ctx context.Context) error {
 		return invalid(wrong)
 	}
 	l.changes = slices.Concat(branches...)
-	files, err := with(l.in.Files, l.changes)
-	if err != nil {
+	if l.files, err = with(l.in.Files, l.changes); err != nil {
 		return err
+	}
+	var wrong fail.List
+	for _, u := range l.units {
+		if u.asked = *u.Unit; u.Run != nil && !u.record.Destroying {
+			wrong = append(wrong, l.fromGit(u)...)
+		}
+	}
+	if len(wrong) > 0 {
+		return invalid(wrong)
 	}
 	err = parallel.Each(ctx, len(l.units), func(ctx context.Context, i int) error {
 		if u := l.units[i]; u.done() && u.err == nil {
-			u.real, u.err = l.built.Read(ctx, l.in.Commit, files, l.model, u.Unit)
+			u.real, u.err = l.built.Read(ctx, l.in.Commit, l.files, l.model, &u.asked)
 		}
 		return nil
 	})
@@ -288,11 +321,17 @@ func (l *look) hidden(at Field, file string, data []byte) fail.List {
 
 // judge works out what the answers mean for the input.
 func (l *look) judge(ctx context.Context) (*Found, error) {
-	l.given, l.fits = map[string]map[string]map[string]any{}, map[string][]string{}
+	l.given, l.fits, l.compared = map[string]map[string]map[string]any{}, map[string][]string{}, map[string][]string{}
 	for _, u := range l.units {
 		l.answer(u)
 	}
-	if wrong := l.compare(); len(wrong) > 0 {
+	wrong := l.compare()
+	for _, u := range l.units {
+		if len(u.held) > 0 && (u.answered() || !u.done()) {
+			wrong = append(wrong, l.counts(u)...)
+		}
+	}
+	if len(wrong) > 0 {
 		return nil, invalid(wrong)
 	}
 	for _, u := range l.units {
