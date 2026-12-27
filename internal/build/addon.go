@@ -22,8 +22,10 @@ import (
 // addon goes through the steps of an add-on on its target. The package `addon` does the work, and gets from here what
 // only the build has: records, secret values and calls.
 func (t *try) addon(ctx context.Context) error {
-	if err := t.behind(ctx); err != nil {
-		return err
+	if repository := plan.Repository(t.model, t.Run); repository != nil {
+		if err := t.behind(ctx, repository); err != nil {
+			return err
+		}
 	}
 	return t.through(ctx, (*addon.Run).Apply)
 }
@@ -241,32 +243,6 @@ func stepOutputs(s *definition.Step) (outputs []call.Output, specs map[string]ke
 		outputs = append(outputs, one)
 	}
 	return outputs, specs
-}
-
-// behind refuses a run while the branch of its repository is one that somebody else moved: `gitops-repos/` no longer says
-// what the platform has (GIT-89).
-func (t *try) behind(ctx context.Context) error {
-	repository := plan.Repository(t.model, t.Run)
-	if repository == nil {
-		return nil
-	}
-	r, _ := t.record(repository.ID())
-	if r.Outputs["commit"] == nil {
-		return nil // nothing was pushed yet
-	}
-	commit, _, err := t.branch(ctx, repository)
-	switch {
-	case ctx.Err() != nil:
-		return context.Cause(ctx)
-	case err != nil: // a server that does not answer only gives a note
-		t.note(reason(t.ID, err))
-		return nil
-	case slices.Contains(Pushed(r), commit):
-		return nil
-	}
-	e := fail.New("git.behind", "Somebody else moved the branch of %s since Bootwright pushed to it.", repository.ID())
-	e.Next = "Run `bootwright capture --name " + repository.ID() + "`, then `apply` again."
-	return e
 }
 
 // repositoryFolder gives `gitops-repos/<name>/` of the input, or nil when it is not there.

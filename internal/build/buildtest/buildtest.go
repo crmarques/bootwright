@@ -283,6 +283,21 @@ func (w *World) Thing(name string) (value map[string]any) {
 	return value
 }
 
+// Lose takes a thing away with everything that stands on it, as a fire does.
+func (w *World) Lose(name string) {
+	w.Helper()
+	if err := os.Remove(w.path(File(name))); !errors.Is(err, fs.ErrNotExist) {
+		w.Must(err)
+	}
+	files, err := filepath.Glob(w.path("things/*"))
+	w.Must(err)
+	for _, file := range files {
+		if on, _ := w.Thing(filepath.Base(file))["on"].(string); on != "" && File(on) == File(name) {
+			w.Lose(filepath.Base(file))
+		}
+	}
+}
+
 // Input commits the platform as change leaves it. A file that change makes empty is not there.
 func (w *World) Input(change func(files map[string]string)) {
 	w.Helper()

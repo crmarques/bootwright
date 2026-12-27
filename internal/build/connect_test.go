@@ -29,23 +29,17 @@ const (
 	forgeOnHub     = "AddonBinding/forge on KubernetesCluster/hub"
 )
 
-// lose takes a thing away with everything that stands on it, as a fire does.
-func (w *world) lose(thing string) {
+// uncopied leaves no copy of a repository, as when the folder of the copies was damaged and had to go. Only then `apply`
+// builds what nobody captured (COPIES-8).
+func (w *world) uncopied() {
 	w.Helper()
-	w.must(missing(os.Remove(w.path(buildtest.File(thing)))))
-	files, err := filepath.Glob(w.path("things/*"))
-	w.must(err)
-	for _, file := range files {
-		if on, _ := w.Thing(filepath.Base(file))["on"].(string); on != "" && buildtest.File(on) == buildtest.File(thing) {
-			w.lose(filepath.Base(file))
-		}
-	}
+	w.must(os.RemoveAll(filepath.Dir(w.Store().CopiesWork())))
 }
 
 // loseStorage loses the storage cluster, whose member stands. Its record is forgotten, with those of what stood in it.
 func (w *world) loseStorage() {
 	w.Helper()
-	w.lose("storage/store")
+	w.Lose("storage/store")
 	w.forget("StorageCluster/store")
 }
 
@@ -344,9 +338,10 @@ func TestAClusterIsLostAndBuiltAgain(t *testing.T) {
 	w.build()
 	before := w.record(engineOnWest)
 
-	w.lose("cluster/hub")
+	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil}) // new hardware
 	w.forget("Machine/hub-01")
+	w.uncopied()
 	if got := w.connects(); !slices.Equal(got, []string{engineOnWest}) {
 		t.Errorf("`plan` connects %q", got)
 	}
@@ -390,9 +385,10 @@ func TestAnEngineDoesNotWaitForALink(t *testing.T) {
 	w.input(onOther)
 	w.build()
 	before := w.record(engineOnWest)
-	w.lose("cluster/hub")
+	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
 	w.forget("Machine/hub-01")
+	w.uncopied()
 	w.loseStorage()
 	w.disturb(rule{Unit: probeOnWest, Operation: "program", At: "begin", Do: "fail"})
 	r := w.run(t.Context(), "apply")
@@ -431,11 +427,14 @@ func capturedIsLost(t *testing.T, captured map[string]string) {
 	for name, project := range captured {
 		w.capture(name, project)
 	}
+	if w.fetched(nil); captured["base"] == "" {
+		w.uncopied()
+	}
 	engines, base := w.branch(w.path("git/platform/engines.git")), w.branch(w.path("git/platform/base.git"))
 	w.input(onOther)
 	before := map[string]store.Record{storageOnWest: w.record(storageOnWest), probeOnWest: w.record(probeOnWest), consumerOnWest: w.record(consumerOnWest)}
 
-	w.lose("cluster/hub")
+	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
 	w.forget("Machine/hub-01")
 	w.build()
@@ -466,9 +465,10 @@ func TestAClusterIsSilentWhenGitIsNew(t *testing.T) {
 	w := newWorld(t)
 	w.input(onOther)
 	w.build()
-	w.lose("cluster/hub")
+	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
 	w.forget("Machine/hub-01")
+	w.uncopied()
 	alive := w.APIs["west"].Before
 	w.APIs["west"].Before = func(string, kube.Ref) *kubetest.Refusal { return &kubetest.Refusal{Status: 503, Message: "it is dead"} }
 	r := w.run(t.Context(), "apply")

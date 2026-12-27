@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/call"
@@ -281,6 +282,157 @@ func TestThePushBringsTheCopyBack(t *testing.T) {
 	}
 	if history := buildtest.Git(w, bare, "rev-list", "main"); !strings.Contains(history, copied) || w.copy("base").Commit != w.tip("platform/base") {
 		t.Error("the history does not go on:", history, copied)
+	}
+}
+
+// noted gives the notes of a command with a code, by their units.
+func (r report) noted(code string) map[string]*fail.Error {
+	found := map[string]*fail.Error{}
+	for _, note := range r.Notes {
+		if note.Code == code {
+			found[note.Object] = note
+		}
+	}
+	return found
+}
+
+// copied puts the copy of a repository into the input, as `bootwright capture` does after a loss.
+func (w *world) copied(name string) {
+	w.Helper()
+	files, err := w.Store().CopyFiles(w.Context(), w.copy(name).Commit)
+	w.must(err)
+	folder := w.path("input/gitops-repos", name)
+	w.must(os.RemoveAll(folder))
+	w.must(os.CopyFS(folder, files))
+}
+
+// The records of a repository and of a run are forgotten, and people had changed the content. Nothing is built from the
+// old folder, neither the repository nor a run of it.
+//
+// Proves: COPIES-8, COPIES-10, BUILD-2, GIT-91
+func TestNothingTakesBackWhatPeopleChanged(t *testing.T) {
+	t.Parallel()
+	const unit, run, engine = "GitRepository/shared", "AddonBinding/consumer on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west"
+	w := newWorld(t)
+	w.build()
+	refused := func(command string, units ...string) {
+		t.Helper()
+		w.fresh("effects")
+		r := w.run(t.Context(), command, units...)
+		if r.Code != "git.behind" || !strings.Contains(r.Error, unit) || !strings.Contains(r.Error, "gitops-repos/shared/") || len(r.Outcomes) > 0 || len(w.fresh("effects")) > 0 {
+			t.Errorf("`%s` of %v: %s", command, units, r.failures())
+		}
+	}
+
+	// The command was killed between the push and the record, and the timer has fetched since. That is our own commit.
+	w.works("destroy", run, engine)
+	record := w.record(unit)
+	pushed := record.Outputs["commit"]
+	record.State = store.Working
+	delete(record.Outputs, "commit")
+	w.Write(func(writer *store.Writer) error { return writer.Put(record) })
+	if r := w.run(t.Context(), "plan"); r.Error != "" || w.copy("shared").Commit != pushed {
+		t.Error("nobody else changed anything:", r.failures())
+	}
+
+	// People change the branch, and the timer fetches it, after `apply` has looked.
+	builder, end, err := w.open("apply")
+	w.must(err)
+	work, err := look(t.Context(), builder)
+	w.must(err)
+	w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 1\n"})
+	w.fetched(nil)
+	var late report
+	late.Outcomes, err = builder.Apply(t.Context(), work)
+	end()
+	w.must(err)
+	if late.code(unit) != "git.behind" || late.code(run) != "git.behind" || w.tip("teams/shared") != w.copy("shared").Commit {
+		t.Error("it builds from the old folder:", late.failures())
+	}
+	refused("plan")
+
+	w.works("destroy", unit, run, engine)
+	refused("plan")
+	refused("apply")
+	refused("apply", unit)
+	refused("apply", run) // it does not name the repository, but would install the old content
+	if r := w.run(t.Context(), "plan", "Machine/tools-01"); r.Error != "" {
+		t.Error("what does not use the repository waits for it:", r.failures())
+	}
+
+	// The operator brings the content back. The server lost the project meanwhile.
+	copied, bare := w.copy("shared").Commit, w.path("git/teams/shared.git")
+	buildtest.Git(w, bare, "update-ref", "-d", "refs/heads/main")
+	w.copied("shared")
+	w.input()
+	w.build()
+	if w.tip("teams/shared") != copied || w.record(run).HandedOver.IsZero() {
+		t.Errorf("the branch is at %s, and the copy was at %s", w.tip("teams/shared"), copied)
+	}
+	w.fresh("requests")
+	w.build()
+	if calls := w.fresh("requests"); len(calls) > 0 {
+		t.Error("a second `apply` makes calls:", calls)
+	}
+}
+
+// A run that is built again compares the branch with the record. When the server is silent, the copy says what is there.
+//
+// Proves: GIT-89, BUILD-2
+func TestTheCopyStandsForASilentServer(t *testing.T) {
+	t.Parallel()
+	const run, engine = "AddonBinding/consumer on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west"
+	w := newWorld(t)
+	w.build()
+	again := func() { t.Helper(); w.works("destroy", run, engine) }
+	plain := w.Web.Config.Handler
+	silent := func(is bool) {
+		w.Web.Config.Handler = plain
+		if is {
+			w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Path, "teams/shared.git") {
+					http.Error(answer, "it does not answer", http.StatusServiceUnavailable)
+					return
+				}
+				plain.ServeHTTP(answer, r)
+			})
+		}
+	}
+	again()
+	silent(true)
+	r := w.run(t.Context(), "plan")
+	note := r.noted("git.refused")["GitRepository/shared"]
+	if note == nil || !strings.Contains(note.Message, "the copy of "+w.copy("shared").Fetched.Format(time.RFC3339)) || len(r.noted("git.behind")) != 0 {
+		t.Error("nothing says that the copy stands for the branch:", r.Error, r.notes())
+	}
+	if r := w.run(t.Context(), "apply", run); r.failures() != "" || r.noted("git.refused")["GitRepository/shared"] == nil {
+		t.Error("nobody moved the branch:", r.failures(), r.notes())
+	}
+
+	silent(false)
+	w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 1\n"})
+	w.fetched(nil)
+	for _, is := range []bool{true, false} {
+		again()
+		silent(is)
+		if r := w.run(t.Context(), "plan"); r.Error != "" || r.noted("git.behind")[run] == nil {
+			t.Error("`plan` does not say that the branch moved:", is, r.failures(), r.notes())
+		}
+		w.refused("git.behind", "apply", run)
+	}
+	w.capture("shared", "teams/shared")
+	w.input()
+	silent(true)
+	if r := w.run(t.Context(), "apply", run); r.failures() != "" {
+		t.Error("the operator has captured it:", r.failures())
+	}
+
+	// A run that is only connected again takes nothing from the folder (BUILD-22).
+	silent(false)
+	w.people("teams/shared", map[string]string{"apps/other.yaml": "a: 1\n"})
+	w.loseStorage()
+	if r := w.run(t.Context(), "plan"); r.Error != "" || r.action(run) != "connect" || len(r.noted("git.behind")) > 0 {
+		t.Error("`plan` says that it would be refused:", r.failures(), r.notes())
 	}
 }
 

@@ -191,7 +191,8 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 		e.Object, e.Next = id, "Declare it again. Run `bootwright destroy --name "+input.Short(id)+"` only when nobody needs it."
 		w.Notes = append(w.Notes, e)
 	}
-	problems := slices.Concat(b.values(w), b.overwrites(w), b.images(ctx, w), b.duplicates(w))
+	older, moved := b.stale(ctx, w)
+	problems := slices.Concat(b.values(w), b.overwrites(w), b.images(ctx, w), b.duplicates(w), older)
 	services, refused := b.outside(ctx, w)
 	if refused {
 		problems = append(problems, services...)
@@ -199,7 +200,7 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	if err := caused(ctx, problems.Err()); err != nil {
 		return nil, err
 	}
-	w.Notes = append(w.Notes, services...)
+	w.Notes = append(append(w.Notes, services...), moved...)
 	notes := make([]fail.List, len(p.Units))
 	err = parallel.Each(ctx, len(p.Units), func(ctx context.Context, i int) error {
 		if u := p.Units[i]; u.Action != plan.Skip && u.Action != plan.Connect && b.answers(u) {

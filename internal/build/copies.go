@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/handover"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/parallel"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/git"
 	"github.com/crmarques/bootwright/internal/store/keyring"
@@ -100,6 +102,99 @@ func (t *try) keepCopy(ctx context.Context, copied store.Copy, commit string, fr
 		e.Next = "Remove the cause, then run `bootwright context fetch --context " + t.Context.Name + "`."
 	}
 	t.note(e)
+}
+
+// stale looks at each repository that the units with work to do use. When one is new and `gitops-repos/` is older than its
+// copy, nothing at all is built (COPIES-8). A branch that somebody else moved only stops the runs of it (GIT-89).
+func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List) {
+	all := w.source.model.Objects("GitRepository")
+	found, isNew := make([]fail.List, len(all)), make([]bool, len(all))
+	_ = parallel.Each(ctx, len(all), func(ctx context.Context, i int) error {
+		var users []string
+		for _, u := range w.Units {
+			if u.Action != plan.Skip && u.Action != plan.Connect && u.Run != nil && plan.Repository(w.source.model, u.Run) == all[i] {
+				users = append(users, u.ID)
+			}
+		}
+		t := b.try(w.source, plan.Find(w.source.model, all[i].ID()))
+		r, _ := b.record(t.ID)
+		if isNew[i] = r.Outputs["commit"] == nil; isNew[i] {
+			if users != nil || slices.ContainsFunc(w.Units, func(u *plan.Unit) bool { return u.ID == t.ID && u.Action != plan.Skip }) {
+				found[i] = about(t.ID, t.older(ctx, t.Object))
+			}
+		} else if users != nil {
+			err := t.behind(ctx, t.Object)
+			for _, user := range users {
+				found[i] = append(found[i], about(user, err)...)
+			}
+		}
+		return nil
+	})
+	for i := range all {
+		if isNew[i] {
+			problems = append(problems, found[i]...)
+		} else {
+			notes = append(notes, found[i]...)
+		}
+	}
+	return problems, notes
+}
+
+// behind refuses to use a repository while the branch is one that somebody else moved: `gitops-repos/` no longer says what
+// the platform has (GIT-89).
+func (t *try) behind(ctx context.Context, o *input.Object) error {
+	r, _ := t.record(o.ID())
+	if r.Outputs["commit"] == nil { // nothing was pushed yet
+		return t.older(ctx, o)
+	}
+	commit, _, err := t.branch(ctx, o)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if err != nil { // the server does not answer
+		copied, _, broken := t.copyOf(ctx, o.Name)
+		e := reason(o.ID(), err)
+		if copied.Commit != "" {
+			e.Message += " So the copy of " + copied.Fetched.Format(time.RFC3339) + " takes the place of the branch."
+		}
+		if t.note(e); broken != nil || copied.Commit == "" {
+			return broken
+		}
+		commit = copied.Commit
+	}
+	if slices.Contains(Pushed(r), commit) {
+		return nil
+	}
+	return captureFirst(o, "Somebody else moved the branch of %s since Bootwright pushed to it.", o.ID())
+}
+
+// older refuses to make a repository again from a folder that is not the content of its copy: the build would take back
+// what people changed in Git (COPIES-8). A copy that has a commit of this record is no copy of an earlier life.
+func (t *try) older(ctx context.Context, o *input.Object) error {
+	r, _ := t.record(o.ID())
+	if r.Outputs["commit"] != nil {
+		return nil
+	}
+	copied, _, err := t.copyOf(ctx, o.Name)
+	if err != nil || copied.Commit == "" || slices.Contains(Pushed(r), copied.Commit) {
+		return err
+	}
+	files, err := t.Context.CopyFiles(ctx, copied.Commit)
+	if err != nil {
+		return err
+	}
+	changes, err := handover.Changes(t.repositoryFolder(o), files)
+	if err != nil || len(changes) == 0 {
+		return err
+	}
+	return captureFirst(o, "`gitops-repos/%s/` is not the content of the copy that was fetched on %s: %d files differ, such as `%s`. A build would take back what people changed in Git.",
+		o.Name, copied.Fetched.Format(time.RFC3339), len(changes), changes[0].Path)
+}
+
+func captureFirst(o *input.Object, format string, args ...any) error {
+	e := fail.New("git.behind", format, args...)
+	e.Next = "Run `bootwright capture --name " + o.ID() + "`, then `apply` again."
+	return e
 }
 
 // origin is a repository on its server, with the login that only reads.

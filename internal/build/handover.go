@@ -29,6 +29,9 @@ import (
 // the push: an operator can have replaced its login since (BUILD-20). The first commit has the content of every run (GIT-90):
 // a run outlives the server that had its content.
 func (t *try) repository(ctx context.Context) error {
+	if err := t.older(ctx, t.Object); err != nil {
+		return err
+	}
 	first := false
 	if t.Action != plan.Extend {
 		if !ofOthers(t.model, t.Object) {

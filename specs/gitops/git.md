@@ -148,5 +148,5 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `git.invalid` | Each rule above that names it | Correct the named field or folder. |
-| `git.behind` | GIT-89 | Run `bootwright capture --name GitRepository/<name>`, then `apply` again. |
+| `git.behind` | GIT-89, COPIES-8 | Run `bootwright capture --name GitRepository/<name>`, then `apply` again. |
 | `git.refused` | The server refused a login, a read or a push. The message has its words. | Check the project, the right of the named login and the rules of the branch. |
