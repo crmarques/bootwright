@@ -195,7 +195,8 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 		})
 	}
 	var copied store.Copy
-	copied, p.Copies, _ = t.copyOf(ctx, o.Name) // when it cannot be read, keepCopy says why
+	copied, p.Copies, p.NoCopy = t.copyOf(ctx, o.Name)
+	p.Copy = copied.Commit
 	p.Keep = func(commit string, from *git.Repo) { t.keepCopy(ctx, copied, commit, from) }
 	t.step("pushes to " + remote.URL)
 	commit, err := remote.Push(ctx, p)

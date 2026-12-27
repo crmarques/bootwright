@@ -246,6 +246,44 @@ func TestACopyIsNeverOlderThanItsRecord(t *testing.T) {
 	}
 }
 
+// The server lost the content of a repository. The next push brings the copy back, with what people changed and with the
+// history, and the folder of the new run on top. Without a copy that can be read nothing is pushed there.
+//
+// Proves: COPIES-10, GIT-91, BUILD-14
+func TestThePushBringsTheCopyBack(t *testing.T) {
+	t.Parallel()
+	const later, unit = "AddonBinding/content on KubernetesCluster/hub", "GitRepository/base"
+	w := newWorld(t)
+	w.input(edit{file: "input-files/addons/content.yaml"})
+	w.build()
+	w.input()
+	w.build(later) // it is not in Git yet
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+	w.fetched(nil)
+	copied, bare := w.copy("base").Commit, w.path("git/platform/base.git")
+	buildtest.Git(w, bare, "update-ref", "-d", "refs/heads/main")
+
+	state := w.path("store/contexts", w.name, "copies/state.json")
+	kept, err := os.ReadFile(state)
+	w.must(err)
+	w.must(os.WriteFile(state, []byte("{"), 0o600))
+	if r := w.run(t.Context(), "apply"); r.code(unit) != "context.damaged" || buildtest.Git(w, bare, "for-each-ref", "refs/heads") != "" {
+		t.Error("what people changed is lost, and nothing says it:", r.failures())
+	}
+	w.must(os.WriteFile(state, kept, 0o600))
+
+	// Every end between the push and the record is brought to its end.
+	w.disturb(hurt(unit)...)
+	w.walk(func(int) {}, "apply")
+	files := w.branch(bare)
+	if files["apps/new.yaml"] == "" || files["operator/namespace.yaml"] == "" || w.record(later).HandedOver.IsZero() {
+		t.Error("the branch has", slices.Sorted(maps.Keys(files)))
+	}
+	if history := buildtest.Git(w, bare, "rev-list", "main"); !strings.Contains(history, copied) || w.copy("base").Commit != w.tip("platform/base") {
+		t.Error("the history does not go on:", history, copied)
+	}
+}
+
 // A fetch that waits for the server meets every other command, and a second fetch.
 //
 // Proves: COPIES-3, CONTROLLER-82

@@ -3,8 +3,10 @@ package handover
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -228,6 +230,101 @@ func TestInterruptPush(t *testing.T) {
 			t.Errorf("got %s after %d pushes, announced %v", commit, s.pushes, known)
 		}
 	})
+}
+
+// The server was lost, and another one stands in its place. What people changed goes there from the copy, with its history.
+//
+// Proves: COPIES-10, GIT-91, GIT-92
+func TestPushOnTopOfTheCopy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	lost := startServer(t)
+	var none []string
+	oldest := mustPush(t, lost.repository(), first(&none))
+	lost.person("a/common/one/x.yaml", "own: changed")
+	copied := lost.head()
+	copies, err := git.InitKept(ctx, filepath.Join(t.TempDir(), "copies"), "sha1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = lost.repository().Fetch(ctx, nil, "", func(commit string, from *git.Repo) error {
+		return errors.Join(git.Copy(ctx, from, copies, []string{commit}, nil), copies.SetTags(ctx, map[string]string{"base": commit}))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	captured := lost.files()
+	again := func(known *[]string) Push {
+		p := first(known)
+		base := fstest.MapFS{}
+		for name, text := range captured {
+			base[name] = &fstest.MapFile{Data: []byte(text), Mode: map[bool]fs.FileMode{true: 0o755}[name == "tool.sh"]}
+		}
+		p.Base, p.Copy, p.Copies = base, copied, copies
+		p.Parts["a/common/one"] = map[string][]byte{"a/common/one/x.yaml": []byte("own: changed")}
+		return p
+	}
+
+	// Nothing is new, so the branch is the copy.
+	s := startServer(t)
+	var known []string
+	if commit := mustPush(t, s.repository(), again(&known)); commit != copied || s.head() != copied || !slices.Equal(known, []string{copied}) {
+		t.Errorf("got %s, announced %v, the copy is %s", commit, known, copied)
+	}
+
+	// A new run adds its folder. The copy and this commit come at once, also after the command was killed in between.
+	died := errors.New("the process was killed")
+	s = startServer(t)
+	known = nil
+	more := func(known *[]string) Push {
+		p := again(known)
+		p.Parts["b/common/one"] = map[string][]byte{"b/common/one/y.yaml": []byte("b: 1")}
+		return p
+	}
+	p := more(&known)
+	keep := p.Announce
+	p.Announce = func(commit string) error { return errors.Join(keep(commit), died) }
+	if _, err := s.repository().Push(ctx, p); !errors.Is(err, died) || s.head() != "" {
+		t.Fatal(err, s.head())
+	}
+	commit := mustPush(t, s.repository(), more(&known))
+	want := maps.Clone(captured)
+	want["b/common/one/y.yaml"] = "b: 1"
+	if got := s.files(); !maps.Equal(got, want) || commit != s.head() || s.pushes != 1 || known[0] != commit {
+		t.Errorf("got %v after %d pushes, announced %v", got, s.pushes, known)
+	}
+	if history := strings.Fields(s.git(s.folder, "rev-list", "main")); !slices.Equal(history, []string{commit, copied, oldest}) {
+		t.Errorf("the history is %v", history)
+	}
+
+	// Nobody knows this branch any more, but it goes on from the copy.
+	s.pushes, known = 0, nil
+	if same := mustPush(t, s.repository(), more(&known)); same != commit || s.pushes != 0 {
+		t.Errorf("got %s after %d pushes", same, s.pushes)
+	}
+	s.person("later.txt", "somebody goes on")
+	if same := mustPush(t, s.repository(), more(&known)); same != s.head() || s.pushes != 0 || len(known) != 0 {
+		t.Errorf("got %s after %d pushes, announced %v", same, s.pushes, known)
+	}
+
+	// The server was brought back from a backup that is older than the copy.
+	s = startServer(t)
+	s.git(s.folder, "fetch", "--quiet", lost.folder, oldest+":refs/heads/main")
+	_, err = s.repository().Push(ctx, more(&known))
+	if wantCode(t, err, "handover.not-empty"); s.head() != oldest || len(known) != 0 {
+		t.Errorf("there was an effect: %s, %v", s.head(), known)
+	}
+
+	// The copies cannot be read. Only a branch that exists needs none.
+	s = startServer(t)
+	p = first(&known)
+	p.NoCopy = died
+	if _, err := s.repository().Push(ctx, p); !errors.Is(err, died) || s.head() != "" || len(known) != 0 {
+		t.Errorf("the first push goes on without the copy: %v", err)
+	}
+	mustPush(t, s.repository(), first(&known))
+	p.Known = known
+	mustPush(t, s.repository(), p)
 }
 
 // Proves: GIT-86, GIT-94, GIT-96

@@ -31,7 +31,10 @@ type Push struct {
 	// Announce returns when the commit is in the record.
 	Announce func(commit string) error
 
-	Copies *git.Repo // the copies of the controller, or nil: Git borrows from them
+	// What the controller has of the branch (COPIES-1). A server without the branch gets it back (COPIES-10).
+	Copy   string    // the newest commit, or empty
+	Copies *git.Repo // the repository of all copies, or nil: Git borrows from it
+	NoCopy error     // why nobody can say whether there is a copy: then only a branch that exists gets a push
 	// Keep gets what the read login found at the end, for the copy (COPIES-1). It may be nil. The repository goes after it.
 	Keep func(commit string, from *git.Repo)
 }
@@ -96,7 +99,7 @@ func (f file) same(other file) bool {
 var pushing sync.Mutex
 
 // Push brings the parts to the branch, and gives the commit that the read login then finds there. It changes no file of
-// a branch that this context pushed before (GIT-91).
+// a branch that this context pushed before, or of the copy (GIT-91).
 func (r *Repository) Push(ctx context.Context, p Push) (commit string, err error) {
 	pushing.Lock()
 	defer pushing.Unlock()
@@ -114,6 +117,9 @@ func (r *Repository) Push(ctx context.Context, p Push) (commit string, err error
 
 func (w *work) push(ctx context.Context, p Push) (string, error) {
 	known, last := slices.Clone(p.Known), "none"
+	if p.Copy != "" {
+		known = append(known, p.Copy)
+	}
 	var refused error
 	for try := 0; ; try++ {
 		head, now, err := w.look(ctx)
@@ -124,16 +130,26 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 			return "", refused
 		}
 		last = head
-		missing, err := w.missing(ctx, head, now, known, p)
+		commit := head
+		if head == "" {
+			if commit, err = p.Copy, p.NoCopy; commit != "" && err == nil {
+				now, err = w.repo.Read(ctx, commit)
+			}
+			if err != nil {
+				return "", err
+			}
+		}
+		missing, err := w.missing(ctx, commit, now, known, p)
 		if err != nil || head != "" && len(missing) == 0 {
 			return head, err
 		}
 		if try == 3 {
 			return "", w.refuse("git.refused", "after three pushes, the branch `%s` still does not have the content.", w.Branch)
 		}
-		commit, err := w.commit(ctx, head, missing, p)
-		if err != nil {
-			return "", err
+		if commit == "" || len(missing) > 0 { // else the copy goes there as it is
+			if commit, err = w.commit(ctx, commit, missing, p); err != nil {
+				return "", err
+			}
 		}
 		if err := p.Announce(commit); err != nil {
 			return "", err
