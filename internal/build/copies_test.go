@@ -385,7 +385,7 @@ func TestNothingTakesBackWhatPeopleChanged(t *testing.T) {
 
 // A run that is built again compares the branch with the record. When the server is silent, the copy says what is there.
 //
-// Proves: GIT-89, BUILD-2
+// Proves: GIT-89, GIT-91, BUILD-2
 func TestTheCopyStandsForASilentServer(t *testing.T) {
 	t.Parallel()
 	const run, engine = "AddonBinding/consumer on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west"
@@ -432,6 +432,108 @@ func TestTheCopyStandsForASilentServer(t *testing.T) {
 	silent(true)
 	if r := w.run(t.Context(), "apply", run); r.failures() != "" {
 		t.Error("the operator has captured it:", r.failures())
+	}
+
+	// The branch is gone, and so is what somebody else could have put there.
+	silent(false)
+	again()
+	bare := w.path("git/teams/shared.git")
+	buildtest.Git(w, bare, "update-ref", "-d", "refs/heads/main")
+	r = w.run(t.Context(), "plan")
+	if note := r.noted("copies.refused")["GitRepository/shared"]; note == nil || !strings.Contains(note.Message, "takes the place") || len(r.noted("git.behind")) != 0 {
+		t.Error("the server has no branch, and `plan` says that somebody moved it:", r.Error, r.notes())
+	}
+	copied := w.copy("shared").Commit
+	if r := w.run(t.Context(), "apply", run); r.failures() != "" {
+		t.Error("the copy does not stand for the branch:", r.failures())
+	}
+	if w.build(); w.tip("teams/shared") != copied || w.record(run).HandedOver.IsZero() {
+		t.Error("the push does not bring the copy back:", w.tip("teams/shared"), copied)
+	}
+}
+
+// A person or a restore put the branch back. The copy is newer, so nothing is built from the input and nothing is pushed on
+// top, until a person has said which one is right. The timer can fetch at every moment, and makes no server look old.
+//
+// Proves: GIT-89, GIT-91
+func TestAServerFromAnOldBackup(t *testing.T) {
+	t.Parallel()
+	const later, unit = "AddonBinding/content on KubernetesCluster/hub", "GitRepository/base"
+	const run, engine = "AddonBinding/consumer on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west"
+	w := newWorld(t)
+	w.input(edit{file: "input-files/addons/content.yaml"})
+	w.build()
+	bare := w.path("git/platform/base.git")
+	old := w.tip("platform/base")
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+	w.fetched(nil)
+	w.capture("base", "platform/base")
+	w.input()
+	copied := w.copy("base").Commit
+	restore := func() { buildtest.Git(w, bare, "update-ref", "refs/heads/main", old) }
+	// commands gives the two that the message shows, as this test can run them.
+	commands := func(e *fail.Error) (push, drop []string) {
+		t.Helper()
+		if e == nil {
+			t.Fatal("nothing says that the server is older")
+		}
+		parts := strings.Split(e.Next, "`")
+		if len(parts) != 5 || !strings.HasPrefix(parts[1], "sudo git ") || !strings.HasPrefix(parts[3], "sudo git ") {
+			t.Fatal(e.Next)
+		}
+		push, drop = strings.Fields(parts[1])[2:], strings.Fields(parts[3])[2:]
+		for i, one := range push {
+			if strings.HasPrefix(one, "https://127.0.0.1:") && strings.HasSuffix(one, "/platform/base.git") {
+				push[i] = bare
+			}
+		}
+		return push, drop
+	}
+
+	restore()
+	r := w.run(t.Context(), "plan", later)
+	push, drop := commands(r.noted("git.behind")[later])
+	if r.Error != "" || !slices.Contains(push, bare) {
+		t.Error("`plan`:", r.failures(), push)
+	}
+	w.refused("git.behind", "apply", later)
+
+	// It happens after the run was built, and before its push.
+	buildtest.Git(w, bare, "update-ref", "refs/heads/main", copied)
+	w.build(later)
+	restore()
+	r = w.run(t.Context(), "apply")
+	if r.code(unit) != "git.behind" || buildtest.Git(w, bare, "rev-parse", "main") != old || w.copy("base").Commit != copied {
+		t.Error("it pushes on top of the old branch:", r.failures())
+	}
+	buildtest.Git(w, w.path(), push...) // the copy is right
+	if w.build(); w.record(later).HandedOver.IsZero() || w.branch(bare)["apps/new.yaml"] == "" {
+		t.Error("the copy was pushed, and `apply` does not go on:", w.record(later))
+	}
+
+	// The server is right.
+	restore()
+	w.works("destroy", probeOnWest, engine)
+	w.refused("git.behind", "apply", probeOnWest)
+	buildtest.Git(w, w.path(), drop...)
+	if w.build(); w.branch(bare)["apps/new.yaml"] != "" || w.copy("base").Commit != w.tip("platform/base") {
+		t.Error("the server is right, and `apply` brings the copy back:", w.copy("base"))
+	}
+
+	// People push, and the timer fetches it, right after the server has answered the comparison.
+	w.works("destroy", run, engine)
+	plain := w.Web.Config.Handler
+	var answers atomic.Int64
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		plain.ServeHTTP(answer, r)
+		if strings.HasSuffix(r.URL.Path, "teams/shared.git/git-upload-pack") && answers.Add(1) == 3 { // two for where the branch is
+			w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 2\n"})
+			w.fetched(nil)
+		}
+	})
+	r = w.run(t.Context(), "plan", run)
+	if answers.Load() < 4 || r.Error != "" || len(r.noted("git.behind")) > 0 || w.copy("shared").Commit != w.tip("teams/shared") {
+		t.Error("a fetch in between makes the server look old:", answers.Load(), r.failures(), r.notes())
 	}
 }
 

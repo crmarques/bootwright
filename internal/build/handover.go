@@ -206,6 +206,7 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	var copied store.Copy
 	copied, p.Copies, p.NoCopy = t.copyOf(ctx, o.Name)
 	p.Copy = copied.Commit
+	p.Older = func(ctx context.Context, head string) error { return t.restored(ctx, o, copied, p.Copies, head) }
 	var history []string
 	var broken error
 	p.Keep = func(commit string, from *git.Repo) {

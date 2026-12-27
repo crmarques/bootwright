@@ -147,26 +147,24 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 }
 
 // behind refuses to use a repository while the branch is one that somebody else moved: `gitops-repos/` no longer says what
-// the platform has (GIT-89).
+// the platform has (GIT-89). The copy takes the place of a branch that nobody can read.
 func (t *try) behind(ctx context.Context, o *input.Object) error {
 	r, _ := t.record(o.ID())
 	if r.Outputs["commit"] == nil { // nothing was pushed yet
 		return t.older(ctx, o)
 	}
+	copied, copies, broken := t.copyOf(ctx, o.Name) // first, so that a fetch in between does not make the server look old
 	commit, _, err := t.branch(ctx, o)
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
-	if err != nil { // the server does not answer
-		copied, _, broken := t.copyOf(ctx, o.Name)
-		e := reason(o.ID(), err)
-		if copied.Commit != "" {
-			e.Message += " So the copy of " + copied.Fetched.Format(time.RFC3339) + " takes the place of the branch."
-		}
-		if t.note(e); broken != nil || copied.Commit == "" {
+	if err != nil || commit == "" {
+		if t.instead(o, copied, err); broken != nil || copied.Commit == "" {
 			return broken
 		}
 		commit = copied.Commit
+	} else if err := t.restored(ctx, o, copied, copies, commit); err != nil {
+		return err
 	}
 	if slices.Contains(Pushed(r), commit) {
 		return nil
@@ -195,6 +193,35 @@ func (t *try) older(ctx context.Context, o *input.Object) error {
 	}
 	return captureFirst(o, "`gitops-repos/%s/` is not the content of the copy that was fetched on %s: %d files differ, such as `%s`. A build would take back what people changed in Git.",
 		o.Name, copied.Fetched.Format(time.RFC3339), len(changes), changes[0].Path)
+}
+
+// instead notes that the copy takes the place of a branch. Without a reason, the server answers and has no branch.
+func (t *try) instead(o *input.Object, copied store.Copy, why error) {
+	e := fail.New("copies.refused", "The branch does not exist on the server any more.")
+	e.Object, e.Next = o.ID(), "Look at the repository on the server. When its content was lost there, the next push brings the copy back."
+	if why != nil {
+		e = reason(o.ID(), why)
+	}
+	if copied.Commit != "" {
+		e.Message += " So the copy of " + copied.Fetched.Format(time.RFC3339) + " takes the place of the branch."
+	}
+	t.note(e)
+}
+
+// restored refuses a branch that is older than the copy (GIT-89, GIT-91). Nobody but a person knows which one is right.
+func (t *try) restored(ctx context.Context, o *input.Object, copied store.Copy, copies *git.Repo, commit string) error {
+	if copied.Commit == "" || commit == "" || commit == copied.Commit {
+		return nil
+	}
+	if older, err := copies.Follows(ctx, copied.Commit, commit); !older {
+		return err
+	}
+	r, _, _ := t.address(o)
+	e := fail.New("git.behind", "The branch of %s is at the commit %.12s. The copy of %s has newer ones, up to %.12s. So the server was restored from a backup, or somebody took them away.",
+		o.ID(), commit, copied.Fetched.Format(time.RFC3339), copied.Commit)
+	e.Next = fmt.Sprintf("When the copy is right, push it with your own login: `%s`. When the server is right, delete the copy: `%s`. Then run the command again.",
+		t.Context.OnCopies("push "+r.URL+" refs/tags/"+o.Name+":refs/heads/"+r.Branch), t.Context.OnCopies("tag -d "+o.Name))
+	return e
 }
 
 func captureFirst(o *input.Object, format string, args ...any) error {

@@ -315,6 +315,24 @@ func TestPushOnTopOfTheCopy(t *testing.T) {
 		t.Errorf("there was an effect: %s, %v", s.head(), known)
 	}
 
+	// The server was brought back from a backup that is older than the copy.
+	s = startServer(t)
+	s.git(s.folder, "fetch", "--quiet", lost.folder, oldest+":refs/heads/main")
+	older := errors.New("the branch is older")
+	{
+		known, p = nil, more(&known)
+		p.Known = []string{oldest}
+		p.Older = func(_ context.Context, head string) error {
+			if head == oldest {
+				return older
+			}
+			return nil
+		}
+		if _, err = s.repository().Push(ctx, p); !errors.Is(err, older) || s.head() != oldest || len(known) != 0 {
+			t.Errorf("there was an effect: %v, %s, %v", err, s.head(), known)
+		}
+	}
+
 	// The copies cannot be read. Only a branch that exists needs none.
 	s = startServer(t)
 	p = first(&known)

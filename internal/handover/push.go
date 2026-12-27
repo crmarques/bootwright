@@ -30,6 +30,8 @@ type Push struct {
 	Known   []string                     // each commit that the record has: announced, pushed or captured
 	// Announce returns when the commit is in the record.
 	Announce func(commit string) error
+	// Older refuses a branch that is older than the copy (GIT-91). It may be nil.
+	Older func(ctx context.Context, head string) error
 
 	// What the controller has of the branch (COPIES-1). A server without the branch gets it back (COPIES-10).
 	Copy   string    // the newest commit, or empty
@@ -135,9 +137,11 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 			if commit, err = p.Copy, p.NoCopy; commit != "" && err == nil {
 				now, err = w.repo.Read(ctx, commit)
 			}
-			if err != nil {
-				return "", err
-			}
+		} else if p.Older != nil {
+			err = p.Older(ctx, head)
+		}
+		if err != nil {
+			return "", err
 		}
 		missing, err := w.missing(ctx, commit, now, known, p)
 		if err != nil || head != "" && len(missing) == 0 {
