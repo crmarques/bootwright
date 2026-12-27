@@ -57,9 +57,9 @@ and one for each controller.
 
 ### What "Not proved yet" means
 
-Nothing in this area ever ran on a cluster. The part "Not proved yet" of a `README.md`
-names what rests only on documents, on a render, or on a fake API. A check of the
-add-on finds some of it at the first `apply`: a missing bridge, a pool that gives no
+None of these add-ons ever ran on a cluster. The part "Not proved yet" of each
+`README.md` names what rests only on documents, on a render, or on a fake API. The
+programs find some of it at the first `apply`: a missing bridge, a pool that gives no
 address, or a wrong certificate. For the rest, try the add-on on a cluster that nobody
 needs.
 
