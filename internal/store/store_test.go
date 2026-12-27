@@ -352,8 +352,9 @@ func TestDamagedRecordsAreNeverMissing(t *testing.T) {
 		"readable":       func() error { return os.Chmod(path, 0o640) },
 		"a link":         func() error { return os.Rename(path, path+".x") },
 		"two names":      func() error { return os.Link(path, c.path("second")) },
-		"other format":   change(`"format": 1`, `"format": 2`),
-		"format 0":       change(`"format": 1`, `"format": 0`),
+		"other format":   change(`"format": 2`, `"format": 3`),
+		"format 0":       change(`"format": 2`, `"format": 0`),
+		"format 1":       change(`"format": 2`, `"format": 1`), // without Made and Uses, nothing would be connected again
 		"unknown member": change(`"state"`, `"more": 1, "state"`),
 		"double member":  change(`"state"`, `"state": "done", "state"`),
 		"other letters":  change(`"state"`, `"State"`),

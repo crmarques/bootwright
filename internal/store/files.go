@@ -21,8 +21,9 @@ import (
 	"github.com/crmarques/bootwright/internal/store/git"
 )
 
-// format is the number in every file of a context. Another number means another build of Bootwright (CONTEXT-10).
-const format = 1
+// format is the number in every file of a context. Another number means another build of Bootwright (CONTEXT-10). It is 2
+// since a record names its try and those that it uses.
+const format = 2
 
 // unfinished begins the name of what a writer has not finished yet. A reader leaves such a name out, and the next
 // command that changes something removes it.

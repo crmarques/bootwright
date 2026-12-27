@@ -1010,7 +1010,7 @@ func TestASmallProblemOfAContextHasASmallRemedy(t *testing.T) {
 			return exec.Command("sh", "-c", regexp.MustCompile("`(chmod [^`]*)`").FindStringSubmatch(advised)[1]).Run()
 		}},
 		{"a newer build wrote it", list, "use the build of Bootwright that wrote it", func() error {
-			return os.WriteFile(folder+"/context.json", bytes.Replace(about, []byte(`"format": 1`), []byte(`"format": 2`), 1), 0o600)
+			return os.WriteFile(folder+"/context.json", bytes.Replace(about, []byte(`"format": 2`), []byte(`"format": 3`), 1), 0o600)
 		}, func(string) error { return os.WriteFile(folder+"/context.json", about, 0o600) }},
 		{"it cannot be read now", list, "Remove the cause that the message names", func() error {
 			return errors.Join(os.Rename(folder+"/key", folder+"/kept"), os.Symlink("kept", folder+"/key"))

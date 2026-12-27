@@ -390,10 +390,10 @@ func TestRecordsOfAnExportThatCannotBeUsed(t *testing.T) {
 	_, c, repository, last := filled(t)
 	plainText := must[[]byte](t)(readExport(export(t, c), passphrase))
 	for text, more := range map[string]Record{
-		"twice":          {Format: 1, Unit: "KubernetesCluster/hub", State: Done},
-		"another format": {Format: 7, Unit: "Machine/a", State: Done},
-		"unknown":        {Format: 1, Unit: "Machine/a", State: "ready"},
-		"cannot be the":  {Format: 1, Unit: "../a", State: Done},
+		"twice":          {Format: format, Unit: "KubernetesCluster/hub", State: Done},
+		"another format": {Format: 1, Unit: "Machine/a", State: Done},
+		"unknown":        {Format: format, Unit: "Machine/a", State: "ready"},
+		"cannot be the":  {Format: format, Unit: "../a", State: Done},
 	} {
 		a := must[*archive](t)(unpack(plainText))
 		more.Built, more.Known = Source{last, "1"}, Source{last, "1"}
