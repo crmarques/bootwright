@@ -42,6 +42,7 @@ something that the file does not answer.
 | **Content and Git** | |
 | What an add-on is, its steps and checks | [addons](gitops/addons.md) |
 | Which add-on goes where, with which inputs | [bindings](gitops/bindings.md) |
+| Clusters that stand in for each other, what only one of them runs | [groups](gitops/groups.md) |
 | Git servers and repositories | [git](gitops/git.md) |
 | The engine on a cluster, applications and limits | [engine](gitops/engine.md) |
 | **Secrets and trust** | |

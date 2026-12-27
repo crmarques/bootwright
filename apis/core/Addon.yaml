@@ -120,6 +120,16 @@ spec:
                   type: string
                   description: Only objects of this extension.
 
+                requires:
+                  type: array
+                  description: >-
+                    Only for a `KubernetesCluster` or a `ClusterGroup`: the capabilities
+                    that must be delivered on it before.
+                  uniqueItems: true
+
+                  items:
+                    type: string
+
                 required:
                   type: boolean
                   description: Whether a binding must give it.

@@ -48,8 +48,8 @@ A unit waits for the units that it needs. A need comes only from this table.
 | --- | --- |
 | A field that a [definition](../api/definitions.md) marks with `x-ref` | The object that it names. When that one only describes something, for what it needs itself. |
 | A field that names a `Secret` whose value a product gives (`into` in `produces`) | The unit that gives the value. |
-| A field with `x-capability-on`, or `requires` of an add-on | The add-on that `delivers` the capability on that cluster. |
-| `targets`, `inputs.objects`, `inputs.from` and `dependsOn` of a binding | The target, the objects, and the named add-ons on the same target. |
+| A field with `x-capability-on`, or `requires` of an add-on or of its object input | The add-on that `delivers` the capability on that cluster. |
+| `targets`, `inputs.objects`, `inputs.from` and `dependsOn` of a binding | The target, the objects, and the named add-ons on the same target. A [group](../gitops/groups.md) stands for each of its members. |
 | The hand-over | A `GitServer` waits for the add-on that installs it. A `GitRepository` waits until every add-on on every cluster has ended, also when one failed. A `GitOpsEngine` on a cluster waits for every add-on on it and for the repositories that these and the engine name, and until every other `GitRepository` has ended ([hand-over](handover.md)). |
 
 ## Rules
@@ -83,7 +83,8 @@ A unit waits for the units that it needs. A need comes only from this table.
   effect. The message names each field with both values and the three ways on:
   take the value back, change the real thing and run `capture`, or `destroy` the
   object. A `GitRepository` or `GitOpsEngine` stays locked while Git owns a run that uses
-  it, also when its last try failed.
+  it, also when its last try failed. A [workload](../gitops/groups.md) uses the engines of
+  all members.
 - **BUILD-7** The input of a unit MUST be its effective `spec` (with defaults and
   resolved overrides), and that of each object that only describes something and
   that it names, directly or through another such object. The name of another
@@ -146,8 +147,9 @@ and the new one does not know it.
 
 - **BUILD-21** When a unit that a `done` add-on run or `GitOpsEngine` needs was built, or
   connected again, after this one ended, `apply` MUST connect this one again as soon as all
-  its needs are `done`. Every other `done` unit stays as it is. When a member of a `done`
-  cluster was built again, the report says that a person adds it to the cluster with the
+  its needs are `done`; of a group, GROUPS-4 says which ones. The same holds when a group
+  that it names has other members or another primary (GROUPS-6). Every other `done` unit
+  stays as it is. When a member of a `done` cluster was built again, the report says that a person adds it to the cluster with the
   tools of the vendor.
 - **BUILD-22** To connect again, an add-on run MUST go through its `program` and `secrets`
   steps in their order, and wait for each `ready`. It applies nothing of a `k8s` step, and

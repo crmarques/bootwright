@@ -15,8 +15,8 @@ its work.
 
 | Word of the core | In Argo CD | Name | In Git |
 | --- | --- | --- | --- |
-| root | `Application` | `root` | no |
-| limits of the root | `AppProject` | `root` | no |
+| root | `Application` | `root`; of a [group](../../gitops/groups.md) `root-<group>` | no |
+| limits of a root | `AppProject` | the same | no |
 | application, engine file | `Application` | the name of the application | yes |
 | limits of a content repository | `AppProject` | `content-<GitRepository>` | no |
 | read login | `Secret` with the label `argocd.argoproj.io/secret-type: repository` | `repository-<GitRepository>` | no |
@@ -82,7 +82,7 @@ spec:
 
 ### Objects
 
-- **ARGOCD-21** `validate` MUST refuse an application with the name `root`, and
+- **ARGOCD-21** `validate` MUST refuse an application with the name of a root, and
   `access.kinds` with the group `argoproj.io` (`argocd.invalid`). Content with such an
   object could give itself more rights.
 - **ARGOCD-7** The extension MUST use exactly the names of the first table. An object
@@ -91,6 +91,14 @@ spec:
   [above](#the-engine-file). Name, project, address, path, branch, `selfHeal` and
   `prune` come from the inputs. `destination.namespace` is set only when the application
   has a `namespace`.
+- **ARGOCD-34** Each object MUST have the label `velero.io/exclude-from-backup: "true"`,
+  also in an engine file. A backup of the cluster that is restored on another one would
+  replace the root there, and Argo CD would then apply the content of the wrong cluster.
+  Only the root of a group and its project have, in place of it,
+  `cluster.open-cluster-management.io/backup: cluster-activation`: they belong to the
+  member that takes over.
+- **ARGOCD-35** The root of a group MUST carry the mark of the group, not of one cluster.
+  So the engine of another member knows it as ours.
 - **ARGOCD-22** An `Application` MUST NOT have the finalizer
   `resources-finalizer.argocd.argoproj.io`. So its deletion never deletes what it
   applied.
@@ -103,11 +111,12 @@ spec:
   | `clusterResourceWhitelist` | group `*`, kind `*` | empty |
   | `namespaceResourceWhitelist` | group `*`, kind `*` | the listed kinds; `core` is the group `""` |
 
-- **ARGOCD-11** The root MUST read `clusters/<cluster>` of the engine repository at its
-  branch, with automatic sync, `selfHeal: true` and `prune: false`. Its project allows
-  only this repository, the namespace of the engine, and the kind `Application`. It reads
-  only files `*.yaml` directly in this folder (`directory.include`). Without this, Argo CD
-  would also apply files that ENGINE-78 does not see.
+- **ARGOCD-11** A root MUST read `clusters/<cluster>` or `clusters/<group>` of the engine
+  repository at its branch, with automatic sync, `selfHeal: true` and `prune: false`. Its
+  project allows only this repository, the namespace of the engine, and the kind
+  `Application`. It reads only files `*.yaml` directly in this folder
+  (`directory.include`). Without this, Argo CD would also apply files that ENGINE-78 does
+  not see.
 - **ARGOCD-12** The Secret of a read login MUST have the keys `type: git`, `url`,
   `username` and `password`, with exactly the `repoURL` of the Applications.
 - **ARGOCD-23** Every object MUST be written as ADDONS-31 and ADDONS-32 say. An
@@ -170,9 +179,9 @@ spec:
 ### Remove
 
 - **ARGOCD-17** `remove` MUST first read every `Application` that has the mark, or whose
-  `argocd.argoproj.io/tracking-id` names our root. When one has the finalizer of
+  `argocd.argoproj.io/tracking-id` names one of our roots. When one has the finalizer of
   ARGOCD-22, which somebody added, it changes nothing and fails (`argocd.cascade`). Else
-  it deletes the root, these Applications, the projects and the Secrets, in this order.
+  it deletes the roots, these Applications, the projects and the Secrets, in this order.
 
 ## Diagnostics
 

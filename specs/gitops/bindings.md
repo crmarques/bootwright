@@ -55,7 +55,7 @@ spec:
 
 | Field | Says |
 | --- | --- |
-| `targets` | The objects, by name or by label. All have the kind that the add-on is for. |
+| `targets` | The objects, by name or by label. All have the kind that the add-on is for. One for a `KubernetesCluster` can also go to a [`ClusterGroup`](groups.md). |
 | `spec.inputs.values` | Plain values. |
 | `spec.inputs.objects` | Names of objects. The add-on declares the kind. |
 | `spec.inputs.secrets` | Names of `Secret` objects. The add-on declares the type. |
@@ -85,7 +85,8 @@ them there.
 - **BINDINGS-1** Bootwright MUST make one unit for each object that a binding selects.
 - **BINDINGS-3** `validate` MUST refuse a binding whose `targets.kind` is not the kind
   of the add-on, or that selects an object of another `extension` than the add-on names
-  (`bindings.invalid`).
+  (`bindings.invalid`). A `ClusterGroup` also counts as a `KubernetesCluster` here, and
+  stands for each member.
 - **BINDINGS-35** A selector that selects nothing MUST give a note, not an error: the
   objects can come later.
 - **BINDINGS-5** `validate` MUST refuse two bindings that put an add-on on the same
@@ -121,7 +122,8 @@ them there.
 
 - **BINDINGS-14** When an add-on requires a capability that no binding delivers on the
   same target, `validate` MUST refuse the binding (`bindings.not-delivered`). The
-  message names the capability and the add-ons that deliver it.
+  message names the capability and the add-ons that deliver it. The same holds for what
+  an object input `requires`, on the object that it names.
 - **BINDINGS-37** `validate` MUST refuse `dependsOn` when a named binding does not
   select each target of this one (`bindings.invalid`).
 

@@ -49,6 +49,22 @@ be built again from the input files and the repositories.
 | DEC-282 | A removal takes what stands in the named thing, and not what only uses it from outside. | Everything that needs it, as before: the loss of one cluster took the Git server, all repositories and the engines of the surviving clusters with it, 38 of 108 units. |
 | DEC-281 | What uses a thing that was built again runs only its programs and logins again. Its content stays, because Git owns it. | Building it again: its data would go. A list of commands for a person: nobody knows it by heart after a disaster. |
 
+### Cluster groups
+
+On 2026-12-27 the owner described the first platform: two physical clusters at two sites
+on one stretched storage, an active and a passive hub on top of them, workloads that can
+move between the clusters, and all of it built from empty machines. A `ClusterGroup` is
+the only new kind for this (the owner, 2026-12-27).
+
+| Id | Decision | Rejected, and why |
+| --- | --- | --- |
+| DEC-271 | One kind `ClusterGroup` says which clusters can stand in for each other. It has no extension. What joins them comes from add-ons, so each vendor writes his own. | A kind for the hub and one for the pair, each with an interface: the core would know what a hub does, and the first build would wait in a circle. Only labels: nobody checks that the members fit, and nothing has a place of its own when it runs only once. |
+| DEC-272 | The hubs are a pair on the clusters that they manage. The active one makes a backup at fixed times, and a person restores it on the passive one when the active one is lost (the owner, 2026-12-27). Bootwright makes the backup, and proves that the passive hub can read it. | One hub at the third site: the owner keeps the pair. A passive hub that reads each backup at once: not needed, and it is one more thing that must stop at the right moment. |
+| DEC-273 | `primaryRef` names the member that has what the group has only once. After a move of the hub, a person changes this one line. | A field in each binding: many lines to change. Asking the platform: the input would not say what should exist. A field that moves something: a commit would start a fail-over, and the Git server can be gone at that moment. |
+| DEC-283 | The engine has one root for a group, and all workloads of the group are where it is. `apply` proves that this is the primary before it does anything. | Looking for each workload by itself: its Secrets are on every member, and content of the operator has no list of objects. No check: a line that somebody forgot would register every cluster at an empty hub. |
+| DEC-274 | A workload runs on one member at a time. Namespaces, Secrets and settings can be on all of them (the owner, 2026-12-27). The products of the vendors place and move it, and the engine reads its content from Git. | A bucket or a registry of ours for moving content: one more thing to fill and to protect. Building it again on another member: a second one beside the data of the first. |
+| DEC-275 | A new version of a workload is a commit, and its operator or chart does the upgrade (the owner, 2026-12-27). While the Git server itself moves, a person applies its content once from the copy on the controller. | Publishing each version by hand: a second way beside Git. A second Git server: one more to run and to keep equal. |
+
 ## Accepted
 
 | Id | Decision | Rejected, and why |
@@ -80,12 +96,12 @@ be built again from the input files and the repositories.
 | DEC-28 | Cluster rights are for platform administrators. Delegation is limited by repository, destination and kind. | Rights inherited through a layer. |
 | DEC-29 | The SHA-256 from the catalog identifies a package. | Signatures (see DEC-174). |
 | DEC-30 | Trust vendor repositories and what the operator adds. Only a root `controller trust` command approves a digest or signer. | Digests or keys in inputs that a non-root person or Git controls: they would choose what is trusted. |
-| DEC-31 | A fleet has one active hub and passive hubs. | Objects per cluster only. |
+| DEC-31 | A fleet has one active hub and passive hubs. Its form is DEC-271. | Objects per cluster only. |
 | DEC-32 | No old formats before 1.0. No rule for a component version, no built-in keys, no lock that stops independent work. Physical paths are accepted on real hardware only (see DEC-167). Bootwright installs its host packages. What outlives it has a neutral name. MTU is a capability of a network. One object per file, except Secrets. | |
 | DEC-71 | Continuation keeps the selected route. Installed releases are observed. | Reading a running cluster as a new install. |
 | DEC-81 | Select compatible tools within approved families, pin their bytes per operation, and prove engine rendering before transfer. | One global version; any host tool; pins per package. |
-| DEC-82 | A binding may target a Fleet: the verified active hub. | Waiting for site recovery. |
-| DEC-83 | The operator or content in Git imports members. | An import package; member logins on the hub. |
+| DEC-82 | (Replaced by DEC-271.) A binding may target a Fleet: the verified active hub. | Waiting for site recovery. |
+| DEC-83 | (Replaced by DEC-271.) The operator or content in Git imports members. | An import package; member logins on the hub. |
 | DEC-87 | Every Secret part stays out of Git. Each consumer gets only what it needs. | Publishing certificates or user names. |
 | DEC-95 | A delegation policy names a context ID, and callers select that context. | Grants for a controller or by context name. |
 | DEC-98 | Membership changes are separate from installation. Replacement is explicit. Provided machines stay. | Inferring a swap from missing declarations. |

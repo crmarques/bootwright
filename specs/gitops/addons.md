@@ -108,8 +108,9 @@ A program has the function `program(call)`, and can have `read(call)` and
 | `inputs`: `objects` | Per object input, `Kind/name` |
 | `inputs`: `config` | `config` of the step |
 | `inputs`: `target` | `Kind/name` of the target |
-| `inputs`: `cluster` | Only for a cluster: `kubeconfig`, the path of a private file |
-| `objects` | The target and the objects of the inputs, with `spec` and facts |
+| `inputs`: `cluster` | Only on a cluster: `kubeconfig`, the path of a private file |
+| `inputs`: `clusters` | The same, by `Kind/name`, for each cluster that is the target, an object of the inputs, or a member of a [group](groups.md) among them |
+| `objects` | The target, the objects of the inputs, and the members of a group among them, with `spec` and facts |
 | `secrets` | Per secret input, by the name of the input, its parts as files |
 | `hosts` | The Machine that is the target, or the members of a storage cluster that an input names |
 
@@ -129,6 +130,7 @@ A program has the function `program(call)`, and can have `read(call)` and
   | Kustomize step | Takes no `object` and no `list`. Each value is required or has a default. |
   | `fromRun` | Is not in the first step. |
   | Target | A target that is no `KubernetesCluster` has only `program` steps. |
+  | `requires` of an input | Its kind is `KubernetesCluster` or `ClusterGroup`. |
   | `source: repository` | It is the only step. |
   | `keepOutOfGit` | Only in the add-on that delivers `gitOpsEngine`. `caBundles` only together with it. |
 

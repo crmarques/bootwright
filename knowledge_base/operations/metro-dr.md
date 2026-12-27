@@ -1,8 +1,9 @@
 # Metro disaster recovery with Data Foundation
 
-**Not part of Bootwright.** Bootwright can build the two clusters, the stretched Ceph
-and a hub. Pairing, fail-over and recovery are work of a person with the tools of the
-vendor. Nothing of this page was run.
+Bootwright builds the clusters, the stretched Ceph and the hubs, and joins the clusters
+of a [group](../../specs/gitops/groups.md). Placing workloads with a product is step 10 of
+the [plan](../../PLAN.md). Fail-over and recovery stay the work of a person with the tools
+of the vendor. Nothing of this page was run.
 
 - **Source:** documents and sources of the vendors, read in 2026. Check the releases
   again before you use it.
@@ -17,14 +18,16 @@ vendor. Nothing of this page was run.
   Hat](https://docs.redhat.com/en/documentation/red_hat_openshift_data_foundation/4.22/html/configuring_openshift_data_foundation_disaster_recovery_for_openshift_workloads/metro-dr-solution)
   and
   [IBM](https://www.ibm.com/docs/en/fusion-software/2.13.0?topic=foundation-requirements-enabling-metro-dr).
-  When you cannot accept that, put the hub outside of both sites.
+  The backup and restore of a hub alone is no preview. The preview is the recovery
+  together with workloads that Metro-DR protects.
 - Get the combination confirmed in writing: OpenShift, FDF, Ceph, ACM with its engine,
   OADP and OpenShift GitOps. The [support matrix of
   IBM](https://www.ibm.com/support/pages/support-matrix-ibm-fusion-sds-versions) does
   not confirm the topology.
 - Less than 10 ms between the data sites, and an arbiter on a third site.
-- One GitLab shares its fate with the site where it runs. A clone of the repositories
-  cannot serve Argo CD.
+- A Git server inside the group is gone until it was moved. Until then no engine reads
+  anything, not even the content of the Git server itself. Keep the controller with its
+  copies at the third site.
 
 ## Parts and their owners
 
@@ -37,7 +40,11 @@ vendor. Nothing of this page was run.
 
 ## Traps
 
-- Use the default storage class and the default RADOS namespace for protected volumes.
+- Use the default storage class and the default RADOS namespace for protected volumes. With
+  an external Ceph, IBM supports [no other
+  ones](https://www.ibm.com/docs/SSFETU_2.14.0/odf/openshift-workloads/unsupported_features_in_metro-dr.html).
+- With an external Ceph, IBM protects only applications that ACM placed, and [no discovered
+  ones](https://www.ibm.com/docs/SSFETU_2.14.0/odf/openshift-workloads/create_sample_application_for_testing_disaster_recovery_solution_mdr.html).
 - `spec.cidrs` of both `DRCluster` objects must hold the address of **every** client of
   the storage, also of control plane nodes that run pods. Else the fencing misses one.
 - The `Placement` needs the annotation
@@ -45,11 +52,43 @@ vendor. Nothing of this page was run.
   the protection.
 - Never change a pair that works, for example from synchronous to asynchronous. Never
   put a fail-over into Git as the wanted state.
-- `selfHeal` and `prune` are off for these objects. A new commit still changes them:
-  stop their sync before a fail-over.
+- `selfHeal` and `prune` are off for these objects (ENGINE-74). A new commit still changes
+  them: make none during a fail-over.
+- The restore at a disaster is one `Restore` with `latest` for the managed clusters, the
+  credentials and the resources. Nothing has to be restored on the passive hub before
+  ([source](https://github.com/stolostron/rhacm-docs/blob/2.17_prod/backup_restore/backup_restore_activation.adoc)).
+- An imported cluster comes back by itself only when the `BackupSchedule` has
+  `useManagedServiceAccount: true`. Else it stays `Pending Import`.
+- A `BackupSchedule` does not start while a `Restore` works, and stops with
+  `BackupCollision` when another hub wrote last to the same place.
 - The restore of the passive hub also brings Secrets. Before it, make sure that it
   cannot manage the clusters or write a second backup.
 - "Enabled" does not say that a backup is new. Look at the time of the last good one.
+
+## One site is lost
+
+Example: site 1 had the active hub and the Git server. This order was never run.
+
+| | Do | Why now |
+| --- | --- | --- |
+| 1 | Cut the machines of site 1 off by hand: turn them off through their hardware controllers, or block their addresses at the storage. | The fence of the product needs a hub that works. A site that is only cut off from you may still write. |
+| 2 | Restore the last backup on the passive hub, with the clusters that it manages, as the vendor says. Wait until it reports the member that is left as available. | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
+| 3 | Fence the lost member with the product, and see that it says so. | Else two members could write one volume. |
+| 4 | Fail the Git server over first. When its volumes are on the new member, apply its content once from the copy on the controller. | The engine there cannot read Git before the Git server runs. |
+| | Then fail the other workloads over. | Their engines read Git again. |
+| 5 | See that its name leads to the new place. A shared address of a load balancer does this by itself. | A name in DNS can still lead to site 1. |
+| 6 | See that the new active hub makes backups. Its schedule comes with the content of the group. | The next loss needs one. |
+| 7 | Name the members that took over in `primaryRef` of their groups. Drop with `bootwright forget` only what will not come back as it was, and take these clusters out of `clusterRefs` until they are built again. Then run `bootwright capture` and `bootwright apply`. | What named the old hub is connected to the new one. What was forgotten can only be built again. |
+
+Keep the fence until the machines of site 1 are off. What was forgotten is built again, and
+its machines stay off until then. For what was not forgotten:
+
+- Keep the machines of the old hub **off**. They start by themselves with their host, and
+  the old hub believes that it is the active one. Clean it or build it again, then make it
+  the passive hub.
+- On the lost member, delete the root of the group and its applications before it reaches
+  the storage or Git. Its engine would apply the workloads a second time.
+- Only then take the fence away and move workloads back.
 
 ## Drills
 

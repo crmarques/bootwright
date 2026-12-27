@@ -1,0 +1,166 @@
+# Cluster groups
+
+- **Area:** `groups` (rules `GROUPS-n`, codes `groups.*`)
+- **Owns:** `ClusterGroup`: clusters that can stand in for each other, and what runs on
+  only one of them at a time
+- **Related:** [bindings](bindings.md), [add-ons](addons.md), [engine](engine.md),
+  [build](../lifecycle/build.md), [destroy](../lifecycle/destroy.md)
+
+## Model
+
+A **cluster group** says that its members can stand in for each other: what runs on one
+of them can also run on another one. The group only says so. Add-ons make it true, for
+example with storage that every member reaches, or with a network that joins them.
+
+```yaml
+apiVersion: bootwright.io/v1alpha1
+kind: ClusterGroup
+metadata:
+  name: production
+
+spec:
+  clusterRefs:
+    - east
+    - west
+
+  primaryRef: east
+```
+
+| Word | Meaning |
+| --- | --- |
+| member of a group | A cluster of `clusterRefs` |
+| primary | The member of `primaryRef`. It has what the group has only once. |
+| workload | An add-on whose target is the group. It runs on one member at a time. |
+| root of the group | The [root](engine.md#model) that applies the engine files of the workloads |
+
+### How a binding uses a group
+
+| The binding | Gets |
+| --- | --- |
+| Selects the members by name or label, like other clusters | One run per member, for what each of them needs: an operator, a namespace, a limit |
+| Names the group in `targets` | One run for the whole group: a workload |
+| Names the group in `inputs.objects` | The group and its members, for a program that joins them |
+
+```yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: git-server
+
+spec:
+  addon: demo-git
+
+  targets:
+    kind: ClusterGroup
+    names:
+      - production
+
+  gitOps:
+    repositoryRef: apps
+```
+
+### The life of a workload
+
+```
+ build:      secrets ─► every member        content, programs ─► the primary
+ hand-over:  content ─► Git ─► the engine of the primary
+ later:      a person moves it to another member, with the tools of the vendor
+```
+
+The root of the group is on one member at a time, and the workloads are where it is. They
+move together with it. Whoever moves them first takes the root and its applications away
+from the old member, or cuts this member off: its engine would bring the content back, a
+second time on the same data. Bootwright never moves anything, and no field asks for a move.
+
+### A pair of which one is active
+
+Some products run on several clusters, but only one of them works, such as a hub that
+manages other clusters. Its clusters are a group too, and `primaryRef` names the active
+one. What the hub has to do is a workload of this group. When the active one is lost, a
+person makes the other one active as the vendor says, which also brings the root, and then
+changes `primaryRef`. The next `apply` connects to the new one what named the group. A
+group without a workload has no root, so nothing can prove its `primaryRef`.
+
+## Rules
+
+### Input
+
+- **GROUPS-1** `validate` MUST refuse a group (`groups.invalid`) that has the name of a
+  cluster, whose `primaryRef` is no member, or that has a member of another group.
+- **GROUPS-3** `validate` MUST refuse a workload (`groups.invalid`) when one of these does
+  not hold:
+
+  | Part | Must hold |
+  | --- | --- |
+  | Group | It has `primaryRef`. |
+  | Add-on | It has a step that goes to Git, and no `k8s` step takes a fact of the target: Git holds one content for all members. |
+  | `gitOps` | The binding has it, every member gets a `GitOpsEngine`, and all of these have the same `repositoryRef`. |
+
+### What a group stands for
+
+- **GROUPS-2** A rule about two things on one cluster, such as BINDINGS-5, GIT-37, ENGINE-6
+  or NETWORKS-47, MUST count a workload on every member. An `extension` that an add-on
+  names is that of every member.
+- **GROUPS-4** Where a run has a group as its target or in its inputs, the group MUST
+  stand for each of its members: the run waits for all of them and gets the login of each.
+  A capability that the add-on requires there is delivered on every member, or by another
+  workload of the group. A run that is only connected again needs the primary alone, when
+  there is one, and leaves out each other member that is not `done`: it can be lost. It is
+  connected again until this member is `done`. A `done` member that does not answer makes it
+  fail.
+- **GROUPS-5** `from` and `dependsOn` of a workload MUST name another workload of the group,
+  or a binding that selects every member. Then the run waits for the runs on all of them,
+  and it fails when an output that it takes is not the same on each (`groups.differs`).
+  Any other binding is refused as in BINDINGS-12 and BINDINGS-37.
+- **GROUPS-6** `primaryRef` MUST be a part of the input (BUILD-7) of a workload that was not
+  handed over yet. When its last try did not end well, its removal on the old primary comes
+  first (BUILD-15). For everything else, the members and the primary are no part of the
+  input. When they change, the next `apply` connects again each finished run that names the
+  group, and the engine of each member (BUILD-21). It moves nothing. What a workload has on
+  a cluster that left the group stays there and in the record, until the workload starts
+  again or is destroyed.
+
+### A workload
+
+- **GROUPS-7** A `secrets` step of a workload MUST write to every member, with the same
+  values. Every other step, `capture`, and a `GitServer` that the workload installs, work
+  on the primary.
+- **GROUPS-8** In `gitops-repos/` and in the repositories, the name of the group MUST stand
+  in place of that of the cluster: `<add-on>/clusters/<group>/<step>/` and
+  `clusters/<group>/<application>.yaml`.
+- **GROUPS-9** At the hand-over, the engine of every member MUST wait for the workload and
+  get the limits and the read login of its repositories: after a loss it may be too late.
+  The engine of the primary also gets the root of the group. It handles the folder of the
+  group like that of its cluster (ENGINE-78), and it alone hands the workload over.
+- **GROUPS-10** A workload stands in the primary until its hand-over, and then in all members
+  together. So `forget` of the lost primary MUST keep its record: its data can still be
+  there, and nobody builds a second one beside it. `forget` names it, for the case that it
+  is lost too. `destroy` MUST first look where the root is: the workload stays only when
+  the root is on a member that stays.
+- **GROUPS-11** Once a workload was handed over, `plan` and `apply` MUST look for the root
+  of the group and the applications of its folder, before the first effect. They look on
+  each member that is `done`, also on one that has left the group since.
+
+  | They are on | Then the group |
+  | --- | --- |
+  | the primary alone | goes on. A member that does not answer is named. |
+  | another member, or several | stops, and they are named (`groups.primary`). |
+  | none, and one does not answer | stops (`safety.unknown`). |
+  | none, and all answered | goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give. Its engine then gets the root as at the hand-over. Else it stops (`groups.primary`). |
+
+  When a group stops, the runs that name it and the engines of its members do not start.
+  Everything else goes on.
+- **GROUPS-12** A workload on another member than before MUST count as the same one: its
+  objects there, with their UIDs, take the place of those in the record.
+
+## Diagnostics
+
+| Code | When | What the operator does |
+| --- | --- | --- |
+| `groups.invalid` | GROUPS-1, GROUPS-3 | Correct the named field. |
+| `groups.differs` | GROUPS-5 | Give the named members the same value, or give the input a value of its own. |
+| `groups.primary` | GROUPS-11 | Name in `primaryRef` the member that has the root. When several have it, delete the root and its applications on the wrong one. When none has it, finish the change to the primary with the tools of the vendor. When a workload is lost together with its data, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. |
+
+## Kinds
+
+- [ClusterGroup](../../apis/core/ClusterGroup.yaml)

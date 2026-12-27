@@ -67,7 +67,7 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 ### The server
 
 - **GIT-4** The binding of `addonBindingRef` MUST select exactly one
-  `KubernetesCluster`, and its add-on delivers `gitServer` with the output `namespace`,
+  `KubernetesCluster` or [`ClusterGroup`](groups.md), and its add-on delivers `gitServer` with the output `namespace`,
   where the server runs. Else `validate` refuses (`git.invalid`).
 - **GIT-85** The address of a repository MUST be `<url of the server>/<project>.git`,
   over HTTPS only. It never holds a login. A login of the type `token` is the password

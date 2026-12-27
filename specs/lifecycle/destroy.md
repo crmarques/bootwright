@@ -27,6 +27,7 @@ is gone.
 | A pool, a bucket or another object of a storage cluster | The storage cluster |
 | A virtual machine | The cluster that runs it |
 | A cluster | Its members, all together |
+| An add-on on a [cluster group](../gitops/groups.md) | Its primary, and after the hand-over what GROUPS-10 says |
 | An artifact server | Its machine |
 | A `GitRepository` | Its `GitServer` |
 | A `GitServer` | The add-on that installs it |

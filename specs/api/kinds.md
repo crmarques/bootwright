@@ -38,6 +38,7 @@ to. **Built** says whether Bootwright makes something for the object
 | **Clusters** | | | | |
 | `KubernetesCluster` | A Kubernetes cluster, built here or by others | itself | with `managed: true` | [clusters](../infra/clusters.md) |
 | `StorageCluster` | A storage cluster | itself | yes | [clusters](../infra/clusters.md) |
+| `ClusterGroup` | Clusters that can stand in for each other | none | no | [groups](../gitops/groups.md) |
 | `StoragePool`, `FileSystem`, `ObjectGateway`, `ObjectUser`, `Bucket` | A thing inside a storage cluster | its cluster | yes | [clusters](../infra/clusters.md) |
 | **Content** | | | | |
 | `AddonBinding` | An add-on on a set of targets, with its inputs | none | once per target | [bindings](../gitops/bindings.md) |
@@ -71,6 +72,7 @@ input-files/
   infra/machines/<cluster>/machine-NN.yaml
   clusters/<cluster>/cluster.yaml
   clusters/<cluster>/<kind>/<name>.yaml     objects inside a storage cluster
+  cluster-groups/<name>.yaml
   addon-bindings/<name>.yaml
   git/servers/<name>.yaml
   git/repositories/<name>.yaml

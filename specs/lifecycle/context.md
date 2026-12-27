@@ -50,11 +50,11 @@ One file per [unit](build.md#what-gets-built).
 | `owner` | The owner mark that the thing carries. |
 | `needs` | The units that it needs, for the order of `destroy`. |
 | `made` | A random name. Each new try gives another one, and each time that the unit is connected again. |
-| `uses` | Of each unit that it needs, the `made` of the time when this one ended well, or when `capture` found it with this need. When one of them is another now, BUILD-21 holds. |
+| `uses` | Of each unit that it needs, the `made` of the time when this one ended well, or when `capture` found it with this need. When one of them is another now, BUILD-21 holds. Of each group that it names, the members and the primary. |
 | `facts` | What other units read from it, for example an address. |
 | `outputs` | What its calls gave, without secret values. |
 | `secrets` | The names of the values that it gave to the keyring. |
-| `steps`, `objects` | Of an add-on: the steps that ended well, and each Kubernetes object that it applied. |
+| `steps`, `objects` | Of an add-on: the steps that ended well, and each Kubernetes object that it applied, of a [workload](../gitops/groups.md) with its cluster. |
 | `error` | Of a failed try: code, message, detail. |
 | `started`, `ended`, `log` | The times of the last try, and the log of its last call. |
 | `handedOver` | Since when Git owns it. |

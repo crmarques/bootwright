@@ -50,9 +50,10 @@ the system that it installs there.
   that makes no sense MUST give `unknown` (`safety.unknown`), never `absent`.
 - **SAFETY-83** A thing that carries the mark of this context and has no record MUST
   be reported as `foreign` too. The message says that a former export of this
-  context may know it. Two things are taken up again: the place of a
+  context may know it. Three things are taken up again: the place of a
   `GitServer` with the projects in it, because `destroy` leaves them (GIT-97) and GIT-91
-  protects the content, and what `context take` proves (CONTEXT-21).
+  protects the content; what a `secrets` step of a workload wrote, because it is on every
+  member of its group (GROUPS-7); and what `context take` proves (CONTEXT-21).
 
 ### Machines and disks
 

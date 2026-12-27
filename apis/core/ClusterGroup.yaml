@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: ClusterGroup
+
+spec:
+  description: >-
+    Clusters that can stand in for each other: what runs on one of them can also run on
+    another one.
+  location: input
+  built: never
+
+  schema:
+    type: object
+    additionalProperties: false
+
+    required:
+      - clusterRefs
+
+    properties:
+      clusterRefs:
+        type: array
+        description: The members.
+        minItems: 1
+        uniqueItems: true
+        x-explicit: true
+
+        items:
+          type: string
+          x-ref: KubernetesCluster
+
+      primaryRef:
+        type: string
+        description: >-
+          The member that gets what the group has only once. Needed when a binding has the
+          group as its target. When another member took over, name that one here.
+        x-ref: KubernetesCluster
+        x-order: false
+        x-explicit: true

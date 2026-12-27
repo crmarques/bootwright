@@ -14,6 +14,7 @@ One word for one thing. The last column has the words that you do not write for 
 | binding | An `AddonBinding`: this add-on, on these objects, with these inputs. [bindings](gitops/bindings.md) | none |
 | capture | Read real values and write them into the input files. [capture](lifecycle/capture.md) | import, sync back |
 | cluster | A `KubernetesCluster` or a `StorageCluster`. [clusters](infra/clusters.md) | none |
+| cluster group | Clusters that can stand in for each other, kind `ClusterGroup`. Its **primary** gets what the group has only once. [groups](gitops/groups.md) | zone, fleet, pair |
 | content of the operator | A folder in a platform repository that people wrote. Only the engine applies it. [git](gitops/git.md) | none |
 | context | One environment on one controller: an input repository with its records and secrets. [context](lifecycle/context.md) | workspace, project |
 | controller | The host where Bootwright runs. [controller](infra/controller.md) | bastion, control node |
@@ -39,6 +40,7 @@ One word for one thing. The last column has the words that you do not write for 
 | state | One commit of the input repository, with what it proves: `draft`, `incomplete`, `applied` or `captured`. A unit has one too: `working`, `failed` or `done`. [context](lifecycle/context.md#states) | version |
 | target | An object on which a binding installs an add-on. [bindings](gitops/bindings.md) | none |
 | unit | What one record is about: an object that Bootwright builds, one add-on on one target, or one engine on one cluster. [build](lifecycle/build.md#what-gets-built) | step, task |
+| workload | An add-on whose target is a cluster group. It runs on one member at a time. [groups](gitops/groups.md) | none |
 
 ## Words of the design
 

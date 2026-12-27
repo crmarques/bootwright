@@ -20,6 +20,8 @@ rules are in [specs/](specs/README.md), the reasons in the
 | 6 Capture and states | `capture`, `state`, `export`, `import` | Build with fakes, change, capture, destroy, build again from the captured state | The same on one real cluster | with fakes only; the whole round, also a build from the captured state, on real community Ceph |
 | 7 Runbook | `runbook` for the first build | A program follows every page of an example against the fakes | A person follows it to the same result | followed twice in the lab, by an agent that only knew the pages: three virtual machines with community Ceph, also with interruptions; the pages for Kubernetes only against fakes |
 | 8 Building again | A lost cluster, site or platform is built again from the input files and the copies of the repositories, and what survived is connected again | Build with fakes, change in Git, lose one cluster or everything, build again | The same with a wiped test platform, and the time that it takes | in work. The timer of the copies ran on RHEL 9.8 with SELinux in the lab, against a plain Git server: faults, a restart, a proxy, removal. When this server lost everything, or came back older, `capture` and `apply` brought its content back from the copy with its history, also after an `import`. A new build with a cluster ran only against fakes |
+| 9 Cluster groups | `ClusterGroup`, and add-ons that join clusters: to a pair of hubs with a backup, to one network, to one place for their security | Fakes; rendered objects against the schemas of the vendors; two small local clusters | Two clusters and a pair of hubs; the active hub is lost, and its backup is restored on the other one | specs |
+| 10 Workloads that move | A product of the vendor places the workloads of a group and moves them with their volumes, the Git server too. It is done once by hand before its rules are written. | Rendered objects against the schemas of the vendors | One of two clusters is cut off, and its workloads go on at the other one without a lost write | open |
 
 Steps 3 and 4 can overlap: each product has its own folder. A proof on real things
 needs the owner. Until it exists, the README of the extension says so under "Not proved
@@ -46,7 +48,7 @@ What the first version does not do. Each one starts again from its specs at the 
 | Upgrades, also over several releases and without an update service (DEC-90) | Git for clusters, the vendor's commands for storage and systems |
 | Renewal of logins, keys and certificates | By hand. `status` shows the dates |
 | Adding and replacing a member or a disk | The vendor's tools, then `capture` |
-| Fail-over between hubs, disaster recovery of applications | The vendor's tools |
+| Starting a fail-over, backup and restore of applications | The vendor's tools |
 | Restore of a context without an export, a second controller | `export` after each change |
 | Delegated access, a second approver | One administrator with `sudo` |
 | DNS, time, proxy, registry, load balancer as managed services; an artifact server of others (DEC-172) | Others run them |

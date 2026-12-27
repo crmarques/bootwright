@@ -29,6 +29,9 @@ this cluster only. An add-on installs it, and Bootwright gives it its work once,
  root ──defines──► applications ──apply──► objects of the cluster `west`
 ```
 
+What a [cluster group](groups.md) has only once lies in a folder of its own, and the engine
+of one member has a second root for it.
+
 In Git: the engine files. Outside of Git, only on the cluster: the engine, the root, the
 limits and the read logins. They grant rights, so only an administrator of the cluster
 changes them.
@@ -149,9 +152,9 @@ binding names some. One that only Git has comes with `name` and `file` alone.
 - **ENGINE-73** An engine file MUST have `selfHeal` and `prune` of `sync` of its
   repository. The root always takes changes back and never deletes an application.
 - **ENGINE-74** The applications of the add-on that installs the Git server, and of
-  every run that it needs on its cluster, MUST have `selfHeal` and `prune` `false`,
-  whatever `sync` says. A sync that goes wrong there would take away the repository that
-  could repair it.
+  every run that it needs on its cluster or on a member of its group, MUST have
+  `selfHeal` and `prune` `false`, whatever `sync` says. A sync that goes wrong there would
+  take away the repository that could repair it.
 - **ENGINE-75** Bootwright MUST declare no order between applications. A sync that fails
   because something is not there yet is tried again by the engine.
 - **ENGINE-76** While the Git server does not answer, the engine MUST leave everything
