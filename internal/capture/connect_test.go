@@ -252,6 +252,34 @@ func TestAnOldServerIsRight(t *testing.T) {
 // People push on top of the copy between the look and the first push. Nothing may ask to delete that branch.
 //
 // Proves: GIT-91, COPIES-8
+func TestPeopleAreFasterThanTheFirstPush(t *testing.T) {
+	t.Parallel()
+	const unit = "GitRepository/shared"
+	w, _ := builtWorld(t, nil)
+	w.fetch()
+	w.forget(unit)
+	write(w, w.path("input"), "gitops-repos/shared/more.yaml", "b: 1\n")
+	w.Commit()
+	theirs := ""
+	w.before("teams/shared", func() {
+		theirs = w.push("teams/shared", func(folder string) { write(w, folder, "apps/new.yaml", "a: 1\n") })
+	})
+	for range 2 { // the first time after the look, and then before it
+		_, err := w.apply(t.Context())
+		if text := everything(err); theirs == "" || !strings.Contains(text, "(git.behind)\n\nRun `bootwright capture`, then") || strings.Contains(text, "delete") || w.theTip("teams/shared") != theirs {
+			t.Fatal(theirs, text)
+		}
+	}
+	_, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	if got := w.inGit("teams/shared"); got["apps/new.yaml"] != "a: 1\n" {
+		t.Errorf("Git has %q", got)
+	}
+	buildtest.Git(w, w.path("git/teams/shared.git"), "merge-base", "--is-ancestor", theirs, "main")
+}
+
 // The cluster with the Git server is lost, and the one beside it stands. What its engine would remove, because the first
 // push takes it out of Git, is said before.
 //

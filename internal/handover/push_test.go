@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/store/git"
 )
 
@@ -303,7 +304,7 @@ func TestPushOnTopOfTheCopy(t *testing.T) {
 		t.Errorf("the history is %v", history)
 	}
 
-	// Nobody knows this branch any more, but it holds exactly the content. With one more commit it is no copy.
+	// Nobody knows this branch any more, but it holds exactly the content. With one more commit, people went on from the copy.
 	s.pushes, known = 0, nil
 	if same := mustPush(t, s.repository(), more(&known)); same != commit || s.pushes != 0 || !slices.Equal(known, []string{commit}) {
 		t.Errorf("got %s after %d pushes, announced %v", same, s.pushes, known)
@@ -312,8 +313,8 @@ func TestPushOnTopOfTheCopy(t *testing.T) {
 	theirs := s.head()
 	known = nil
 	_, err = s.repository().Push(ctx, more(&known))
-	if wantCode(t, err, "handover.not-empty"); s.head() != theirs || len(known) != 0 {
-		t.Errorf("there was an effect: %s, %v", s.head(), known)
+	if wantCode(t, err, "git.behind"); s.head() != theirs || len(known) != 0 || !strings.HasPrefix(fail.All(err)[0].Next, "Run `bootwright capture`") {
+		t.Errorf("there was an effect, or the wrong advice: %s, %v, %v", s.head(), known, err)
 	}
 
 	// The input has other content now, and on the server stands the copy. The first commit changes, adds and removes, but

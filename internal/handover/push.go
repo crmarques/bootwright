@@ -167,7 +167,7 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 			changes = between(there, whole)
 		default:
 			if head != "" {
-				if err := w.knows(ctx, head, known); err != nil {
+				if err := w.knows(ctx, head, known, p.Copy); err != nil {
 					return "", err
 				}
 			}
@@ -201,7 +201,7 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 	}
 }
 
-func (r *Repository) refuse(code, format string, args ...any) error {
+func (r *Repository) refuse(code, format string, args ...any) *fail.Error {
 	e := fail.New(code, "%s", r.URL+": "+fmt.Sprintf(format, args...))
 	e.Object = "GitRepository/" + r.Name
 	return e
@@ -240,13 +240,18 @@ func (w *work) whole(ctx context.Context, p Push) (map[string]file, error) {
 	return whole, err
 }
 
-// knows refuses a branch without a commit of this context.
-func (w *work) knows(ctx context.Context, head string, known []string) error {
+// knows refuses a branch without a commit of this context. When it goes on from the copy, people changed it meanwhile.
+func (w *work) knows(ctx context.Context, head string, known []string, copied string) error {
 	history, err := w.repo.History(ctx, head, "")
-	if err == nil && !slices.ContainsFunc(history, func(commit string) bool { return slices.Contains(known, commit) }) {
-		return w.refuse("handover.not-empty", "the branch `%s` has content that this context did not push.", w.Branch)
+	if err != nil || slices.ContainsFunc(history, func(commit string) bool { return slices.Contains(known, commit) }) {
+		return err
 	}
-	return err
+	if slices.Contains(history, copied) {
+		e := w.refuse("git.behind", "people changed the branch `%s` after its copy was fetched.", w.Branch)
+		e.Next = "Run `bootwright capture`, then `apply` again."
+		return e
+	}
+	return w.refuse("handover.not-empty", "the branch `%s` has content that this context did not push.", w.Branch)
 }
 
 // missing gives the folders that a branch lacks. It changes no file there (GIT-91).

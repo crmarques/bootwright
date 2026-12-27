@@ -788,7 +788,7 @@ func TestTheInputHasItByHand(t *testing.T) {
 	w.must(err)
 	people("a: 2\n")
 	last := w.tip("teams/shared")
-	if _, err = one.push(t.Context(), one.Object, handover.Push{Copy: copied, Stands: stands}); fail.Code(err) != "handover.not-empty" || w.tip("teams/shared") != last {
+	if _, err = one.push(t.Context(), one.Object, handover.Push{Copy: copied, Stands: stands}); fail.Code(err) != "git.behind" || w.tip("teams/shared") != last {
 		t.Error("it takes back what people have just pushed:", err)
 	}
 }
