@@ -150,8 +150,10 @@ and the new one does not know it.
   cluster was built again, the report says that a person adds it to the cluster with the
   tools of the vendor.
 - **BUILD-22** To connect again, an add-on run MUST go through its `program` and `secrets`
-  steps in their order, and wait for each `ready`. It applies nothing of a `k8s` step,
-  because Git or a person may have changed that since. An engine does what BUILD-20 says
+  steps in their order, and wait for each `ready`. It applies nothing of a `k8s` step, and
+  writes a Secret only when a value in it comes from a step of this run or from a unit that
+  is new, because Git or a person may have changed the rest since. For the same reason GIT-89
+  holds for it too. An engine does what BUILD-20 says
   with every repository that it reads, also when no add-on is new. A run whose engine file
   the new repository lacks, because nobody captured it, is handed over once more.
 - **BUILD-23** A unit that is connected again MUST stay `done`, also after a failure or an

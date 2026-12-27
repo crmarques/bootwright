@@ -27,7 +27,8 @@ therefore keeps a **copy** of the branch of each repository, with its history.
 It is always the same context. So everything that survived is still known as ours, and the
 units that use a lost one are [connected again](build.md#connecting-again). New hardware
 gets its new addresses and disks in the input files before the `apply`. A disk that still
-has old content needs `onInstall: overwrite`.
+has old content needs `onInstall: overwrite`. A storage cluster that lost a member answers
+only in part: `capture` names it, ends with exit code 1, and takes everything else.
 
 A new build brings back what the input files and the repositories say. It does not bring
 back data: volumes, buckets, and of the Git server everything but the repositories, such
@@ -40,8 +41,9 @@ Then only the copies in the last export are left, and they are as old as it.
 
 - **COPIES-1** From the first push on, Bootwright MUST fetch the branch of each
   `GitRepository` every 15 minutes, by a timer of `systemd` on the controller, with
-  `context fetch`, and after each push and each `capture` of it. So a copy is never older
-  than the record. It uses only the read login and changes nothing on the platform.
+  `context fetch`, and after each push and each `capture` of it, but not after
+  `capture --check`. So a copy is never older than the record. It uses only the read login
+  and changes nothing on the platform.
 - **COPIES-2** A copy MUST only move to a commit that follows its present one. Any other
   answer, such as an empty repository or another history, leaves it as it is
   (`copies.refused`).
@@ -57,13 +59,21 @@ Then only the copies in the last export are left, and they are as old as it.
   of that at its end, and that the timer starts the present build of Bootwright. When this
   fails, the command gives a note (`copies.no-timer`) and does not fail: the platform
   never needs the timer.
-- **COPIES-7** When a `GitRepository` has a copy, and no record or a server that does not
-  answer, `capture` MUST take its content from the copy, and say how old that is.
-- **COPIES-8** Before `apply` makes a repository of which a copy exists, it MUST refuse as
-  long as `gitops-repos/<name>/` is not the content of the copy (`git.behind`). Else the
-  build would take back what people changed in Git.
-- **COPIES-10** The first push to such a repository MUST bring the copy, and on top of it
-  the commit of GIT-90 when it adds a file, both at once. So the history goes on.
+- **COPIES-9** A copy MUST remember the last commit that the input has: Bootwright pushed
+  it, or `capture` took it. Each newer commit is a change of people that the input lacks.
+- **COPIES-7** `capture` MUST take the content of a `GitRepository` from its copy, and say
+  how old that is, in two cases: its server does not answer or has no branch, or the
+  repository has no record. In the second case it first fetches once more, when a server
+  and a login for it are there.
+- **COPIES-8** Before `apply` or `plan` makes a repository of which a copy exists, it MUST
+  fetch in the same way, and refuse in two cases. The copy has a commit that the input
+  lacks, and another content than `gitops-repos/<name>/` (`git.behind`): the build would
+  take back what people changed. Or a finished run that the input no longer declares uses
+  the repository (`build.undeclared`): its engine would remove it.
+- **COPIES-10** The first push to such a repository MUST be one commit on top of the copy
+  that makes it the content of GIT-90. The folders of a run that still stands stay as the
+  copy has them. So the history goes on, a change of the input counts, and nothing changes
+  on what survived. This is also so when the object names another server or project now.
 
 ## Diagnostics
 

@@ -45,9 +45,9 @@ them with the tools of the vendor.
 ### Repositories
 
 - **HANDOVER-4** The first push to a repository MUST go only to a branch that does
-  not exist, that holds exactly what Bootwright pushed before, or that goes on from the
-  [copy](copies.md) of this repository. Else it refuses (`handover.not-empty`). Bootwright never pushes with force and never rewrites
-  history.
+  not exist, that holds exactly what Bootwright would push, or that is the
+  [copy](copies.md) of this repository. Else it refuses (`handover.not-empty`). Bootwright
+  never pushes with force and never rewrites history.
 - **HANDOVER-5** Once a repository was pushed, its content on the server MUST count
   as the truth. A later hand-over adds the folders of new runs and changes no
   existing file.
@@ -89,6 +89,6 @@ them with the tools of the vendor.
 
 | Code | When | What the operator does |
 | --- | --- | --- |
-| `handover.not-empty` | HANDOVER-4 | Name an empty project or another branch, or run `bootwright capture` when this content is the truth. |
+| `handover.not-empty` | HANDOVER-4 | Name an empty project or another branch, or run `bootwright capture` when this content is the truth. When there is a copy too, the message shows how to delete the wrong one of both. |
 | `handover.differs` | HANDOVER-7 | Compare the named fields. Correct the file in the repository, or the add-on, then run `apply` again. |
 | `handover.not-ready` | HANDOVER-8: the time limit passed | Look at the named application in the engine, then run `apply` again. |

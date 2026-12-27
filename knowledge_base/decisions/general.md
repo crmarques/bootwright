@@ -45,6 +45,7 @@ be built again from the input files and the repositories.
 | --- | --- | --- |
 | DEC-276 | The controller copies the platform repositories every 15 minutes with a timer, and a new build takes them (the owner, 2026-12-27, asked for copies that are kept up to date). It is the one thing of Bootwright that works without a command. | Only with `capture`: the copy is as old as the last time that somebody thought of it. |
 | DEC-277 | After a loss the same context builds again: `forget`, `capture`, `apply`. | A command that makes a new context: what survived would belong to somebody else, first of all the artifact server and the disks. |
+| DEC-284 | A copy knows which commits the input has. Only a newer one, made by people, needs `capture` before a new build. | The folder must be equal to the copy, as in the first draft: after `destroy`, no value of the input could change any more, although nobody had changed anything in Git. |
 | DEC-282 | A removal takes what stands in the named thing, and not what only uses it from outside. | Everything that needs it, as before: the loss of one cluster took the Git server, all repositories and the engines of the surviving clusters with it, 38 of 108 units. |
 | DEC-281 | What uses a thing that was built again runs only its programs and logins again. Its content stays, because Git owns it. | Building it again: its data would go. A list of commands for a person: nobody knows it by heart after a disaster. |
 

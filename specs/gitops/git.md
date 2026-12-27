@@ -94,11 +94,12 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 - **GIT-37** A name of an application MUST be a DNS label of at most 53 characters, and
   be used once per cluster. `validate` refuses any other (`git.invalid`). Bootwright
   never shortens a name.
-- **GIT-89** Before `apply` builds a run whose repository was pushed before, it MUST
-  compare the branch with the commit of the record. When somebody else moved it, the run
-  is refused (`git.behind`): the input no longer says what the platform has. When the
-  server does not answer, the [copy](../lifecycle/copies.md) takes the place of the branch,
-  with a note.
+- **GIT-89** Before `apply` builds or connects a run whose repository was pushed before, it
+  MUST compare the branch with the commits of the record. When somebody else moved it, the
+  run is refused (`git.behind`): the input no longer says what the platform has. It is also
+  refused when the branch is older than the [copy](../lifecycle/copies.md), as after a
+  restore of the server: a person decides which of both is right. When the server does not
+  answer or has no branch, the copy takes the place of the branch, with a note.
 
 ### The push
 
@@ -111,9 +112,11 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 
   | The branch | Bootwright |
   | --- | --- |
-  | does not exist | pushes the first commit, on top of the [copy](../lifecycle/copies.md) when there is one |
   | holds exactly the files that it would push | pushes nothing, and takes this commit |
-  | was pushed or captured by this context before, or has the newest commit of the copy in its history | adds one commit with the missing folders of new runs, and changes no file that is there. Without such a folder it takes the last commit |
+  | was pushed or captured by this context before | adds one commit with the missing folders of new runs, and changes no file that is there. Without such a folder it takes the last commit |
+  | does not exist, but the record has a push | does the same on top of the copy |
+  | the repository has no record, and the branch does not exist or is its copy | pushes the first commit, on top of the copy when there is one (COPIES-10) |
+  | is older than the copy | refuses (`git.behind`) |
   | anything else | refuses (`handover.not-empty`) |
 
 - **GIT-92** Bootwright MUST push only a commit that follows the present one of the
@@ -139,14 +142,15 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 
 ### Removal
 
-- **GIT-97** `destroy` MUST NOT delete a project. Before it removes a Git server, it
-  lists each repository whose branch differs from `gitops-repos/`, or that cannot be
-  read, as something that is lost ([consent](../lifecycle/safety.md#consent)).
+- **GIT-97** `destroy` MUST NOT delete a project. Before the question, and again before it
+  removes the login of a repository, it fetches the copy once more. When a Git server goes
+  and the copy of one of its repositories could not move, this repository is listed as
+  something that is lost ([consent](../lifecycle/safety.md#consent)).
 
 ## Diagnostics
 
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `git.invalid` | Each rule above that names it | Correct the named field or folder. |
-| `git.behind` | GIT-89, COPIES-8 | Run `bootwright capture --name GitRepository/<name>`, then `apply` again. |
+| `git.behind` | GIT-89, GIT-91, COPIES-8 | Run `bootwright capture --name GitRepository/<name>`, then `apply` again. When the server is older than the copy, the message shows two commands: one pushes the copy with your own login, the other deletes the copy when the server is right. |
 | `git.refused` | The server refused a login, a read or a push. The message has its words. | Check the project, the right of the named login and the rules of the branch. |

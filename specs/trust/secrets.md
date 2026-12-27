@@ -121,7 +121,8 @@ passphrase instead ([context](../lifecycle/context.md#export-and-import)).
   above](#names-in-the-keyring) before the unit goes on (CALLS-17).
 - **SECRETS-114** An output MUST NOT replace a value that the operator set or that
   Bootwright generated. `plan`, `apply` and `runbook` refuse before the first effect
-  when a unit would give a value that is there already (`secrets.value-invalid`).
+  when a unit would give a value that is there already (`secrets.value-invalid`). A unit
+  that is only connected again is not refused: the value stays, and a note names it.
   `validate` refuses `generate` on a Secret that a `produces.into` fills, and one Secret
   that two objects fill (`input.invalid`).
 - **SECRETS-115** After the removal of a unit, Bootwright MUST delete the values that
