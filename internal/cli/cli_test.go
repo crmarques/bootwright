@@ -1099,6 +1099,13 @@ func TestForget(t *testing.T) {
 	const unknown = "Bootwright cannot read the input from which these units were built, so it does not know whether they stand in one of them: " + pool + "."
 	b.want("forget --name "+cluster+" --confirm demo", 0, unknown)
 	left(storage, one, two, pool)
+	// A former try was cut after this one of three. The same line does not hide a typing error, and names the way on.
+	const three = " --name storage@west," + cluster + "," + pool + " --confirm demo"
+	for _, command := range []string{"forget", "destroy"} {
+		b.want(command+three, 2, `cli.unknown: this context has no record of "`+cluster+`"`, "Run `bootwright status`.",
+			"When an earlier try took it away, go on with `bootwright "+command+" --name AddonBinding/storage@west,"+pool+"`.")
+	}
+	left(storage, one, two, pool)
 	b.want("forget --all", 2, "This gets lost", "the record of AddonBinding/storage@west", "safety.no-consent")
 	b.want("forget --all --confirm demo", 0, "Forgotten: ")
 	left()

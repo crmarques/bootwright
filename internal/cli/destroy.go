@@ -23,7 +23,7 @@ func destroy(s *session) error {
 	}
 	units := slices.Sorted(maps.Keys(records))
 	if s.has("--name") {
-		if units, err = recorded(s.get("--name"), units); err != nil {
+		if units, err = s.recorded(units); err != nil {
 			return err
 		}
 	}
@@ -62,11 +62,20 @@ func destroy(s *session) error {
 	outcomes, err := k.run(calls, func() ([]build.Outcome, error) { return k.Destroy(s.ctx, gone) })
 	ends, failures, _ := s.ended(outcomes)
 	next := "As long as an object is declared, `bootwright apply` builds it again."
-	switch left, readErr := s.writer.Records(); {
-	case len(failures) > 0:
-		next = "Remove the causes below, then run the same command again. It goes on with what is left."
-	case err != nil:
-		next = "Run the same command again. It goes on with what is left."
+	left, readErr := s.writer.Records()
+	isGone := func(unit string) bool { _, stands := left[unit]; return !stands && readErr == nil }
+	rest := slices.DeleteFunc(units, isGone)
+	if len(rest) == 0 { // what went together with a named unit can still have its record
+		for _, g := range gone {
+			rest = append(rest, g.ID)
+		}
+		rest = slices.DeleteFunc(rest, isGone)
+	}
+	switch {
+	case len(rest) > 0 && len(failures) > 0:
+		next = "Remove the causes below, then run " + s.again(rest) + ". It goes on with what is left."
+	case len(rest) > 0 && err != nil:
+		next = "Run " + s.again(rest) + ". It goes on with what is left."
 	case readErr == nil && len(left) == 0:
 		next = "Run `bootwright apply` to build everything again. When nobody needs the context and its secret values, run `bootwright context delete --name " + s.writer.Name + "`."
 	}
@@ -78,16 +87,28 @@ func destroy(s *session) error {
 }
 
 // recorded finds the units that `destroy` or `forget` shall take away. For these, a similar name is no good advice: it can
-// be the machine next to the one that was meant.
-func recorded(names string, known []string) ([]string, error) {
-	units, err := pick(names, known)
+// be the machine next to the one that was meant. An earlier try can have taken some of them away. Nobody can tell that from
+// a typing error, so the operator gets the command without them.
+func (s *session) recorded(known []string) ([]string, error) {
+	units, err := pick(s.get("--name"), known)
 	for _, e := range fail.All(err) {
 		if e.Code == "cli.unknown" {
 			e.Message = strings.Replace(e.Message, "there is no unit", "this context has no record of", 1)
 			e.Detail, e.Next = nil, "Run `bootwright status`. It shows what this context has built."
+			if len(units) > 0 {
+				e.Next += " When an earlier try took it away, go on with " + s.again(units) + "."
+			}
 		}
 	}
 	return units, err
+}
+
+// again gives this command with the units that it still has to take, or for everything.
+func (s *session) again(units []string) string {
+	if s.has("--name") {
+		return "`bootwright " + s.command.name + " --name " + strings.Join(shortNames(units), ",") + "`"
+	}
+	return "`bootwright " + s.command.name + " --all`"
 }
 
 // lastUsed gives the input that the last command used. It says through which proxy this controller works.
@@ -140,7 +161,7 @@ func forget(s *session) error {
 	}
 	units := slices.Sorted(maps.Keys(records))
 	if s.has("--name") {
-		if units, err = recorded(s.get("--name"), units); err != nil {
+		if units, err = s.recorded(units); err != nil {
 			return err
 		}
 	}
@@ -166,7 +187,7 @@ func forget(s *session) error {
 		return err
 	}
 	s.began = true
-	for _, g := range gone { // what stands in a unit goes before it, so the same command goes on after a cut
+	for _, g := range gone { // what stands in a unit goes before it, so after a cut the operator can still name that unit
 		if err := s.writer.Drop(g.ID); err != nil {
 			return err
 		}

@@ -364,9 +364,14 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 		"Run `bootwright destroy --name "+names+"` to go on with the removal, or `bootwright apply` to build them again."); strings.Contains(out, "Never built") {
 		t.Error(out)
 	}
-	p.want("destroy --name "+names, 2, "safety.no-consent")         // as `capture` says
-	p.want("destroy --name StorageCluster/store --confirm demo", 0) // as `status` says
-	p.want("status", 0, "Units: 3 done, 4 not done.", "it is not built", "Next: Run `bootwright plan`, then `bootwright apply`.")
+	p.want("destroy --name "+names, 2, "safety.no-consent") // as `capture` says
+	// With the cluster as `status` says, and one of its machines, whose removal fails.
+	p.save("disturb", []any{map[string]any{"unit": "Machine/store-01", "operation": "remove", "at": "begin", "do": "fail"}})
+	const both = "destroy --name StorageCluster/store,Machine/store-01 --confirm demo"
+	p.want(both, 1, "demo.failed", "Next: Remove the causes below, then run `bootwright destroy --name Machine/store-01`. It goes on with what is left.")
+	p.save("disturb", []any{})
+	p.want(both, 2, "cli.unknown", "When an earlier try took it away, go on with `bootwright destroy --name Machine/store-01`.")
+	p.want("status", 0, "Units: 2 done, 5 not done.", "it is not built", "Next: Run `bootwright logs --name Machine/store-01`, remove the cause")
 	p.want("destroy --all --confirm demo", 0, "Next: Run `bootwright apply`", "`bootwright context delete --name demo`")
 	p.want("status", 0, "(applied)", "Units: 0 done, 7 not done.", "Next: Run `bootwright plan`, then `bootwright apply`.")
 	left, err := os.ReadDir(p.world + "/things")
