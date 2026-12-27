@@ -4,6 +4,6 @@
 //
 // Push looks at the branch first. So it can always be called again, and then it gives the commit that is there.
 //
-// The engine gets Applications, and Added ones that only Git has (ENGINE-78). The runs for them are those of the cluster
-// that are done and not handed over, each with its last record.
+// The engine gets Applications, and Added ones that only Git has (ENGINE-78). The runs for them are those of the cluster,
+// and the workloads whose primary it is, that are done and not handed over, each with its last record.
 package handover

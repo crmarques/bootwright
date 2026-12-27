@@ -39,6 +39,29 @@ spec:
           type: string
           description: Where the engine runs.
 
+        group:
+          type: object
+          description: >-
+            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
+            a workload of the group is in Git, or goes there now (GROUPS-9).
+          x-optional: true
+          additionalProperties: false
+
+          required:
+            - name
+            - mark
+
+          properties:
+            name:
+              type: string
+              description: Its name.
+
+            mark:
+              type: string
+              description: >-
+                The owner mark of the group, for its root. So the engine of another
+                member knows the root as ours.
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -54,6 +77,13 @@ spec:
               name:
                 type: string
                 description: Its name.
+
+              group:
+                type: string
+                description: >-
+                  The `ClusterGroup` in whose folder its engine file is (GROUPS-8). Absent
+                  for the folder of the cluster.
+                x-optional: true
 
               repository:
                 type: string
@@ -195,6 +225,29 @@ spec:
           type: string
           description: Where the engine runs.
 
+        group:
+          type: object
+          description: >-
+            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
+            a workload of the group is in Git, or goes there now (GROUPS-9).
+          x-optional: true
+          additionalProperties: false
+
+          required:
+            - name
+            - mark
+
+          properties:
+            name:
+              type: string
+              description: Its name.
+
+            mark:
+              type: string
+              description: >-
+                The owner mark of the group, for its root. So the engine of another
+                member knows the root as ours.
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -210,6 +263,13 @@ spec:
               name:
                 type: string
                 description: Its name.
+
+              group:
+                type: string
+                description: >-
+                  The `ClusterGroup` in whose folder its engine file is (GROUPS-8). Absent
+                  for the folder of the cluster.
+                x-optional: true
 
               repository:
                 type: string
@@ -351,6 +411,29 @@ spec:
           type: string
           description: Where the engine runs.
 
+        group:
+          type: object
+          description: >-
+            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
+            a workload of the group is in Git, or goes there now (GROUPS-9).
+          x-optional: true
+          additionalProperties: false
+
+          required:
+            - name
+            - mark
+
+          properties:
+            name:
+              type: string
+              description: Its name.
+
+            mark:
+              type: string
+              description: >-
+                The owner mark of the group, for its root. So the engine of another
+                member knows the root as ours.
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -366,6 +449,13 @@ spec:
               name:
                 type: string
                 description: Its name.
+
+              group:
+                type: string
+                description: >-
+                  The `ClusterGroup` in whose folder its engine file is (GROUPS-8). Absent
+                  for the folder of the cluster.
+                x-optional: true
 
               repository:
                 type: string
@@ -546,6 +636,29 @@ spec:
           type: string
           description: Where the engine runs.
 
+        group:
+          type: object
+          description: >-
+            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
+            a workload of the group is in Git, or goes there now (GROUPS-9).
+          x-optional: true
+          additionalProperties: false
+
+          required:
+            - name
+            - mark
+
+          properties:
+            name:
+              type: string
+              description: Its name.
+
+            mark:
+              type: string
+              description: >-
+                The owner mark of the group, for its root. So the engine of another
+                member knows the root as ours.
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -561,6 +674,13 @@ spec:
               name:
                 type: string
                 description: Its name.
+
+              group:
+                type: string
+                description: >-
+                  The `ClusterGroup` in whose folder its engine file is (GROUPS-8). Absent
+                  for the folder of the cluster.
+                x-optional: true
 
               repository:
                 type: string
@@ -700,6 +820,29 @@ spec:
           type: string
           description: Where the engine runs.
 
+        group:
+          type: object
+          description: >-
+            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
+            a workload of the group is in Git, or goes there now (GROUPS-9).
+          x-optional: true
+          additionalProperties: false
+
+          required:
+            - name
+            - mark
+
+          properties:
+            name:
+              type: string
+              description: Its name.
+
+            mark:
+              type: string
+              description: >-
+                The owner mark of the group, for its root. So the engine of another
+                member knows the root as ours.
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -715,6 +858,13 @@ spec:
               name:
                 type: string
                 description: Its name.
+
+              group:
+                type: string
+                description: >-
+                  The `ClusterGroup` in whose folder its engine file is (GROUPS-8). Absent
+                  for the folder of the cluster.
+                x-optional: true
 
               repository:
                 type: string
@@ -777,6 +927,17 @@ spec:
           description: Per repository, the commit in use.
           additionalProperties: true
 
+        group:
+          type: array
+          description: >-
+            With the input `group`: the names of its root and of the applications of its
+            folder that this engine has.
+          x-optional: true
+
+          items:
+            type: string
+            description: One name.
+
     - name: remove
       description: >-
         Removes the root application, the applications, limits and logins. What they
@@ -806,6 +967,29 @@ spec:
           type: string
           description: Where the engine runs.
 
+        group:
+          type: object
+          description: >-
+            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
+            a workload of the group is in Git, or goes there now (GROUPS-9).
+          x-optional: true
+          additionalProperties: false
+
+          required:
+            - name
+            - mark
+
+          properties:
+            name:
+              type: string
+              description: Its name.
+
+            mark:
+              type: string
+              description: >-
+                The owner mark of the group, for its root. So the engine of another
+                member knows the root as ours.
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -821,6 +1005,13 @@ spec:
               name:
                 type: string
                 description: Its name.
+
+              group:
+                type: string
+                description: >-
+                  The `ClusterGroup` in whose folder its engine file is (GROUPS-8). Absent
+                  for the folder of the cluster.
+                x-optional: true
 
               repository:
                 type: string

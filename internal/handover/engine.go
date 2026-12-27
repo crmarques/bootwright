@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -16,31 +18,30 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Careful gives the runs whose applications never change or delete anything by themselves: the one that installs a Git
-// server on this cluster, and all that it needs there (ENGINE-74). needs gives what a unit waits for.
-func Careful(model *input.Model, cluster *input.Object, needs func(id string) []string) map[string]bool {
-	on, found := map[string]bool{}, map[string]bool{}
-	var open []string
-	for _, run := range model.RunsOn(cluster) {
-		on[run.ID()] = true
-		for _, server := range model.Objects("GitServer") {
-			if server.Text("spec.addonBindingRef") == run.Binding.Name {
-				open = append(open, run.ID())
+// Careful gives the runs whose applications never change or delete anything by themselves: each one that installs a Git
+// server, and all that it needs on its cluster, or on a member of its group (ENGINE-74). needs gives what a unit waits for.
+func Careful(model *input.Model, needs func(id string) []string) map[string]bool {
+	all := map[string]bool{}
+	for _, server := range model.Runs {
+		if !slices.ContainsFunc(model.Objects("GitServer"), func(o *input.Object) bool { return o.Text("spec.addonBindingRef") == server.Binding.Name }) {
+			continue
+		}
+		found := map[string]bool{}
+		for open := []string{server.ID()}; len(open) > 0; open = open[1:] {
+			beside := func(run *input.Run) bool {
+				return run.ID() == open[0] && slices.ContainsFunc(server.Target.StandsFor(), run.On)
+			}
+			if !found[open[0]] && slices.ContainsFunc(model.Runs, beside) {
+				found[open[0]] = true
+				open = append(open, needs(open[0])...)
 			}
 		}
+		maps.Copy(all, found)
 	}
-	for len(open) > 0 {
-		id := open[0]
-		open = open[1:]
-		if on[id] && !found[id] {
-			found[id] = true
-			open = append(open, needs(id)...)
-		}
-	}
-	return found
+	return all
 }
 
-// Applications gives those of the runs of one cluster (ENGINE-61). files is the branch of the engine repository: an
+// Applications gives those of the runs that one engine takes over (ENGINE-61). files is the branch of the engine repository: an
 // engine file that is there is taken as it is. objects gives what a step applied. The result has only plain values, for a
 // request.
 func Applications(runs []*addon.Run, careful map[string]bool, files fs.FS, objects func(*addon.Run, *definition.Step) (any, error)) ([]any, error) {
@@ -50,6 +51,9 @@ func Applications(runs []*addon.Run, careful map[string]bool, files fs.FS, objec
 			one := map[string]any{"name": run.Application(s.Name), "repository": run.Git.Name, "path": run.Path(s),
 				"selfHeal": run.Git.Get("spec.sync.selfHeal") != false && !careful[run.ID()],
 				"prune":    run.Git.Get("spec.sync.prune") == true && !careful[run.ID()]}
+			if run.Target.Kind.Name == "ClusterGroup" {
+				one["group"] = run.Target.Name
+			}
 			if namespace := run.Git.Text("spec.access.namespaces[0]"); namespace != "" {
 				one["namespace"] = namespace
 			}
@@ -74,32 +78,51 @@ func Applications(runs []*addon.Run, careful map[string]bool, files fs.FS, objec
 	return plain(all)
 }
 
-// Added gives the applications of a cluster that only Git has (ENGINE-78), in the order of their names: each file of its
-// folder in the engine repository that is not the engine file of a run, also of one that is handed over already.
+// Added gives the applications of an engine that only Git has (ENGINE-78), in the order of their names: each file in the
+// folder of its cluster that is not the engine file of a run, also of one that is handed over already. The folder of a group
+// with a workload belongs to the engine of the primary too (GROUPS-9).
 func Added(model *input.Model, cluster *input.Object, files fs.FS) ([]any, error) {
-	ofRuns := map[string]bool{}
-	for _, one := range model.RunsOn(cluster) {
-		run := addon.New(model, one, files, func(string) map[string]any { return nil })
-		for _, s := range run.InGit() {
-			ofRuns[EngineFile(run, s)] = true
-		}
-	}
-	folder := "clusters/" + cluster.Name + "/"
-	entries, err := fs.ReadDir(files, strings.TrimSuffix(folder, "/"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	all := []map[string]any{}
-	for _, entry := range entries {
-		name, ok := strings.CutSuffix(entry.Name(), ".yaml")
-		if !ok || entry.IsDir() || ofRuns[folder+entry.Name()] {
+	ofRuns, folders := map[string]string{}, []*input.Object{cluster} // the folder of an application by its name
+	for _, one := range model.Runs {
+		if one.Primary() != cluster {
 			continue
 		}
-		content, err := engineFile(files, folder+entry.Name())
-		if err != nil {
+		if !slices.Contains(folders, one.Target) {
+			folders = append(folders, one.Target)
+		}
+		run := addon.New(model, one, files, func(string) map[string]any { return nil })
+		for _, s := range run.InGit() {
+			ofRuns[run.Application(s.Name)] = path.Dir(EngineFile(run, s))
+		}
+	}
+	all := []map[string]any{}
+	for _, of := range folders {
+		folder := "clusters/" + of.Name
+		entries, err := fs.ReadDir(files, folder)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		all = append(all, map[string]any{"name": name, "file": content})
+		for _, entry := range entries {
+			name, ok := strings.CutSuffix(entry.Name(), ".yaml")
+			if !ok || entry.IsDir() || ofRuns[name] == folder {
+				continue
+			}
+			file := folder + "/" + entry.Name()
+			content, err := engineFile(files, file)
+			if err != nil {
+				return nil, err
+			}
+			one := map[string]any{"name": name, "file": content}
+			if of != cluster {
+				one["group"] = of.Name
+			}
+			if other := slices.IndexFunc(all, func(one map[string]any) bool { return one["name"] == name }); other >= 0 || ofRuns[name] != "" {
+				e := fail.New("engine.invalid", "The cluster and its group both have the application `%s`, and it can only be in one of the two folders.", name)
+				e.File = file
+				return nil, e
+			}
+			all = append(all, one)
+		}
 	}
 	slices.SortFunc(all, func(a, b map[string]any) int { return strings.Compare(a["name"].(string), b["name"].(string)) })
 	return plain(all)

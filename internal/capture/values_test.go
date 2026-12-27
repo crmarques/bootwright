@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/kube"
+	"github.com/crmarques/bootwright/internal/kube/kubetest"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 )
@@ -394,6 +395,41 @@ func TestACaptureMovesNoWorkload(t *testing.T) {
 	}
 	if _, err := w.apply(t.Context(), moving); err == nil || fail.All(err)[0].Code != "build.locked" {
 		t.Errorf("`apply` ends with %v", err)
+	}
+}
+
+// People change a value in the folder of the group. It comes back into the binding, also when another member is silent, and
+// the next `apply` has nothing to build.
+//
+// Proves: GROUPS-7, GROUPS-8, CAPTURE-10
+func TestWhatGitHasForAWorkload(t *testing.T) {
+	t.Parallel()
+	const moving, file = "AddonBinding/moving on ClusterGroup/pair", "input-files/addons/moving.yaml"
+	w := newWorld(t)
+	w.Input(func(files map[string]string) {
+		const cloud = "input-files/machines/cloud.yaml"
+		files[cloud] = strings.Replace(files[cloud], "hostClusterRef: hub\n\n    requires:\n      - volumes\n", "hostClusterRef: other\n", 1)
+		files["input-files/pair.yaml"] = group("hub, west", "hub")
+		before, _, _ := strings.Cut(workload, "  inputs:\n")
+		files[file] = before + "  inputs:\n    values:\n      class: standard\n"
+	})
+	_, err := w.apply(t.Context())
+	w.Must(err)
+	since := w.records()[moving].HandedOver
+	w.inBranch([3]string{"member-moving/clusters/pair/agent/inputs.yaml", "standard", "fast"})
+	alive := w.APIs["west"].Before
+	w.APIs["west"].Before = func(string, kube.Ref) *kubetest.Refusal { return &kubetest.Refusal{Status: 503, Message: "it is dead"} }
+	found, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	w.APIs["west"].Before = alive
+	if got := changed(found); since.IsZero() || !slices.Equal(got, []string{moving + ` spec.inputs.class="fast"`}) || w.inputDiff() != "-      class: standard\n+      class: fast" {
+		t.Errorf("handed over at %s, there is %q, and the input has\n%s", since, got, w.inputDiff())
+	}
+	if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+		t.Errorf("apply builds %q: %s", again, everything(err))
+	}
+	if r := w.records()[moving]; !r.HandedOver.Equal(since) || r.Known.Commit != w.Head() {
+		t.Errorf("the record is %+v", r)
 	}
 }
 

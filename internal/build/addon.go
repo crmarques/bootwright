@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -253,6 +254,9 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 			continue // what was never done waits for all of them, so this one is only read or connected again
 		}
 		c, err := t.cluster(ctx, o) // it also gives the facts
+		if err != nil && ctx.Err() == nil && t.spares && t.Run.Spares(o.ID()) {
+			continue
+		}
 		if err != nil {
 			return nil, addon.Keeper{}, err
 		}
@@ -266,7 +270,7 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 	}
 	run := t.resolved(t.Run)
 	run.Build, run.Mark, run.Tools, run.Last = t.Files, t.mark(t.ID), t.Render, last
-	run.Cluster, run.Members = clusters[t.Target.StandsFor()[0].ID()], clusters
+	run.Cluster, run.Members = clusters[t.Run.Primary().ID()], clusters
 	if last.State == store.Done { // its binding is locked since, so only Git can have changed them (BUILD-22)
 		newer, _ := t.fromGit(run)
 		for _, one := range newer {
@@ -274,9 +278,14 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 		}
 	}
 	return run, addon.Keeper{
-		Step:    t.step,
-		Objects: func(all []store.Object) error { return t.change(t.ID, func(r *store.Record) { r.Objects = all }) },
-		Lost:    func(lost []string) error { return more(lost, t.Loses) },
+		Step: t.step,
+		Objects: func(all []store.Object) error {
+			if t.spares {
+				return errors.New("the objects of a run with a member left out are no objects for its record")
+			}
+			return t.change(t.ID, func(r *store.Record) { r.Objects = all })
+		},
+		Lost: func(lost []string) error { return more(lost, t.Loses) },
 		Done: func(step string) error {
 			return t.change(t.ID, func(r *store.Record) { r.Steps = append(slices.Clone(r.Steps), step) })
 		},
@@ -305,14 +314,16 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 }
 
 // last gives the last record of a run. What a workload had on a cluster that was lost, or built again since, went with it. For
-// what it still has on a cluster that is no member any more, the run gets this cluster too.
+// what it still has on a cluster that is no member any more, the run gets this cluster too. What is on a cluster that was left
+// out does not count.
 func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (store.Record, error) {
 	last, _ := t.record(t.ID)
 	last.Objects = slices.DeleteFunc(slices.Clone(last.Objects), func(o store.Object) bool {
 		member := plan.Object(t.model, o.Cluster)
 		now, known := t.record(o.Cluster)
 		made := last.Uses[o.Cluster]
-		return o.Cluster != "" && (member == nil || member.Built()) && (!known || made != "" && made != now.Made)
+		lost := (member == nil || member.Built()) && (!known || made != "" && made != now.Made)
+		return o.Cluster != "" && (lost || t.spares && clusters[o.Cluster] == nil)
 	})
 	for _, o := range last.Objects {
 		if o.Cluster == "" || clusters[o.Cluster] != nil || t.Action == plan.Connect { // this one takes nothing away
@@ -433,7 +444,7 @@ func (t *try) asked(p addon.Program, own string) *call.Call {
 // workload that is the primary (GROUPS-7).
 func (t *try) loggedIn(c *call.Call, logins map[string]any) {
 	c.Inputs["clusters"] = logins
-	if login := logins[t.Target.StandsFor()[0].ID()]; login != nil {
+	if login := logins[t.Run.Primary().ID()]; login != nil {
 		c.Inputs["cluster"] = login
 	}
 }
@@ -466,7 +477,7 @@ func (t *try) program(ctx context.Context, p addon.Program, clusters map[string]
 		logins[id] = in{"kubeconfig": call.Private{Value: one.login}}
 		maps.Copy(c.Tools, one.tools)
 	}
-	if target := clusters[t.Target.StandsFor()[0].ID()]; target != nil {
+	if target := clusters[t.Run.Primary().ID()]; target != nil {
 		maps.Copy(c.Tools, target.tools) // CALLS-29: each cluster can want another version, and most of the work is on this one
 	}
 	t.loggedIn(c, logins)

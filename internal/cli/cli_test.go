@@ -215,24 +215,6 @@ func TestValidate(t *testing.T) {
 	b.want("validate", 2, "error cli.no-context", "next: ")
 }
 
-// It goes away with noWorkload.
-func TestAWorkloadIsOnlyValidated(t *testing.T) {
-	b := newBench(t)
-	const forge = "/input-files/addons/forge.yaml"
-	text, err := os.ReadFile(b.repo + forge)
-	ok(t, err)
-	write(t, b.repo+forge, strings.Replace(string(text), "    kind: KubernetesCluster\n\n    names:\n      - hub\n",
-		"    kind: ClusterGroup\n    names: [pair]\n\n  gitOps:\n    repositoryRef: base\n", 1), 0o644)
-	write(t, b.repo+"/input-files/pair.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: pair\n"+
-		"spec:\n  clusterRefs: [hub, west]\n  primaryRef: hub\n", 0o644)
-	b.commit()
-	b.context()
-	b.want("validate", 0, "ClusterGroup")
-	for _, line := range []string{"plan", "apply --yes", "capture --check", "runbook --to " + b.root + "/book"} {
-		b.want(line, 1, "cannot build `AddonBinding/forge on ClusterGroup/pair` yet")
-	}
-}
-
 func document(t *testing.T, out string) map[string]any {
 	t.Helper()
 	var d map[string]any
@@ -569,7 +551,8 @@ func TestStatusAndLogs(t *testing.T) {
 	b.want("status", 0, "(draft)")
 }
 
-// The engine of `west` was done while this cluster was alone in the group. That of `hub` already knows both.
+// The engine of `west` was done while this cluster was alone in the group. That of `hub` already knows both, and Git owns
+// the add-on on the group.
 //
 // Proves: CONTEXT-19, GROUPS-6, BUILD-21
 func TestStatusNamesAnotherGroup(t *testing.T) {
@@ -583,8 +566,9 @@ func TestStatusNamesAnotherGroup(t *testing.T) {
 	for unit, group := range map[string]string{hub: "hub of hub, west", west: "west of west"} {
 		ok(t, w.Put(store.Record{Unit: unit, State: store.Done, Built: store.Source{Commit: commit, Digest: "1"}, Uses: map[string]string{"ClusterGroup/pair": group}}))
 	}
+	ok(t, w.Put(store.Record{Unit: "AddonBinding/moving on ClusterGroup/pair", State: store.Done, HandedOver: time.Now(), Built: store.Source{Commit: commit, Digest: "3"}}))
 	w.Unlock()
-	if out := b.want("status", 0, "it gets connected to ClusterGroup/pair again"); strings.Count(out, "again") != 1 {
+	if out := b.want("status", 0, "it gets connected to ClusterGroup/pair again", "Git owns: AddonBinding/moving@pair\n"); strings.Count(out, "again") != 1 {
 		t.Error(out)
 	}
 }

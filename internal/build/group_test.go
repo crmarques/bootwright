@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,6 +36,9 @@ const (
 		"  inputs:\n    objects:\n      group: pair\n"
 	seed = head + "Secret\nmetadata:\n  name: seed\n\nspec:\n  type: token\n\n  generate:\n    bytes: 24\n"
 )
+
+// plain is the workload without what it takes from an add-on on each member.
+var plain = strings.Replace(workload, "    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n\n", "", 1)
 
 // grouped commits the platform with the group. more has files as they are then.
 func (w *world) grouped(group string, more map[string]string, edits ...edit) {
@@ -79,9 +83,36 @@ func (w *world) joins(unit, on, clusters string, secrets ...string) {
 	}
 }
 
-// The whole platform is built with a group. The Git server is a workload too.
+// inGit says that Git owns the workload, and that the engine of the primary alone has its root and its applications. The
+// engine of the other member can read its repository.
+func (w *world) inGit(primary, other string) {
+	w.Helper()
+	if r := w.record(moving); r.State != store.Done || r.HandedOver.IsZero() || r.Offered {
+		w.Errorf("Git does not own it: %+v", r)
+	}
+	here, there := w.Thing("engine/"+primary), w.Thing("engine/"+other)
+	agent := asMap(asMap(here["applications"])["member-moving-agent"])
+	if root := (in{"pair": w.Store().ID + "/ClusterGroup/pair"}); !reflect.DeepEqual(here["groups"], root) || agent["automatic"] != true || agent["path"] != "member-moving/clusters/pair/agent" {
+		w.Errorf("the engine of the primary has %v", here)
+	}
+	if there["groups"] != nil || asMap(there["applications"])["member-moving-agent"] != nil || !slices.Contains(there["repositories"].([]any), any("base")) {
+		w.Errorf("the engine of the other member has %v", there)
+	}
+	files := w.branch(w.path("git/platform/engines.git"))
+	if files["clusters/pair/member-moving-agent.yaml"] == "" || files["clusters/"+primary+"/member-moving-agent.yaml"]+files["clusters/"+other+"/member-moving-agent.yaml"] != "" {
+		w.Errorf("the repository of the engines has %q", slices.Sorted(maps.Keys(files)))
+	}
+	if content := w.branch(w.path("git/platform/base.git")); !slices.ContainsFunc(slices.Collect(maps.Keys(content)), func(name string) bool {
+		return strings.HasPrefix(name, "member-moving/clusters/pair/agent/")
+	}) {
+		w.Errorf("the repository has %q", slices.Sorted(maps.Keys(content)))
+	}
+}
+
+// The whole platform is built with a group, and handed over. The Git server is a workload too. Beside them, ordinary
+// add-ons have their content in the same repositories.
 //
-// Proves: GROUPS-4, GROUPS-6, GROUPS-7, CALLS-29, CONTEXT-1, GIT-4, SECRETS-27
+// Proves: GROUPS-4, GROUPS-6, GROUPS-7, GROUPS-8, GROUPS-9, CALLS-29, CONTEXT-1, ENGINE-74, GIT-4, HANDOVER-7, SECRETS-27
 func TestAWorkloadIsBuilt(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -109,9 +140,15 @@ func TestAWorkloadIsBuilt(t *testing.T) {
 			t.Errorf("%s uses %v", unit, uses)
 		}
 	}
-	w.fresh("calls")
-	if w.build(); len(w.called(moving, joined)) > 0 {
-		t.Errorf("the next `apply` makes the calls %q", w.called(moving, joined))
+	w.inGit("hub", "west")
+	if w.marked() != store.Applied {
+		t.Errorf("the commit is %s", w.marked())
+	}
+	for _, name := range []string{"calls", "effects"} {
+		w.fresh(name)
+	}
+	if w.build(); len(w.called(moving, joined))+len(w.lines("effects")) > 0 {
+		t.Errorf("the next `apply` makes the calls %q and the effects %q", w.called(moving, joined), w.lines("effects"))
 	}
 }
 
@@ -259,7 +296,6 @@ func TestAConnectIsCut(t *testing.T) {
 	t.Run("declared later", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld(t)
-		plain := strings.Replace(workload, "    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n\n", "", 1)
 		with := func(members string, edit func(files map[string]string)) {
 			w.Input(func(files map[string]string) {
 				files[pairFile], files["input-files/addons/moving.yaml"], files["input-files/seed.yaml"] = strings.Replace(pair, "    - west\n", members, 1), plain, seed
@@ -386,7 +422,6 @@ func TestAMemberIsLost(t *testing.T) {
 // Proves: GROUPS-6, ADDONS-41, BUILD-22
 func TestAMemberLeaves(t *testing.T) {
 	t.Parallel()
-	alone := strings.Replace(pair, "    - west\n", "", 1)
 	onWest := func(o store.Object) bool { return o.Cluster == west }
 	w := newWorld(t)
 	w.grouped(pair, nil)
@@ -462,13 +497,12 @@ func TestAFormerMemberIsGone(t *testing.T) {
 	}
 }
 
-// The group gets another primary. A workload that failed is first taken away from the old one. One that is done stays there
-// until Git owns it. Then a person has moved it, and only its links are made with the new one.
+// The group gets another primary. A workload that failed is first taken away from the old one. One that is done stays there.
+// Once Git owns it, a person can have moved it. Nobody has, so the group stops, and everything else goes on.
 //
-// Proves: GROUPS-6, BUILD-6, BUILD-15, BUILD-22
+// Proves: GROUPS-6, GROUPS-11, BUILD-2, BUILD-6, BUILD-15
 func TestThePrimaryChanges(t *testing.T) {
 	t.Parallel()
-	other := strings.Replace(pair, "primaryRef: hub", "primaryRef: west", 1)
 	w := newWorld(t)
 	w.grouped(pair, nil)
 	w.disturb(rule{Unit: moving, Operation: "program", At: "after member", Do: "fail"})
@@ -477,7 +511,7 @@ func TestThePrimaryChanges(t *testing.T) {
 	if w.member(moving)["on"] != "cluster/hub" {
 		t.Fatalf("the first try made %v", w.member(moving))
 	}
-	w.grouped(other, nil)
+	w.grouped(ofWest, nil)
 	w.fresh("effects")
 	w.build(moving)
 	if effects := w.fresh("effects"); !slices.Equal(effects, []string{moving + " remove: no member", moving + " program: member"}) {
@@ -492,22 +526,52 @@ func TestThePrimaryChanges(t *testing.T) {
 	if r := w.run(t.Context(), "apply", moving); r.Code != "build.locked" {
 		t.Errorf("a workload that nobody has moved ends with `%s`: %s", r.Code, r.failures())
 	}
-	w.Write(func(writer *store.Writer) error {
-		r := w.record(moving)
-		r.HandedOver = r.Ended
-		return writer.Put(r)
-	})
-	objects := w.record(moving).Objects
-	w.APIs["hub"].Writes, w.APIs["west"].Writes = nil, nil
-	w.build(moving)
-	w.joins(moving, "hub", "[hub west]", "hub", "west")
-	for _, line := range slices.Concat(w.APIs["hub"].Writes, w.APIs["west"].Writes) {
-		if !strings.Contains(line, "Secret/") {
-			t.Errorf("it moves something itself: %s", line)
+
+	w.grouped(ofWest, nil)
+	w.build()
+	w.inGit("west", "hub")
+	stops := func(about string, units ...string) {
+		t.Helper()
+		before := w.record(moving)
+		w.fresh("effects")
+		for _, command := range []string{"plan", "apply"} {
+			r := w.run(t.Context(), command)
+			if command == "plan" {
+				r.Outcomes = nil
+				for _, n := range r.Notes {
+					r.Outcomes = append(r.Outcomes, Outcome{Unit: n.Object, Err: n})
+				}
+			}
+			for _, unit := range units {
+				if r.code(unit) != "groups.primary" {
+					t.Errorf("`%s` of %s ends with `%s`: %s", command, unit, r.code(unit), r.failures())
+				}
+			}
+			at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == moving })
+			if e := r.Outcomes[at].Err; e != nil && !strings.Contains(e.Message, about) {
+				t.Errorf("it says: %s", e.Message)
+			}
+		}
+		for _, effect := range w.lines("effects") {
+			if slices.ContainsFunc(units, func(unit string) bool { return strings.HasPrefix(effect, unit) }) {
+				t.Errorf("it works on the group: %s", effect)
+			}
+		}
+		if now := w.record(moving); !reflect.DeepEqual(now, before) {
+			t.Errorf("the record was %+v\nand is %+v", before, now)
 		}
 	}
-	if r := w.record(moving); r.State != store.Done || r.HandedOver.IsZero() || len(r.Objects) != len(objects) || r.Uses["ClusterGroup/pair"] != "hub of hub, west" {
-		t.Errorf("the record is %+v", r)
+	w.grouped(pair, nil)
+	stops("was handed over to Git on KubernetesCluster/west, and `primaryRef` of ClusterGroup/pair names `hub` now", moving, joined, engineOnHub, engineOnWest)
+
+	// The input is right, and the root is gone. The engine of a former member goes on.
+	w.grouped(ofWest, nil)
+	w.build()
+	w.grouped(strings.Replace(ofWest, "    - hub\n", "", 1), nil)
+	w.Change("engine/west", in{"groups": in{}, "applications": in{}})
+	stops("The engine of KubernetesCluster/west does not have the root of ClusterGroup/pair", moving, joined, engineOnWest)
+	if uses := w.record(engineOnHub).Uses; uses["ClusterGroup/pair"] != "" {
+		t.Errorf("the engine of the former member uses %v", uses)
 	}
 }
 

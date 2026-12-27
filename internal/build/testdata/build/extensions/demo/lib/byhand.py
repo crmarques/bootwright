@@ -382,17 +382,21 @@ open=$(jq -r --slurpfile names "$FILES/names.json" '. as $all
     repositories = call.inputs["repositories"]
     urls = {one["url"]: one["name"] for one in call.real.inputs["repositories"]}
     applications = {}
+    group = call.inputs.get("group")
     for one, real in zip(call.inputs["applications"], call.real.inputs["applications"]):
         only_git = "path" not in one
         applications[one["name"]] = {"path": one["file"]["path"] if only_git else one["path"], "automatic": False,
                                      "repository": urls[real["file"]["url"]] if only_git else one["repository"]}
+        applications[one["name"]].update({"group": one["group"]} if "group" in one else {})
     if operation == "create":
         page.block("Create the applications", "They only look at Git, and change nothing.", first + """\
 make "%(name)s" "$FILES/engine.json"
 change "%(name)s" '.applications = $new[0].applications + .applications
-  | .repositories = (.repositories + $new[0].repositories | unique)' --slurpfile new "$FILES/wanted.json"
+  | .repositories = (.repositories + $new[0].repositories | unique)
+  | . + ($new[0] | {groups} | map_values(values))' --slurpfile new "$FILES/wanted.json"
 """, {"engine.json": {"owner": call.mark, "applications": {}, "repositories": [], "on": "cluster/" + cluster["name"]},
-              "wanted.json": {"applications": applications, "repositories": sorted(one["name"] for one in repositories)}}, words)
+              "wanted.json": dict({"applications": applications, "repositories": sorted(one["name"] for one in repositories)},
+                                  **{"groups": {group["name"]: group["mark"]}} if group else {})}, words)
         return page.answer()
     known = {"commits": call.inputs["commits"], "applications": applications, "repositories": [
         {"name": one["name"], "url": one["url"], "engine": one["engine"], "password": one["login"]["password"]} for one in repositories]}

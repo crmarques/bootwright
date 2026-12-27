@@ -7,7 +7,10 @@ from lib.world import World, load
 
 
 def validate(call):
-    pass
+    for name in call.objects:
+        taken = "AddonBinding/root-" + name.partition("/")[2]
+        if name.startswith("ClusterGroup/") and taken in call.objects:
+            call.finding("metadata.name", "The root of a group has this name.", "demo.invalid", taken)
 
 
 def open_world(call):
@@ -40,10 +43,21 @@ def source(call, one):
     return one["file"].get("path"), next((git["name"] for git in call.inputs["repositories"] if git["url"] == one["file"].get("url")), None)
 
 
+def engine_file(call, one):
+    return "clusters/%s/%s.yaml" % (one.get("group", call.inputs["cluster"]["name"]), one["name"])
+
+
+def groups(call):
+    """The groups whose root is here, each with its mark (GROUPS-9)."""
+    found = {one["name"]: one["mark"] for one in [call.inputs.get("group")] if one}
+    if any(one["group"] not in found for one in call.inputs["applications"] if "group" in one):
+        raise Failure("engine.not-ready", "The call does not name the group of an application.")
+    return found
+
+
 def render(call):
     urls = {git["name"]: git["url"] for git in call.inputs["repositories"]}
-    files = {"clusters/%s/%s.yaml" % (call.inputs["cluster"]["name"], one["name"]):
-             "path: %s\nurl: %s\n" % (one["path"], urls[one["repository"]]) for one in call.inputs["applications"]}
+    files = {engine_file(call, one): "path: %s\nurl: %s\n" % (one["path"], urls[one["repository"]]) for one in call.inputs["applications"]}
     if call.context.startswith("$"):  # the files of a runbook, which has no world
         return {"files": files}
     return open_world(call)[0].result(files=files)
@@ -59,6 +73,9 @@ def create(call):
         if one["name"] not in thing["applications"]:
             path, repository = source(call, one)
             thing["applications"][one["name"]] = {"path": path, "repository": repository, "automatic": False}
+            if "group" in one:
+                thing["applications"][one["name"]]["group"] = one["group"]
+    thing.update({"groups": groups(call)} if groups(call) else {})
     thing["repositories"] = sorted(set(thing["repositories"]) | {one["name"] for one in call.inputs["repositories"]})
     # A test looks whether each login that the engine has still works.
     logins = world.path("logins-" + call.inputs["cluster"]["name"])
@@ -96,7 +113,7 @@ def activate(call):
     world, name = open_world(call)
     thing, engine = world.thing(name), next(one["name"] for one in call.inputs["repositories"] if one["engine"])
     for one in call.inputs["applications"]:
-        file = "clusters/%s/%s.yaml" % (call.inputs["cluster"]["name"], one["name"])
+        file = engine_file(call, one)
         subprocess.run(["git", "-C", folder(world, call, engine), "cat-file", "-e", call.inputs["commits"][engine] + ":" + file], check=True)
         thing["applications"][one["name"]]["automatic"] = True
     world.effect("activate", name, thing)
@@ -110,14 +127,20 @@ def read(call):
         return world.answer("absent", commits={})
     if thing["owner"] != call.mark:
         return world.answer("foreign", commits={})
+    found = {"commits": {}}
+    if groups(call):
+        there = thing.get("groups") == groups(call)
+        found["group"] = ["root"] * there + sorted(one for one in thing["applications"] if "group" in thing["applications"][one])
+        if not there:
+            return world.answer("partial", "It does not have the root of the group.", **found)
     for one in call.inputs["applications"]:
         known = thing["applications"].get(one["name"], {})
         if not known.get("automatic"):
-            return world.answer("partial", commits={})
-        for found in one.get("objects", []) if "applied" in known else []:  # a test says what the engine applied
-            if found["metadata"]["name"] not in known["applied"]:
-                return world.answer("partial", "The engine did not apply %s for %s." % (found["metadata"]["name"], one["name"]), commits={})
-    return world.answer("present", commits={})
+            return world.answer("partial", **found)
+        for wanted in one.get("objects", []) if "applied" in known else []:  # a test says what the engine applied
+            if wanted["metadata"]["name"] not in known["applied"]:
+                return world.answer("partial", "The engine did not apply %s for %s." % (wanted["metadata"]["name"], one["name"]), **found)
+    return world.answer("present", **found)
 
 
 def remove(call):

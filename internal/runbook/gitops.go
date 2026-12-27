@@ -116,18 +116,28 @@ func (p *page) gitRepository(o *input.Object) {
 	}
 }
 
-// engine lets the engine of a cluster take the runs over, with what only Git has (ENGINE-78).
+// engine lets the engine of a cluster take the runs over, with what only Git has (ENGINE-78). That of the primary takes the
+// workloads of its group, and every member gets the logins that they need (GROUPS-9).
 func (p *page) engine(o *input.Object) {
 	p.does = "Hands the add-ons of the cluster over to its engine. From then on, it applies them from Git."
 	target, repository := p.unit.Target, p.Model.Object("GitRepository", o.Text("spec.repositoryRef"))
 	var runs []*addon.Run
-	for _, run := range p.Model.RunsOn(target) {
-		if plan.Repository(p.Model, run) != nil {
+	var reads []*input.Object
+	inputs := in{}
+	for _, run := range p.Model.Runs {
+		repository := plan.Repository(p.Model, run)
+		if repository == nil || !run.On(target) {
+			continue
+		}
+		if reads = append(reads, repository); run.Primary() == target {
 			runs = append(runs, p.run(run))
+			if run.Target != target {
+				inputs["group"] = in{"name": run.Target.Name, "mark": "${OWNER}/" + run.Target.ID()}
+			}
 		}
 	}
 	files, _ := fs.Sub(p.Files, "gitops-repos/"+repository.Name)
-	careful := handover.Careful(p.Model, target, func(id string) []string { return p.pages[id].unit.Needs })
+	careful := handover.Careful(p.Model, func(id string) []string { return p.pages[id].unit.Needs })
 	applications, err := handover.Applications(runs, careful, files, func(run *addon.Run, s *definition.Step) (any, error) {
 		return quoted(p.objects(run.Run, s)), nil
 	})
@@ -143,8 +153,7 @@ func (p *page) engine(o *input.Object) {
 	inGit, _ := json.Marshal(added)
 	commits, entries, plain := in{}, []any{}, []any{}
 	for _, git := range append([]*input.Object{repository}, p.Model.Objects("GitRepository")...) {
-		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git.Name == git.Name })
-		if commits[git.Name] != nil || git != repository && !ofRun && !bytes.Contains(inGit, []byte(p.hand.Remote(git).URL)) {
+		if commits[git.Name] != nil || git != repository && !slices.Contains(reads, git) && !bytes.Contains(inGit, []byte(p.hand.Remote(git).URL)) {
 			continue
 		}
 		entry := p.remote(git).Input(git == repository)
@@ -159,7 +168,8 @@ func (p *page) engine(o *input.Object) {
 		}
 	}
 	binding := input.UnitID(p.Model.Object("AddonBinding", o.Text("spec.addonBindingRef")), target)
-	inputs := in{"cluster": in{"name": target.Name}, "namespace": p.hands.Record(binding).Facts["namespace"], "applications": applications, "repositories": plain}
+	inputs["cluster"], inputs["namespace"] = in{"name": target.Name}, p.hands.Record(binding).Facts["namespace"]
+	inputs["applications"], inputs["repositories"] = applications, plain
 	s := step{Title: "Push the files of the engine", About: "The engine finds in them what it keeps from now on. A file that the branch has stays as it is."}
 	if s.Files, err = p.render(o, maps.Clone(inputs)); err != nil {
 		p.fail(err)

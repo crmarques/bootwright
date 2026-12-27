@@ -302,7 +302,8 @@ func text(value any) string {
 }
 
 // extend lets a repository and an engine run again for each add-on whose content is not handed over yet (GIT-95,
-// ENGINE-72). One that is new can need the content of every add-on, also of one that Git owns already (GIT-90).
+// ENGINE-72). One that is new can need the content of every add-on, also of one that Git owns already (GIT-90). The engine
+// of each member also runs for a workload whose repository it does not read yet (GROUPS-9).
 func (p *Plan) extend(m *input.Model, records map[string]Record) {
 	for _, run := range m.Runs {
 		r, repository := records[run.ID()], Repository(m, run)
@@ -311,7 +312,7 @@ func (p *Plan) extend(m *input.Model, records map[string]Record) {
 		}
 		for _, u := range p.Units {
 			engine := u.Object.Kind.Name == "GitOpsEngine" && run.On(u.Target)
-			anew := u.Action != Skip && u.Action != Extend
+			anew := u.Action != Skip && u.Action != Extend || engine && run.Target != u.Target && records[u.ID].Uses[repository.ID()] == ""
 			if u.Object != repository && !engine || r.Done && r.HandedOver && !anew {
 				continue
 			}

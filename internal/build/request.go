@@ -106,7 +106,7 @@ func (s service) request(name string, inputs in) *call.Call {
 		objects = append(objects, s.model.Environment) // its domains
 	}
 	if s.name == "GitOpsEngine" && name == "validate" {
-		objects = append(objects, s.model.Objects("GitRepository", "AddonBinding")...)
+		objects = append(objects, s.model.Objects("GitRepository", "AddonBinding", "ClusterGroup")...)
 	}
 	for _, o := range objects {
 		c.Objects[o.ID()] = s.describe(o)

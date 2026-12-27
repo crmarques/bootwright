@@ -31,6 +31,7 @@ type try struct {
 	bad          bool            // that call failed
 	cleans       bool            // it is an earlier try, whose removal makes room for the next one
 	repeated     bool            // and the next one has the same input
+	spares       bool            // of a workload, only the primary counts now: another member that does not answer is left out
 	held         fail.List       // notes that only count when this try does not end well
 }
 
@@ -95,6 +96,9 @@ func (t *try) logged(name string, failed bool) {
 
 // build brings the unit to `done`, or leaves a record that says why it is not.
 func (t *try) build(ctx context.Context) error {
+	if err := t.moved(ctx); err != nil {
+		return err
+	}
 	if t.Action == plan.Connect {
 		return t.connect(ctx)
 	}

@@ -217,10 +217,16 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	w.Notes = slices.Concat(w.Notes, kept, services, moved)
 	notes := make([]fail.List, len(p.Units))
 	err = parallel.Each(ctx, len(p.Units), func(ctx context.Context, i int) error {
-		if u := p.Units[i]; u.Action != plan.Skip && u.Action != plan.Connect && b.answers(u) {
-			if err := b.try(w.source, u).look(ctx); ctx.Err() == nil {
-				notes[i] = about(u.ID, err)
-			}
+		u := p.Units[i]
+		if u.Action == plan.Skip {
+			return nil
+		}
+		err := b.try(w.source, u).moved(ctx)
+		if err == nil && u.Action != plan.Connect && b.answers(u) {
+			err = b.try(w.source, u).look(ctx)
+		}
+		if ctx.Err() == nil {
+			notes[i] = about(u.ID, err)
 		}
 		return caused(ctx, nil)
 	})
@@ -543,8 +549,8 @@ type User struct {
 }
 
 // Users gives everything whose programs the units can call: that of the unit, of its target and of what it needs, of the
-// target of a run that it needs, of the clusters of a run that it gets, of those that its last try used, and of the cluster
-// in which a virtual machine runs.
+// target of a run that it needs, of the clusters of a run that it gets, of those that its last try used, of the primary of
+// its group, and of the cluster in which a virtual machine runs.
 func (w *Work) Users() []User {
 	var users []User
 	add := func(o *input.Object) {
@@ -571,6 +577,7 @@ func (w *Work) Users() []User {
 		for _, run := range u.Gets {
 			called = append(called, clustersOf(run)...)
 		}
+		called = append(called, asks(m, u)...)
 		for _, o := range called {
 			add(o)
 			if o != nil && o.Kind.Name == "Machine" {

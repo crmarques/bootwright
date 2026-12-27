@@ -338,7 +338,7 @@ func (t *try) take(ctx context.Context) error {
 func (t *try) proves(ctx context.Context) error {
 	engine := t.Object.Kind.Name == "GitOpsEngine"
 	if engine {
-		_, runs, err := t.finished(ctx, func(run *input.Run, inGit bool) bool { return run.Target == t.Target && !inGit })
+		_, runs, err := t.finished(ctx, t.takes)
 		if err != nil {
 			return err
 		}
@@ -395,10 +395,8 @@ func (t *try) ours(ctx context.Context) error {
 		return err
 	}
 	var engine *try
-	for _, o := range t.model.Objects("GitOpsEngine") {
-		if u := plan.Find(t.model, input.UnitID(o, t.Target)); u != nil && run.Git != nil {
-			engine = t.try(t.source, u)
-		}
+	if u := engineOn(t.model, t.Run.Primary()); u != nil && run.Git != nil {
+		engine = t.try(t.source, u)
 	}
 	for _, o := range bare {
 		if engine == nil || !slices.ContainsFunc(run.InGit(), func(s *definition.Step) bool { return s.Name == o.Step }) {

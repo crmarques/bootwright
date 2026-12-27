@@ -372,10 +372,8 @@ func (t *try) undeclared(ctx context.Context, o *input.Object) error {
 func usedBy(m *input.Model, run *input.Run) (names []string) {
 	if repository := plan.Repository(m, run); repository != nil {
 		names = append(names, repository.Name)
-		for _, engine := range m.Objects("GitOpsEngine") {
-			if plan.Find(m, input.UnitID(engine, run.Target)) != nil {
-				names = append(names, engine.Text("spec.repositoryRef"))
-			}
+		if engine := engineOn(m, run.Primary()); engine != nil {
+			names = append(names, engine.Object.Text("spec.repositoryRef"))
 		}
 	}
 	return names

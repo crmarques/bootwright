@@ -1,6 +1,7 @@
 package handover
 
 import (
+	"bytes"
 	"io/fs"
 	"maps"
 	"os"
@@ -98,7 +99,7 @@ func TestApplications(t *testing.T) {
 		{Step: "base", APIVersion: "v1", Kind: "Namespace", Name: "sample", UID: "uid-1"},
 		{Step: "instance", APIVersion: "v1", Kind: "ConfigMap", Namespace: "sample", Name: "extra", UID: "uid-2"}}}
 	needs := map[string][]string{all["forge"].ID(): {all["engine"].ID(), "KubernetesCluster/west"}, all["engine"].ID(): {all["forge"].ID()}}
-	careful := Careful(model, model.Object("KubernetesCluster", "west"), func(id string) []string { return needs[id] })
+	careful := Careful(model, func(id string) []string { return needs[id] })
 	if want := map[string]bool{all["forge"].ID(): true, all["engine"].ID(): true}; !maps.Equal(careful, want) {
 		t.Errorf("without a sync that repairs: %v", careful)
 	}
@@ -171,6 +172,54 @@ func TestAdded(t *testing.T) {
 		if wantCode(t, err, "engine.invalid", "clusters/west/wrong.yaml"); fail.All(err)[0].File != "clusters/west/wrong.yaml" {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// The Git server is a workload of a group, so the engine of the primary has two folders.
+//
+// Proves: GROUPS-8, GROUPS-9, ENGINE-74, ENGINE-78
+func TestTheFolderOfAGroup(t *testing.T) {
+	t.Parallel()
+	model, repository := load(t, func(files fstest.MapFS) {
+		change := func(name, old, now string) {
+			one := files["input-files/"+name]
+			one.Data = []byte(strings.Replace(string(one.Data), old, now, 1))
+		}
+		files["input-files/pair.yaml"] = &fstest.MapFile{Data: []byte("apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: pair\n\nspec:\n  clusterRefs:\n    - east\n    - west\n\n  primaryRef: west\n")}
+		files["input-files/east.yaml"] = &fstest.MapFile{Data: bytes.Replace(files["input-files/kubernetescluster-west.yaml"].Data, []byte("name: west"), []byte("name: east"), 1)}
+		change("addon-forge.yaml", "kind: KubernetesCluster\n\n    names:\n      - west", "kind: ClusterGroup\n\n    names:\n      - pair")
+		change("addon-engine.yaml", "      - west", "      - west\n      - east")
+		change("addon-sample.yaml", "      - west", "      - west\n      - east")
+	})
+	const forge = "AddonBinding/forge on ClusterGroup/pair"
+	needs := map[string][]string{forge: {"AddonBinding/engine on KubernetesCluster/east", "KubernetesCluster/west"}}
+	careful := Careful(model, func(id string) []string { return needs[id] })
+	if want := map[string]bool{forge: true, "AddonBinding/engine on KubernetesCluster/east": true}; !maps.Equal(careful, want) {
+		t.Errorf("without a sync that repairs: %v", careful)
+	}
+	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
+	branch := fstest.MapFS{"clusters/pair/forge-server.yaml": file("n: 1\n"), "clusters/pair/tool.yaml": file("n: 2\n"), "clusters/west/more.yaml": file("n: 3\n"),
+		"clusters/west/content.yaml": file("n: 4\n"), "clusters/east/tool.yaml": file("n: 5\n")}
+	run := addon.New(model, model.Runs[slices.IndexFunc(model.Runs, func(run *input.Run) bool { return run.ID() == forge })], repository, func(string) map[string]any { return nil })
+	list, err := Applications([]*addon.Run{run}, careful, branch, func(*addon.Run, *definition.Step) (any, error) { return []any{}, nil })
+	if want := []any{map[string]any{"name": "forge-server", "group": "pair", "repository": "base", "path": "forge/clusters/pair/server", "selfHeal": false, "prune": false,
+		"objects": []any{}, "file": map[string]any{"n": int64(1)}}}; err != nil || !reflect.DeepEqual(list, want) {
+		t.Errorf("got %v, %v", list, err)
+	}
+	for cluster, want := range map[string][]any{
+		"west": {map[string]any{"name": "more", "file": map[string]any{"n": int64(3)}}, map[string]any{"name": "tool", "group": "pair", "file": map[string]any{"n": int64(2)}}},
+		"east": {map[string]any{"name": "tool", "file": map[string]any{"n": int64(5)}}},
+	} {
+		if list, err := Added(model, model.Object("KubernetesCluster", cluster), branch); err != nil || !reflect.DeepEqual(list, want) {
+			t.Errorf("only Git has for %s %v, %v", cluster, list, err)
+		}
+	}
+	// One name is one application of the engine, so it is only in one of the folders.
+	for _, name := range []string{"clusters/west/tool.yaml", "clusters/west/forge-server.yaml", "clusters/pair/content.yaml"} {
+		both := maps.Clone(branch)
+		both[name] = file("n: 6\n")
+		_, err := Added(model, model.Object("KubernetesCluster", "west"), both)
+		wantCode(t, err, "engine.invalid", strings.TrimSuffix(filepath.Base(name), ".yaml"))
 	}
 }
 

@@ -36,6 +36,7 @@ type RealValue struct {
 // values is known then.
 func (b *Builder) Read(ctx context.Context, commit string, files fs.FS, model *input.Model, unit *plan.Unit) (*Real, error) {
 	t := b.try(&source{commit, files, model}, unit)
+	t.spares = true // GROUPS-7
 	found, err := t.read(ctx)
 	if err != nil {
 		return nil, caused(ctx, err)

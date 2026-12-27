@@ -53,12 +53,14 @@ changes them.
 | --- | --- |
 | `cluster` | The login of the cluster |
 | `namespace` | The output `namespace` of the capability `gitOpsEngine` |
-| `applications[]` | `name`, `repository`, `path`; `namespace`, the first of `access.namespaces`; `selfHeal` and `prune`; `file`, the engine file as data; `objects`, what Bootwright applied, each with its UID |
+| `group` | Only for the primary of a [group](groups.md), from the hand-over of its first workload on: `name`, and `mark`, the owner mark for its root. `read` then gives `group` back, the names of what this engine has of the group |
+| `applications[]` | `name`, `repository`, `path`; `group`, when its engine file is in the folder of the group; `namespace`, the first of `access.namespaces`; `selfHeal` and `prune`; `file`, the engine file as data; `objects`, what Bootwright applied, each with its UID |
 | `repositories[]` | `name`, `url`, `branch`, `access`; `engine`, whether it holds the engine files; `login`, with `username` and `password`, the path of a private file |
 | `commits` | Per repository, the last commit of its branch (ENGINE-66) |
 
 An application of the operator's own content has no `objects`, and `existing` when the
-binding names some. One that only Git has comes with `name` and `file` alone.
+binding names some. One that only Git has comes with `name` and `file`, and with `group`
+when it is in that folder.
 
 ## Rules
 

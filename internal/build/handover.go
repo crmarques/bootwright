@@ -154,9 +154,8 @@ func (t *try) paths(run *input.Run) (paths []string) {
 
 // engineOf says whether this repository has the engine files of a run.
 func (t *try) engineOf(run *input.Run) bool {
-	return slices.ContainsFunc(t.model.Objects("GitOpsEngine"), func(engine *input.Object) bool {
-		return engine.Text("spec.repositoryRef") == t.Object.Name && plan.Find(t.model, input.UnitID(engine, run.Target)) != nil
-	})
+	engine := engineOn(t.model, run.Primary())
+	return engine != nil && engine.Object.Text("spec.repositoryRef") == t.Object.Name
 }
 
 // undefined notes the runs whose engine files went away with the former engine repository, because neither the copy nor the
@@ -182,7 +181,7 @@ func (t *try) undefined(stands []string) error {
 
 // finished gives the runs with content for Git that are done, as far as wanted takes them. inGit says that a run is handed
 // over already. A repository leaves out one whose cluster cannot be asked now: the others go on, and the next `apply`
-// pushes it.
+// pushes it. Of a workload, only the primary has content, so no other member holds it up.
 func (t *try) finished(ctx context.Context, wanted func(run *input.Run, inGit bool) bool) (tries []*try, runs []*addon.Run, err error) {
 	for _, run := range t.model.Runs {
 		r, _ := t.record(run.ID())
@@ -190,6 +189,7 @@ func (t *try) finished(ctx context.Context, wanted func(run *input.Run, inGit bo
 			continue
 		}
 		one := t.try(t.source, plan.Find(t.model, run.ID()))
+		one.spares = true
 		prepared, _, err := one.prepared(ctx)
 		switch {
 		case err == nil:
@@ -335,13 +335,14 @@ func Pushed(r store.Record) (commits []string) {
 }
 
 // engine gives the finished runs of a cluster to its engine, with what only Git has (ENGINE-78). One that is connected
-// again gets every login that it reads with, also when no run is new (BUILD-22).
+// again gets every login that it reads with, also when no run is new (BUILD-22). The engine of every other member of a group
+// gets the logins of a new workload, and the primary has its applications (GROUPS-9).
 func (t *try) engine(ctx context.Context) error {
 	c, err := t.cluster(ctx, t.Target)
 	if err != nil {
 		return err
 	}
-	tries, runs, err := t.finished(ctx, func(run *input.Run, inGit bool) bool { return run.Target == t.Target && !inGit })
+	tries, runs, err := t.finished(ctx, t.takes)
 	if err != nil {
 		return err
 	}
@@ -356,10 +357,14 @@ func (t *try) engine(ctx context.Context) error {
 	engine := t.model.Object("GitRepository", t.Object.Text("spec.repositoryRef"))
 	commits, plain, repositories := in{engine.Name: commit}, []any{t.entry(engine, true, false)}, []any{t.entry(engine, true, true)}
 	inGit, _ := json.Marshal(added)
+	last, _ := t.record(t.ID)
+	reads := func(run *input.Run, o *input.Object) bool { // also without an application of it now
+		return run.On(t.Target) && plan.Repository(t.model, run) == o && (t.Action == plan.Connect || last.Uses[o.ID()] == "")
+	}
 	for _, o := range t.model.Objects("GitRepository") {
 		address, _, _ := t.address(o)
-		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == o }) || t.Action == plan.Connect &&
-			slices.ContainsFunc(t.model.RunsOn(t.Target), func(run *input.Run) bool { return plan.Repository(t.model, run) == o })
+		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == o }) ||
+			slices.ContainsFunc(t.model.Runs, func(run *input.Run) bool { return reads(run, o) })
 		if o == engine || !ofRun && !bytes.Contains(inGit, []byte(address.URL)) {
 			continue
 		}
@@ -379,7 +384,8 @@ func (t *try) engine(ctx context.Context) error {
 		t.note(e)
 	}
 
-	inputs := in{"cluster": in{"name": c.name}, "namespace": t.namespace(t.Target), "applications": applications, "repositories": plain}
+	inputs := t.standing(c)
+	inputs["cluster"], inputs["applications"], inputs["repositories"] = in{"name": c.name}, applications, plain
 	rendered, err := t.own().call(ctx, "render", inputs)
 	if err != nil {
 		return err
@@ -411,6 +417,9 @@ func (t *try) engine(ctx context.Context) error {
 	return t.own().do(ctx, "activate", inputs, c)
 }
 
+// takes says whether the engine still has to take a run over. That of the primary takes a workload (GROUPS-9).
+func (t *try) takes(run *input.Run, inGit bool) bool { return run.Primary() == t.Target && !inGit }
+
 // offers gives the applications of runs as the engine of their cluster gets them, those that only Git has, and the commit
 // on the branch of its repository.
 func (t *try) offers(ctx context.Context, runs []*addon.Run) (commit string, applications, added []any, err error) {
@@ -418,7 +427,7 @@ func (t *try) offers(ctx context.Context, runs []*addon.Run) (commit string, app
 	if err != nil {
 		return "", nil, nil, err
 	}
-	careful := handover.Careful(t.model, t.Target, func(id string) []string { r, _ := t.record(id); return r.Needs })
+	careful := handover.Careful(t.model, func(id string) []string { r, _ := t.record(id); return r.Needs })
 	applications, err = handover.Applications(runs, careful, files, func(run *addon.Run, s *definition.Step) (any, error) { return run.Applied(ctx, s) })
 	if err != nil {
 		return "", nil, nil, err
@@ -472,7 +481,7 @@ func (t *try) namespace(target *input.Object) any {
 
 // takenOver looks at each run once more, and then notes that Git owns it (HANDOVER-8, HANDOVER-9).
 func (t *try) takenOver(ctx context.Context) error {
-	runs, _, err := t.finished(ctx, func(run *input.Run, inGit bool) bool { return run.Target == t.Target && !inGit })
+	runs, _, err := t.finished(ctx, t.takes)
 	if err != nil {
 		return err
 	}
@@ -495,7 +504,15 @@ func (t *try) takenOver(ctx context.Context) error {
 
 // standing are the inputs of `read` and `remove`. Only at the end of a flow is it known which applications must be there.
 func (t *try) standing(c *cluster) in {
-	return in{"cluster": c.input(), "namespace": t.namespace(t.Target), "applications": append([]any{}, t.applications...)}
+	inputs := in{"cluster": c.input(), "namespace": t.namespace(t.Target), "applications": append([]any{}, t.applications...)}
+	for _, run := range t.model.Runs { // the root of a group comes with its first workload
+		r, _ := t.record(run.ID())
+		now := func(one any) bool { return asMap(one)["group"] == run.Target.Name }
+		if run.Target != t.Target && run.Primary() == t.Target && (r.Offered || !r.HandedOver.IsZero() || slices.ContainsFunc(t.applications, now)) {
+			inputs["group"] = in{"name": run.Target.Name, "mark": t.mark(run.Target.ID())}
+		}
+	}
+	return inputs
 }
 
 func (t *try) readEngine(ctx context.Context) (*call.Result, error) {
@@ -524,8 +541,8 @@ func (t *try) removeEngine(ctx context.Context) error {
 
 // takenBack notes that no run of the cluster is handed over any more, and whether the engine can still have them.
 func (t *try) takenBack(offered bool) error {
-	for _, run := range t.model.RunsOn(t.Target) {
-		if r, _ := t.record(run.ID()); r.HandedOver.IsZero() && !r.Offered {
+	for _, run := range t.model.Runs {
+		if r, _ := t.record(run.ID()); run.Primary() != t.Target || r.HandedOver.IsZero() && !r.Offered {
 			continue
 		}
 		if err := t.back(run.ID(), offered); err != nil {

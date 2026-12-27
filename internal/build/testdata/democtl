@@ -75,7 +75,7 @@ def compare(cluster, file, activate=""):
             broken("it compares %s at an old commit" % one["name"])
     engine = next(one["name"] for one in known["repositories"] if one["engine"])
     for name, one in known["applications"].items():
-        for repository, path in [(one["repository"], one["path"])] + [(engine, "clusters/%s/%s.yaml" % (cluster, name))] * bool(activate):
+        for repository, path in [(one["repository"], one["path"])] + [(engine, "clusters/%s/%s.yaml" % (one.get("group", cluster), name))] * bool(activate):
             subprocess.run(commits[repository][:-1] + [commits[repository][-1] + ":" + path], check=True)
 
 

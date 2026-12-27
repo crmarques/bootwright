@@ -48,6 +48,10 @@ func (r *Run) ID() string { return UnitID(r.Binding, r.Target) }
 // On says whether a cluster is the target or a member of it.
 func (r *Run) On(cluster *Object) bool { return slices.Contains(r.Target.StandsFor(), cluster) }
 
+// Primary gives the cluster that gets the content, and whose engine takes it over: the target, or of a workload the primary
+// of its group (GROUPS-7, GROUPS-9).
+func (r *Run) Primary() *Object { return r.Target.StandsFor()[0] }
+
 // names gives every object that the binding names for this target, and the target itself.
 func (r *Run) names() []*Object {
 	all := []*Object{r.Target}
