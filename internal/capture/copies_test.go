@@ -218,6 +218,22 @@ func TestWhatOnlyTheCopyHas(t *testing.T) {
 			t.Error("the input or the copy is another one")
 		}
 	})
+	run("a server from an old backup is right, and then it is lost", func(t *testing.T, copied store.Copy) {
+		_, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		outputs(func(o in) { o["commit"] = copied.Commit }) // the last push found it there
+		buildtest.Git(w, bare, "update-ref", "refs/heads/main", "main~1")
+		buildtest.Git(w, w.path("store/contexts", string(w.core), "copies/repository.git"), "tag", "-d", "shared")
+		_, err = w.capture(t.Context(), yes)
+		w.Must(err)
+		if tree(t, w.path("input"))[file] != "" {
+			t.Fatal("the server is right, and the input has more")
+		}
+		w.push("teams/shared", func(folder string) { write(w, folder, "apps/new.yaml", "a: 1\n") })
+		copied = w.fetch()["shared"]
+		w.silent("teams/shared")
+		taken(t, copied, 1)
+	})
 	run("the server has another history, and it is right", func(t *testing.T, _ store.Copy) { // Proves: HANDOVER-4
 		drop()
 		buildtest.Git(w, bare, "update-ref", "refs/heads/main", buildtest.Git(w, bare, "commit-tree", "-m", "theirs", "main~1^{tree}"))

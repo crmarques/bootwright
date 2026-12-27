@@ -55,11 +55,16 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 				return state, err
 			}
 		}
-		if u.branch != nil && !u.branch.isNew && !slices.Contains(build.Pushed(r), u.branch.Commit) { // GIT-91
+		if u.branch != nil && !u.branch.isNew { // GIT-91
 			outputs := map[string]any{}
 			maps.Copy(outputs, r.Outputs)
-			all, _ := outputs["commits"].([]any)
-			outputs["commits"], r.Outputs = append(slices.Clone(all), u.branch.Commit), outputs
+			if all, _ := outputs["commits"].([]any); !slices.Contains(build.Pushed(r), u.branch.Commit) {
+				outputs["commits"] = append(slices.Clone(all), u.branch.Commit)
+			}
+			if outputs["commit"] != nil { // the server can have come back older than the last push, and is right (COPIES-7)
+				outputs["commit"] = u.branch.Commit
+			}
+			r.Outputs = outputs
 		}
 		if u.answered() {
 			r.Known, r.Needs, r.Uses = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs, uses(r, u.Needs, records)
