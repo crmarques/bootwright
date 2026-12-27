@@ -104,12 +104,17 @@ func contextDelete(s *session) error {
 	for _, unit := range shortNames(units) {
 		lost = append(lost, "the ownership of "+unit+", which stays as it is")
 	}
+	if c != nil {
+		lost = append(lost, s.lostCopies(c)...)
+	}
 	if err := s.allowLoss(name, lost); err != nil {
 		return err
 	}
+	s.changed = name
 	if err := s.store().Delete(s.ctx, name, id, units, abandon); err != nil {
 		return err
 	}
+	_ = os.RemoveAll(s.Host.Private(name)) // no later command of this context does it
 	s.done(map[string]any{"context": name}, "The context "+name+" is deleted.", nothingLeft)
 	return nil
 }
@@ -177,6 +182,7 @@ func importContext(s *session) error {
 		}
 		return operatorsPath(err, repository)
 	}
+	s.changed = c.Name
 	said := "The context " + c.Name + " is here, without any state."
 	if state.Number > 0 {
 		said = fmt.Sprintf("The context %s is here, with the input of state %d, commit %.12s.", c.Name, state.Number, state.Commit)

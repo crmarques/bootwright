@@ -79,6 +79,7 @@ type session struct {
 
 	context *store.Context // of a command that needs one
 	writer  *store.Writer  // the same, for one that changes it
+	changed string         // the name of a context that this command made or deleted
 	atEnd   []func()
 
 	result any       // of `-o json`
@@ -106,6 +107,7 @@ func (p Program) Run(ctx context.Context, args []string) int {
 	for _, end := range slices.Backward(s.atEnd) {
 		end()
 	}
+	s.keepTimer(err)
 	return s.finish(err)
 }
 

@@ -55,6 +55,21 @@ func enter(root string, line []string) error {
 			}
 		}
 	}
+	// The timer of the copies must reach neither systemd nor its folders here.
+	quiet := root + "/run/quiet"
+	if err := os.WriteFile(quiet, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		return err
+	}
+	for _, name := range []string{"/usr/bin/systemctl", "/usr/sbin/restorecon"} {
+		if err := unix.Mount(quiet, root+name, "", unix.MS_BIND, ""); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	for _, folder := range []string{"/etc/systemd/system", "/usr/local"} {
+		if err := unix.Mount("tmpfs", root+folder, "tmpfs", 0, "mode=755"); err != nil {
+			return fmt.Errorf("%s: %w", folder, err)
+		}
+	}
 	if err := errors.Join(unix.Chroot(root), os.Chdir("/")); err != nil {
 		return err
 	}
@@ -275,6 +290,7 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 		t.Errorf("%q", out)
 	}
 
+	p.want("context fetch --context demo", 0, "The context demo has no platform repository yet") // as the timer starts it
 	p.want("plan --only StorageCluster/stroe", 2, "cli.unknown", "did you mean StorageCluster/store?")
 	if only := p.want("plan --only ArtifactServer/media", 0, "Machine/controller", "2 of 2 units are not done"); strings.Contains(only, "store-01") {
 		t.Error(only)

@@ -103,6 +103,7 @@ func status(s *session) error {
 	ends := endings(ring, time.Now().Add(soon))
 	result := map[string]any{"context": c.Name, "repository": c.Repository, "commit": commit, "state": state, "running": running,
 		"done": done, "open": open, "handedOver": handedOver, "ends": ends, "next": next}
+	showCopies, copiesErr := s.showCopies(records, result)
 	s.show(result, func(w io.Writer) {
 		fmt.Fprintf(w, "Context %s\nInput repository %s, commit %.12s (%s)\nUnits: %d done, %d not done.\n",
 			c.Name, c.Repository, cmp.Or(commit, "none"), state, done, len(open.list))
@@ -110,10 +111,11 @@ func status(s *session) error {
 		if len(handedOver) > 0 {
 			fmt.Fprintf(w, "\nGit owns: %s\n", strings.Join(handedOver, ", "))
 		}
+		showCopies(w)
 		ends.write(w, "These logins and certificates end soon:")
 		fmt.Fprintf(w, "\nNext: %s\n", next)
 	})
-	return errors.Join(recordsErr, headErr, statesErr, ringErr, inputErr)
+	return errors.Join(recordsErr, headErr, statesErr, ringErr, inputErr, copiesErr)
 }
 
 // declaredUnits names the units of a commit that was used. Its state does not say what `destroy` removed since then.
