@@ -61,10 +61,14 @@ def main():
         for part in ("extensions", "addons"):
             if name.startswith(f"specs/{part}/") and not name.endswith(f"{part}/README.md") and f"]({name[len(f'specs/{part}/'):]})" not in specs[f"specs/{part}/README.md"]:
                 problems.append(f"specs/{part}/README.md: no link to {name}")
-    for item, names in {**rules, **codes}.items():
+    decided = collections.defaultdict(list)
+    for name, text in notes.items():
+        if "/decisions/" in name:
+            for item in re.findall(r"^\| (DEC-\d+) \|", text, re.M):
+                decided[item].append(name)
+    for item, names in {**rules, **codes, **decided}.items():
         if len(names) > 1:
             problems.append(f"{item} is defined twice: {', '.join(names)}")
-    decided = {d for name, text in notes.items() if "/decisions/" in name for d in re.findall(r"^\| (DEC-\d+) \|", text, re.M)}
 
     for name, text in texts.items():
         body, path = plain(text), HERE / name
