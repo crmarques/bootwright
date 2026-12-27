@@ -1,0 +1,30 @@
+apiVersion: operator.openshift.io/v1
+kind: IngressController
+metadata:
+  name: {{ .Values.name | quote }}
+  namespace: openshift-ingress-operator
+
+spec:
+  domain: {{ .Values.domain | quote }}
+  replicas: {{ int .Values.replicas }}
+
+  # The Secret in `openshift-ingress`. It never goes to Git.
+  defaultCertificate:
+    name: {{ .Values.name | quote }}
+
+  endpointPublishingStrategy:
+    type: LoadBalancerService
+
+    loadBalancer:
+      scope: External
+      dnsManagementPolicy: Unmanaged
+
+  routeSelector:
+    matchLabels:
+      {{- toYaml .Values.routeLabels | nindent 6 }}
+  {{- with .Values.namespaceLabels }}
+
+  namespaceSelector:
+    matchLabels:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}

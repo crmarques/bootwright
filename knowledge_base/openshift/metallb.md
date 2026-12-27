@@ -25,12 +25,20 @@
 - A pod with a second network in the same subnet as the address cannot reach it from the
   same node.
 - The address must be no node, no virtual IP of the cluster and not in a DHCP range.
-  Nothing checks this.
+  With `networkRef`, `validate` compares a pool with what the input names (NETWORKS-46).
+  Nothing knows a DHCP range.
+- The answer to a client in another network leaves by the default route of the node. A
+  firewall between the segments sees half of the connection and drops it.
+- With `serviceAllocation`, a pool gives an address by itself only to a service that
+  fits one entry of `serviceSelectors`, in a namespace that `namespaces` or
+  `namespaceSelectors` name. A list that is absent excludes nothing.
+- Two clusters with the same address both answer, and nothing reports it.
 
 ## What it is not for
 
 Not for `api`, `api-int` and the default ingress: they are needed before MetalLB exists.
 An `IngressController` of your own gets an address when `serviceSelectors` fits the
 label `ingresscontroller.operator.openshift.io/owning-ingresscontroller` of its Service.
+The add-on `ingress-controller` makes such a controller. It cannot name a pool itself.
 
 Red Hat names bare metal, vSphere, IBM Z and Power as supported, not KubeVirt guests.

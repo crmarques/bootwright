@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ingress-controller
+description: One more ingress controller, with an address of its own.
+type: application
+version: 1.0.0

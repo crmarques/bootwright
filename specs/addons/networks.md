@@ -1,8 +1,9 @@
 # Networks of a cluster
 
 - **Area:** `cluster-addons` (rules `CLUSTER-ADDONS-n`, `PACKAGES-48`)
-- **Owns:** The add-ons `nmstate`, `node-networks`, `secondary-networks`, `guest-bridge`
-  and `metallb`: what they change on a running cluster, and what proves it
+- **Owns:** The add-ons `nmstate`, `node-networks`, `secondary-networks`, `guest-bridge`,
+  `metallb` and `ingress-controller`: what they change on a running cluster, and what
+  proves it
 - **Related:** [add-ons](../gitops/addons.md),
   [operators](../extensions/openshift/operators.md), [networks of the
   input](../infra/networks.md), [OpenShift install](../extensions/openshift/install.md)
@@ -80,6 +81,16 @@ add-on has to change a live interface.
 - **CLUSTER-ADDONS-27** A pool with `shared: true` MUST have a `networkRef`, and
   `autoAssign: false` or a `serviceAllocation`. Otherwise every service of both clusters
   takes its addresses by itself, and two clusters answer for the same one.
+
+### More ingress controllers
+
+- **CLUSTER-ADDONS-31** `ingress-controller` MUST add an `IngressController` that serves
+  only routes with all `routeLabels`, and with `namespaceLabels` only those in namespaces
+  with all of these. It MUST NOT change the one with the name `default`.
+- **CLUSTER-ADDONS-32** The step `answers` MUST be done only when the controller is
+  `Available`, its Service has an address of `addressPool`, and exactly `address` when
+  that is given, and port 443 there shows the certificate of `tls` for a name of
+  `domain`. An address of another pool ends the step at once.
 
 ## Kinds
 

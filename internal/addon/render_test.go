@@ -292,7 +292,7 @@ func shipped(t *testing.T, set *definition.Set, about *definition.Addon, program
 // cases renders the values in `tests/render.yaml` of an add-on, and compares the objects of the step with those there.
 // With `refused`, the schema of a value or the chart must refuse them, with this text.
 //
-// Proves: CLUSTER-ADDONS-26, CLUSTER-ADDONS-27
+// Proves: CLUSTER-ADDONS-26, CLUSTER-ADDONS-27, CLUSTER-ADDONS-29, CLUSTER-ADDONS-30, CLUSTER-ADDONS-31
 func cases(t *testing.T, r *addon.Run) {
 	data, err := fs.ReadFile(r.Addon.Files, "tests/render.yaml")
 	if errors.Is(err, fs.ErrNotExist) {

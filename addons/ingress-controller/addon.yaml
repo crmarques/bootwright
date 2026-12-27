@@ -1,0 +1,121 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: ingress-controller
+
+spec:
+  description: >-
+    Adds one more ingress controller to the cluster, with a domain, an address and a
+    certificate of its own, for example for the applications of another segment.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - loadBalancer
+
+  # One binding for each controller.
+  repeatable: true
+
+  inputs:
+    values:
+      - name: name
+        type: string
+        description: >-
+          The name of the controller. Its Service has the name `router-<name>`.
+        schema:
+          type: string
+          pattern: ^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$
+
+          if:
+            const: default
+
+          then: false
+          x-message: >-
+            `default` is the controller of the cluster itself. Take another name
+            (CLUSTER-ADDONS-31)
+
+      - name: domain
+        type: string
+        description: >-
+          The domain of its routes. No other controller has it, and DNS leads every name
+          below it to the address of this one.
+        schema:
+          type: string
+          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$
+
+      - name: replicas
+        type: integer
+        description: How many pods answer. With one, a restart of its node is an outage.
+        default: 2
+        schema:
+          type: integer
+          minimum: 1
+
+      - name: routeLabels
+        type: object
+        description: It serves only routes that have all these labels.
+        schema:
+          type: object
+          minProperties: 1
+
+          additionalProperties:
+            type: string
+
+      - name: namespaceLabels
+        type: object
+        required: false
+        description: >-
+          Labels of namespaces. With them, it serves only routes in namespaces that have
+          all of them.
+        schema:
+          type: object
+          minProperties: 1
+
+          additionalProperties:
+            type: string
+
+      - name: addressPool
+        type: string
+        description: >-
+          The pool of `metallb` that gives the address. The `serviceSelectors` of this
+          pool must fit the Service of the controller.
+
+      - name: address
+        type: string
+        required: false
+        description: >-
+          The exact address, when DNS names it before the controller is there. The pool
+          then holds only this one.
+
+    secrets:
+      - name: tls
+        type: tlsCertificate
+        description: >-
+          The certificate for routes that bring none of their own, usually for
+          `*.<domain>`.
+
+  flow:
+    - name: credentials
+      secrets:
+        - input: tls
+          namespace: openshift-ingress
+          nameFrom: name
+
+    - name: controller
+      k8s:
+        values:
+          - name
+          - domain
+          - replicas
+          - routeLabels
+          - namespaceLabels
+
+    - name: answers
+      program:
+        path: check-controller.py
+      timeout: 20m
+
+  delivers:
+    - capability: ingressController

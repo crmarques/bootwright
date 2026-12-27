@@ -1,0 +1,94 @@
+# What the chart makes of the values. The tests of `internal/addon` render each case.
+- case: some routes of the whole cluster
+  step: controller
+
+  values:
+    name: guests
+    domain: guests.example.test
+    addressPool: guests
+
+    routeLabels:
+      segment: guests
+
+  objects:
+    - apiVersion: operator.openshift.io/v1
+      kind: IngressController
+      metadata:
+        name: guests
+        namespace: openshift-ingress-operator
+
+      spec:
+        domain: guests.example.test
+        replicas: 2
+
+        defaultCertificate:
+          name: guests
+
+        endpointPublishingStrategy:
+          type: LoadBalancerService
+
+          loadBalancer:
+            scope: External
+            dnsManagementPolicy: Unmanaged
+
+        routeSelector:
+          matchLabels:
+            segment: guests
+
+- case: some routes of some namespaces
+  step: controller
+
+  values:
+    name: guests
+    domain: guests.example.test
+    replicas: 1
+    addressPool: guests
+    address: 198.51.100.80
+
+    routeLabels:
+      segment: guests
+
+    namespaceLabels:
+      tenant: shop
+
+  objects:
+    - apiVersion: operator.openshift.io/v1
+      kind: IngressController
+      metadata:
+        name: guests
+        namespace: openshift-ingress-operator
+
+      spec:
+        domain: guests.example.test
+        replicas: 1
+
+        defaultCertificate:
+          name: guests
+
+        endpointPublishingStrategy:
+          type: LoadBalancerService
+
+          loadBalancer:
+            scope: External
+            dnsManagementPolicy: Unmanaged
+
+        routeSelector:
+          matchLabels:
+            segment: guests
+
+        namespaceSelector:
+          matchLabels:
+            tenant: shop
+
+- case: the controller of the cluster itself
+  step: controller
+
+  values:
+    name: default
+    domain: guests.example.test
+    addressPool: guests
+
+    routeLabels:
+      segment: guests
+
+  refused: is the controller of the cluster itself

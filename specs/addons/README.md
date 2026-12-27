@@ -11,6 +11,7 @@ is a folder `addons/<name>/` with its own `README.md`. An operator can put more 
 | `secondary-networks` | Outside networks for selected namespaces | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
 | `guest-bridge` | A bridge of the nodes for virtual machines of one namespace | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
 | `metallb` | Addresses for services of the type `LoadBalancer` | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
+| `ingress-controller` | One more ingress controller, with its own domain, address and certificate | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
 | `cert-manager` | Certificates | `KubernetesCluster` (`openshift`) | None of its own |
 | `openshift-virtualization` | Virtual machines on the cluster | `KubernetesCluster` (`openshift`) | [kubevirt](../extensions/kubevirt/kubevirt.md) |
 | `fdf-external-ceph` | Storage classes from a Ceph cluster of the same input | `KubernetesCluster` (`openshift`) | [data-foundation](data-foundation.md) |
