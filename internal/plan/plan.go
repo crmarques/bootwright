@@ -63,7 +63,7 @@ type Record struct {
 	HandedOver bool              // Git owns it
 	Offered    bool              // an engine that was not finished can have it already
 	Made       string            // another one for each try, and for each time that it was connected again
-	Uses       map[string]string // of each unit that it needs, what Made was when this one ended well
+	Uses       map[string]string // of each unit that it needs, what Made was when this one ended well, or was captured with it
 }
 
 // Old gives the input of a former commit. The caller remembers what it loaded.

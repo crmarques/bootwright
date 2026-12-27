@@ -35,7 +35,7 @@ type Record struct {
 	Owner      string            `json:"owner"`               // the mark that the thing carries
 	Needs      []string          `json:"needs,omitempty"`     // the units that it needs, for the order of `destroy`
 	Made       string            `json:"made,omitempty"`      // a random name: each new try has another one, and each time that it was connected again
-	Uses       map[string]string `json:"uses,omitempty"`      // of each unit that it needs, its Made of the time when this one ended well
+	Uses       map[string]string `json:"uses,omitempty"`      // of each unit that it needs, its Made of the time when this one ended well, or was captured with it
 	Facts      map[string]any    `json:"facts,omitempty"`     // what other units read from it; a number is a json.Number
 	Outputs    map[string]any    `json:"outputs,omitempty"`   // what its calls gave, without secret values
 	Secrets    []string          `json:"secrets,omitempty"`   // the names in the keyring of what it gave

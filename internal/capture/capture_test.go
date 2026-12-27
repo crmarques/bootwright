@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 )
 
@@ -560,6 +561,45 @@ func TestAMemberComesAndGoes(t *testing.T) {
 			t.Errorf("apply builds %q: %v", again, err)
 		}
 	}
+}
+
+// The input gives a finished add-on two more needs, and `capture` accepts that. One stands, and the add-on stands with it.
+// The other one was never built. An old need that is new waits as before.
+//
+// Proves: BUILD-21, CAPTURE-7, CONTEXT-19
+func TestANeedThatWasCapturedIsConnectedLater(t *testing.T) {
+	t.Parallel()
+	const on = " on KubernetesCluster/west"
+	const consumer, probe, storage = "AddonBinding/consumer" + on, "AddonBinding/probe" + on, "AddonBinding/storage" + on
+	w := newWorld(t)
+	w.Commit()
+	_, err := w.apply(t.Context())
+	w.Must(err)
+	again := func(unit string) { // as after a loss and a new build
+		w.Must(w.do(t.Context(), "apply", func(o *work) error {
+			r := w.records()[unit]
+			r.Made = "another one"
+			return o.Writer.Put(r)
+		}))
+	}
+	waits := func(want ...string) {
+		t.Helper()
+		if got := plan.Connects(build.Known(w.records()))[consumer]; !slices.Equal(got, want) {
+			t.Errorf("the consumer waits for %q, not for %q", got, want)
+		}
+	}
+	waits()
+	again(probe)
+	files := map[string]string{}
+	withCache(files)
+	write(w, w.path("input"), cacheFile, strings.Replace(files[cacheFile], "      - hub\n", "", 1))
+	w.edit("input-files/addons/consumer.yaml", "  gitOps:\n", "  dependsOn:\n    - storage\n    - cache\n\n  gitOps:\n")
+	w.Commit()
+	_, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	waits(cacheOnWest, probe)
+	again(storage)
+	waits(cacheOnWest, probe, storage)
 }
 
 // The first try of a cluster fails. Somebody gives one of its machines to a finished cluster with the tools of the vendor,

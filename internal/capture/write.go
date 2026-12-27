@@ -56,7 +56,7 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 			outputs["commits"], r.Outputs = append(slices.Clone(all), u.branch.Commit), outputs
 		}
 		if u.answered() {
-			r.Known, r.Needs = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs
+			r.Known, r.Needs, r.Uses = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs, uses(r, u.Needs, records)
 		}
 		if !reflect.DeepEqual(r, records[u.ID]) {
 			if err := w.Put(r); err != nil {
@@ -65,6 +65,22 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 		}
 	}
 	return state, nil
+}
+
+// uses gives what a unit uses with other needs. It stands with a need that is new to it, so it uses the one of now, or none
+// when nobody has built that yet. For every other one it still says which one that was (BUILD-21).
+func uses(r store.Record, needs []string, records map[string]store.Record) map[string]string {
+	if len(needs) == 0 {
+		return nil // as it was read, so that nothing is written for it
+	}
+	all := map[string]string{}
+	for _, need := range needs {
+		made, known := r.Uses[need]
+		if all[need] = made; !known {
+			all[need] = records[need].Made
+		}
+	}
+	return all
 }
 
 func last(is bool) int {
