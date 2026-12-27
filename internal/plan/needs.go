@@ -24,7 +24,7 @@ func (n *needs) work() {
 		n.binding(n.unit.Run)
 	} else {
 		n.fields(n.unit.Object)
-		n.capabilities(n.unit.Object)
+		n.capabilities(n.unit.Object.Needs)
 	}
 	n.handOver()
 	n.unit.Needs = slices.Sorted(maps.Keys(n.found))
@@ -55,10 +55,12 @@ func (n *needs) fields(o *input.Object) {
 func (n *needs) object(o *input.Object) {
 	switch {
 	case o.Kind.Name == "AddonBinding":
-		for _, run := range n.model.Runs {
-			if run.Binding == o && (n.unit.Target == nil || n.unit.Target == run.Target) {
-				n.add(run.ID())
-			}
+		targets := []*input.Object{n.unit.Target}
+		if n.unit.Target == nil {
+			targets = n.model.Targets(o)
+		}
+		for _, target := range targets {
+			n.runs(o, target)
 		}
 	case o.Built():
 		n.add(o.ID())
@@ -69,21 +71,25 @@ func (n *needs) object(o *input.Object) {
 		}
 		n.add(n.givers[o])
 		n.fields(o)
-		n.capabilities(o)
+		n.capabilities(o.Needs)
 	}
 }
 
-// capabilities follows each field with `x-capability-on`.
-func (n *needs) capabilities(o *input.Object) {
-	for _, need := range o.Needs {
-		n.capability(need.Capability, need.On)
+// runs adds those of a binding for a target: for a workload, those on all members (GROUPS-5).
+func (n *needs) runs(binding, target *input.Object) {
+	for _, run := range n.model.RunsFor(binding, target) {
+		n.add(run.ID())
 	}
 }
 
-func (n *needs) capability(name string, on *input.Object) {
-	for _, run := range n.model.RunsOn(on) {
-		if run.Addon.Provides(name) {
-			n.add(run.ID())
+// capabilities follows each field with `x-capability-on`, and `requires`. For a group, every add-on that delivers the
+// capability on it or on a member counts (GROUPS-4).
+func (n *needs) capabilities(needs []input.Need) {
+	for _, need := range needs {
+		for _, run := range n.model.Runs {
+			if run.Addon.Provides(need.Capability) && (run.Target == need.On || slices.Contains(need.On.StandsFor(), run.Target)) {
+				n.add(run.ID())
+			}
 		}
 	}
 }
@@ -93,7 +99,7 @@ func (n *needs) binding(run *input.Run) {
 	n.object(run.Target)
 	for _, in := range run.Inputs {
 		if in.From != nil {
-			n.add(in.From.ID())
+			n.runs(in.From.Binding, run.Target)
 		}
 		for _, o := range in.Objects() {
 			n.object(o)
@@ -103,25 +109,27 @@ func (n *needs) binding(run *input.Run) {
 	for _, name := range others {
 		n.object(n.model.Object("AddonBinding", name.(string)))
 	}
-	for _, capability := range run.Addon.Requires {
-		n.capability(capability, run.Target)
-	}
+	n.capabilities(run.Needs())
 }
 
 // handOver is the order at the end: every add-on, then every repository, then the engines. An engine cannot stand without
 // the repositories that its applications read, and it waits until every add-on of its cluster is done. What failed on
-// another cluster holds up nothing. That a GitServer waits for its add-on comes from its field.
+// another cluster holds up nothing. A workload counts on every member, which may have to take it over (GROUPS-9). That a
+// GitServer waits for its add-on comes from its field.
 func (n *needs) handOver() {
 	u := n.unit
 	switch u.Object.Kind.Name {
 	case "GitRepository":
 		for _, run := range n.model.Runs {
-			if run.Target.Kind.Name == "KubernetesCluster" {
+			if run.Target.StandsFor()[0].Kind.Name == "KubernetesCluster" {
 				u.After = append(u.After, run.ID())
 			}
 		}
 	case "GitOpsEngine":
-		for _, run := range n.model.RunsOn(u.Target) {
+		for _, run := range n.model.Runs {
+			if !run.On(u.Target) {
+				continue
+			}
 			u.Awaits = append(u.Awaits, run.ID())
 			if repository := Repository(n.model, run); repository != nil {
 				n.object(repository)

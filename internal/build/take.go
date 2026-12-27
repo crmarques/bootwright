@@ -187,7 +187,7 @@ func (t *try) unchanged(ctx context.Context, begun string) error {
 		e.Next = "Bring this commit back into the input repository, for example from another clone."
 		return caused(ctx, e)
 	}
-	changes, folders := t.Changes(before.model), []string{}
+	changes, folders := t.Changes(before.model, false), []string{}
 	if t.Object.Kind.Name == "GitRepository" {
 		folders = append(folders, "gitops-repos/"+t.Object.Name)
 	} else if t.Run != nil {

@@ -225,7 +225,10 @@ func usedByGit(records map[string]Record) map[string]bool {
 	for run, r := range records {
 		_, target, _ := strings.Cut(run, " on ")
 		for id, engine := range records {
-			if !r.HandedOver || !strings.HasPrefix(id, "GitOpsEngine/") || !strings.HasSuffix(id, " on "+target) {
+			_, on, _ := strings.Cut(id, " on ")
+			// The needs of a workload name the members of its time.
+			member := strings.HasPrefix(target, "ClusterGroup/") && slices.Contains(r.Needs, on)
+			if !r.HandedOver || !strings.HasPrefix(id, "GitOpsEngine/") || on != target && !member {
 				continue
 			}
 			used[id] = true
@@ -253,19 +256,24 @@ func lock(u *Unit, r Record, old Old) fail.List {
 		e.Detail = []string{"This version of Bootwright cannot read the input of the commit " + r.Commit + ": " + err.Error()}
 		return fail.List{e}
 	}
-	if e.Detail = u.Changes(before); e.Detail == nil { // only the definitions of this version differ
+	if e.Detail = u.Changes(before, r.HandedOver); e.Detail == nil { // only the definitions of this version differ
 		return nil
 	}
 	return fail.List{e}
 }
 
-// Changes names each field in which the input of the unit is not the one that a former input has for it.
-func (u *Unit) Changes(before *input.Model) (lines []string) {
+// Changes names each field in which the input of the unit is not the one that a former input has for it. inGit says that Git
+// owns the unit.
+func (u *Unit) Changes(before *input.Model, inGit bool) (lines []string) {
 	recorded := map[string]any{}
 	if former := Find(before, u.ID); former != nil {
 		recorded = former.Input
 	}
-	for _, c := range input.Changes(recorded, u.Input) {
+	changes := input.Changes(recorded, u.Input)
+	if inGit {
+		changes = input.WithoutPrimary(changes)
+	}
+	for _, c := range changes {
 		lines = append(lines, fmt.Sprintf("%s %s: it was %s and is %s", c.Object, c.Path, text(c.Old), text(c.New)))
 	}
 	return lines
@@ -291,7 +299,7 @@ func (p *Plan) extend(m *input.Model, records map[string]Record) {
 			continue
 		}
 		for _, u := range p.Units {
-			engine := u.Object.Kind.Name == "GitOpsEngine" && u.Target == run.Target
+			engine := u.Object.Kind.Name == "GitOpsEngine" && run.On(u.Target)
 			anew := u.Action != Skip && u.Action != Extend
 			if u.Object != repository && !engine || r.Done && r.HandedOver && !anew {
 				continue
