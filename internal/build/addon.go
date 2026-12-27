@@ -140,6 +140,13 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 			}
 			return nil, fail.New("secrets.value-missing", "The keyring has no value `%s`.", name)
 		},
+		New: func(name string) bool {
+			from, key := t.Run.Inputs[name].From, secretName(t.Run, name)
+			return slices.ContainsFunc(t.New, func(unit string) bool {
+				r, _ := t.record(unit)
+				return from != nil && from.ID() == unit || slices.Contains(r.Secrets, key)
+			})
+		},
 	}, nil
 }
 

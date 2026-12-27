@@ -51,6 +51,8 @@ type Keeper struct {
 	// Secret gives the parts of a secret input, or of a secret output of an earlier step. Only Input, or Step and
 	// Output, count.
 	Secret func(from definition.PlacedSecret) (map[string][]byte, error)
+	// New says for Connect whether the value of a secret input comes from a unit that is new (BUILD-22).
+	New func(input string) bool
 }
 
 // Program is one call of a program step. The caller adds the login of the cluster, the objects, the Secrets and the

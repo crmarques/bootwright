@@ -75,6 +75,7 @@ type world struct {
 	answer string       // of `read` of the program
 	agreed []kube.Ref   // what the operator accepted to lose
 	lost   [][]kube.Ref // what a run said that it takes away
+	news   []string     // the secret inputs with a value of a new unit
 
 	effects int // so far: writes to the cluster and to the record, and calls of programs
 	cutAt   int // the process dies right after this effect, before it knows how it ended
@@ -219,6 +220,7 @@ func (w *world) keeper() addon.Keeper {
 			}
 			return nil, fmt.Errorf("nobody has the secret %+v", from)
 		},
+		New: func(input string) bool { return slices.Contains(w.news, input) },
 	}
 }
 

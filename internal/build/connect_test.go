@@ -289,6 +289,39 @@ func TestAValueOfTheOperatorStaysWhenItsUnitIsConnected(t *testing.T) {
 	}
 }
 
+// The pool of the volumes is built again, and the user of the object store is not. So the probe is connected again, and its
+// login has no news. An administrator has changed that one since, and keeps what they made.
+//
+// Proves: BUILD-22
+func TestASecretWithoutNewsStaysAsItIs(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.build()
+	login := kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "probe", Name: "login"}
+	changed := w.APIs["west"].Get(login)
+	changed["data"].(in)["password"] = base64.StdEncoding.EncodeToString([]byte("of the administrator"))
+	w.APIs["west"].Put(changed)
+	w.Write(func(writer *store.Writer) error {
+		r := w.record("StoragePool/volumes")
+		r.Made = "another one"
+		return writer.Put(r)
+	})
+	if got := w.connects(); !slices.Contains(got, probeOnWest) || slices.Contains(got, "ObjectUser/user") {
+		t.Fatalf("`plan` connects %q", got)
+	}
+	w.APIs["west"].Writes = nil
+	w.build()
+	if got := kube.Text(w.APIs["west"].Get(login), "data.password"); got != kube.Text(changed, "data.password") {
+		t.Errorf("the password is %q now", got)
+	}
+	if writes := strings.Join(w.APIs["west"].Writes, "\n"); strings.Contains(writes, "Secret/login") || !strings.Contains(writes, "Secret/token in consumer") {
+		t.Errorf("it writes: %s", writes)
+	}
+	if left := w.connects(); left != nil {
+		t.Errorf("these still wait: %q", left)
+	}
+}
+
 // Only a part of the platform is wanted now. The rest waits for a command that takes it.
 //
 // Proves: BUILD-5, BUILD-21

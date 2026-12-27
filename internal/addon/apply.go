@@ -69,14 +69,14 @@ func (r *Run) Apply(ctx context.Context, k Keeper) (map[string]any, error) {
 	return r.Given(outputs), t.drop(ctx, applied, false)
 }
 
-// Connect makes the links of a finished add-on once more: it runs its programs and places its Secrets, each step behind the
-// one before it (BUILD-22). Git or a person can have changed what a `k8s` step applied. So it only waits until that is
-// ready. It gives the same as Apply.
+// Connect makes the links of a finished add-on once more: it runs its programs and places the Secrets that can have a new
+// value, each step behind the one before it (BUILD-22). Git or a person can have changed all else. So it only waits until
+// that is ready. It gives the same as Apply.
 func (r *Run) Connect(ctx context.Context, k Keeper) (map[string]any, error) {
 	t, outputs := &try{r, k, true, slices.Clone(r.Last.Objects), map[string][]kube.Ref{}}, map[string]map[string]any{}
 	for _, s := range r.Addon.Flow {
 		err := within(ctx, s, func(ctx context.Context) (err error) {
-			if s.K8s != nil {
+			if s.Program == nil && len(t.toWrite(s)) == 0 {
 				return t.wait(ctx, s, t.checks(s))
 			}
 			outputs[s.Name], err = t.step(ctx, s)
@@ -145,6 +145,11 @@ func (r *Run) toPlace(s *definition.Step) []definition.PlacedSecret {
 		}
 	}
 	return all
+}
+
+// toWrite gives those of toPlace that this try writes. For a finished add-on, they come from a step of it or from a new unit.
+func (t *try) toWrite(s *definition.Step) []definition.PlacedSecret {
+	return slices.DeleteFunc(t.toPlace(s), func(p definition.PlacedSecret) bool { return t.stands && p.Input != "" && !t.New(p.Input) })
 }
 
 func namespace(name string) kube.Ref {
@@ -305,7 +310,7 @@ var kubernetesTypes = map[string]string{"usernamePassword": "kubernetes.io/basic
 func (t *try) placed(ctx context.Context, s *definition.Step) ([]kube.Object, error) {
 	var spaces, objects []kube.Object
 	asked := map[string]bool{}
-	for _, p := range t.toPlace(s) {
+	for _, p := range t.toWrite(s) {
 		if ref := namespace(p.Namespace); !asked[p.Namespace] {
 			asked[p.Namespace] = true
 			live, err := t.get(ctx, ref)

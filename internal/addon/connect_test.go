@@ -16,7 +16,8 @@ func (w *world) connect(ctx context.Context) (map[string]any, error) {
 	return w.run().Connect(ctx, w.keeper())
 }
 
-// A finished add-on runs its programs and places its Secrets again. What it applied belongs to Git, or to a person, by now.
+// A finished add-on runs its programs again, and places the Secrets with a new value. All else belongs to Git, or to a
+// person, by now.
 //
 // Proves: ADDONS-34, BUILD-22, BUILD-23
 func TestConnect(t *testing.T) {
@@ -46,6 +47,17 @@ func TestConnect(t *testing.T) {
 	w.api.Writes, w.calls = nil, nil
 	again, err := w.connect(t.Context())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(again) != fmt.Sprint(outputs) || !slices.Equal(w.calls, []string{"program"}) || !slices.Equal(w.api.Writes, []string{"apply Secret/token in sample"}) {
+		t.Errorf("without a new login: outputs %v, calls %v, writes %v", again, w.calls, w.api.Writes)
+	}
+	if fmt.Sprint(w.record) != record || !maps.Equal(before, w.state()) {
+		t.Errorf("without a new login, the record is %v and the cluster has %v", w.record, w.state())
+	}
+
+	w.api.Writes, w.calls, w.news = nil, nil, []string{"login"}
+	if again, err = w.connect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if fmt.Sprint(again) != fmt.Sprint(outputs) || !slices.Equal(w.calls, []string{"program"}) || !slices.Equal(w.api.Writes, []string{"apply Secret/login in sample", "apply Secret/token in sample"}) {
@@ -85,7 +97,7 @@ func TestInterruptConnectAnywhere(t *testing.T) {
 	t.Parallel()
 	whole := newWorld(t)
 	whole.mustApply()
-	whole.effects = 0
+	whole.effects, whole.news = 0, []string{"login"}
 	if _, err := whole.connect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +110,7 @@ func TestInterruptConnectAnywhere(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
 			w.mustApply()
+			w.news = whole.news
 			w.api.Remove(kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "sample", Name: "token"})
 			w.cutRun(n, w.connect)
 			if _, err := w.connect(t.Context()); err != nil {
