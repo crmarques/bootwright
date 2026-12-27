@@ -52,7 +52,9 @@ func (p *Place) Room() (private, large string, remove func() error, err error) {
 	}
 	for _, folder := range []string{filepath.Dir(p.Large), p.Large, r.large} {
 		if err := os.Mkdir(folder, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-			return "", "", nil, errors.Join(err, r.remove())
+			err = errors.Join(err, r.remove())
+			_ = os.Remove(p.Private) // only when it is empty: for a context that is gone, no later command does it
+			return "", "", nil, err
 		}
 	}
 	return r.private, r.large, r.remove, nil

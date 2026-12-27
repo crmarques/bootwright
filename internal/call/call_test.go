@@ -579,6 +579,9 @@ func TestRoom(t *testing.T) {
 	if _, _, _, err := p.Room(); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("a context that is gone comes back:", err)
 	}
+	if _, err := os.Stat(p.Private); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the folder in memory of a context that is gone stays:", err)
+	}
 	if err := os.Mkdir(filepath.Dir(filepath.Dir(p.Large)), 0o700); err != nil {
 		t.Fatal(err)
 	}
