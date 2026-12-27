@@ -2,8 +2,8 @@
 // writes their records. specs/lifecycle/build.md, destroy.md and safety.md say what must hold, and the tables of flows
 // and removals are in specs/core/calls.md. The package prints nothing and asks nothing.
 //
-// Look and LookAway find out what a command does and change nothing. Apply and Destroy then do it. A Builder without a
-// Writer changes nothing at all.
+// Look and LookAway find out what a command does and change nothing but the copies. Apply and Destroy then do it. A Builder
+// without a Writer changes nothing on the platform.
 //
 // The Notes of Look hold what will stop a unit, such as a machine that is on, why an earlier try gets lost, each service of
 // others that gives no answer, and each value of the operator that stays: `apply` still builds the others.

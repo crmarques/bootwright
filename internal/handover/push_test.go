@@ -260,7 +260,7 @@ func TestPushOnTopOfTheCopy(t *testing.T) {
 		for name, text := range captured {
 			base[name] = &fstest.MapFile{Data: []byte(text), Mode: map[bool]fs.FileMode{true: 0o755}[name == "tool.sh"]}
 		}
-		p.Base, p.Copy, p.Copies = base, copied, copies
+		p.Base, p.Copy, p.Copies, p.First = base, copied, copies, true
 		p.Parts["a/common/one"] = map[string][]byte{"a/common/one/x.yaml": []byte("own: changed")}
 		return p
 	}
@@ -297,31 +297,52 @@ func TestPushOnTopOfTheCopy(t *testing.T) {
 		t.Errorf("the history is %v", history)
 	}
 
-	// Nobody knows this branch any more, but it goes on from the copy.
+	// Nobody knows this branch any more, but it holds exactly the content. With one more commit it is no copy.
 	s.pushes, known = 0, nil
-	if same := mustPush(t, s.repository(), more(&known)); same != commit || s.pushes != 0 {
-		t.Errorf("got %s after %d pushes", same, s.pushes)
-	}
-	s.person("later.txt", "somebody goes on")
-	if same := mustPush(t, s.repository(), more(&known)); same != s.head() || s.pushes != 0 || len(known) != 0 {
+	if same := mustPush(t, s.repository(), more(&known)); same != commit || s.pushes != 0 || !slices.Equal(known, []string{commit}) {
 		t.Errorf("got %s after %d pushes, announced %v", same, s.pushes, known)
 	}
-
-	// The server was brought back from a backup that is older than the copy.
-	s = startServer(t)
-	s.git(s.folder, "fetch", "--quiet", lost.folder, oldest+":refs/heads/main")
+	s.person("later.txt", "somebody goes on")
+	theirs := s.head()
+	known = nil
 	_, err = s.repository().Push(ctx, more(&known))
-	if wantCode(t, err, "handover.not-empty"); s.head() != oldest || len(known) != 0 {
+	if wantCode(t, err, "handover.not-empty"); s.head() != theirs || len(known) != 0 {
 		t.Errorf("there was an effect: %s, %v", s.head(), known)
+	}
+
+	// The input has other content now, and on the server stands the copy. The first commit changes, adds and removes, but
+	// not in the folder of a run that stands. A file can stand where a folder was.
+	for _, stands := range [][]string{nil, {"a/common/one", "a/clusters/west/one/kustomization.yaml", "never/there"}} {
+		s = startServer(t)
+		s.git(s.folder, "fetch", "--quiet", lost.folder, copied+":refs/heads/main")
+		known, p = nil, more(&known)
+		p.Base = fstest.MapFS{"README.md": {Data: []byte("new")}, "tool.sh/now/a/folder": {Data: []byte("x")}, "a/common/one/x.yaml": {Data: []byte("own: new")},
+			"a/common/one/more.yaml": {Data: []byte("own: more")}}
+		p.Stands = stands
+		commit = mustPush(t, s.repository(), p)
+		want := map[string]string{"README.md": "new", "tool.sh/now/a/folder": "x", "a/common/one/x.yaml": "own: new", "a/common/one/more.yaml": "own: more", "b/common/one/y.yaml": "b: 1"}
+		for name := range p.Parts["a/clusters/west/one"] {
+			want[name] = string(p.Parts["a/clusters/west/one"][name])
+		}
+		if stands != nil {
+			want["a/common/one/x.yaml"] = captured["a/common/one/x.yaml"]
+			delete(want, "a/common/one/more.yaml")
+		}
+		if got := s.files(); !maps.Equal(got, want) || !slices.Equal(known, []string{commit}) {
+			t.Errorf("with %q got %q, not %q", stands, got, want)
+		}
+		if history := strings.Fields(s.git(s.folder, "rev-list", "main")); !slices.Equal(history, []string{commit, copied, oldest}) {
+			t.Errorf("the history is %v", history)
+		}
 	}
 
 	// The server was brought back from a backup that is older than the copy.
 	s = startServer(t)
 	s.git(s.folder, "fetch", "--quiet", lost.folder, oldest+":refs/heads/main")
 	older := errors.New("the branch is older")
-	{
+	for _, first := range []bool{true, false} {
 		known, p = nil, more(&known)
-		p.Known = []string{oldest}
+		p.First, p.Known = first, []string{oldest}
 		p.Older = func(_ context.Context, head string) error {
 			if head == oldest {
 				return older

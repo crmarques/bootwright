@@ -18,7 +18,9 @@ import (
 	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/handover"
 	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
@@ -368,7 +370,8 @@ func TestNothingTakesBackWhatPeopleChanged(t *testing.T) {
 	w.input()
 	r := w.run(t.Context(), "apply")
 	at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == unit })
-	if e := r.Outcomes[at].Err; e == nil || e.Code != "handover.not-empty" || !strings.Contains(e.Next, "delete the branch on the server") {
+	if e := r.Outcomes[at].Err; e == nil || e.Code != "handover.not-empty" || !strings.Contains(e.Next, "delete the branch on the server") ||
+		!strings.Contains(e.Next, "`"+w.Store().OnCopies("tag -d shared")+"`") {
 		t.Error("the operator does not know what to do:", r.failures(), e)
 	}
 	buildtest.Git(w, bare, "update-ref", "-d", "refs/heads/main")
@@ -450,15 +453,30 @@ func TestTheCopyStandsForASilentServer(t *testing.T) {
 	if w.build(); w.tip("teams/shared") != copied || w.record(run).HandedOver.IsZero() {
 		t.Error("the push does not bring the copy back:", w.tip("teams/shared"), copied)
 	}
+
+	// Without a copy nobody has the content of the other runs, and a push would only have this one.
+	again()
+	buildtest.Git(w, bare, "update-ref", "-d", "refs/heads/main")
+	w.uncopied()
+	w.works("apply", run)
+	r = w.run(t.Context(), "apply")
+	if at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == "GitRepository/shared" }); r.code("GitRepository/shared") != "git.refused" ||
+		!strings.Contains(r.Outcomes[at].Err.Next, "`bootwright forget --name GitRepository/shared`") {
+		t.Error("it makes a branch without the old content:", r.failures())
+	}
+	w.forget("GitRepository/shared")
+	if w.build(); w.record(run).HandedOver.IsZero() {
+		t.Error("`forget` and `apply` do not help")
+	}
 }
 
 // A person or a restore put the branch back. The copy is newer, so nothing is built from the input and nothing is pushed on
 // top, until a person has said which one is right. The timer can fetch at every moment, and makes no server look old.
 //
-// Proves: GIT-89, GIT-91
+// Proves: GIT-89, GIT-91, COPIES-8
 func TestAServerFromAnOldBackup(t *testing.T) {
 	t.Parallel()
-	const later, unit = "AddonBinding/content on KubernetesCluster/hub", "GitRepository/base"
+	const later, unit, shared = "AddonBinding/content on KubernetesCluster/hub", "GitRepository/base", "GitRepository/shared"
 	const run, engine = "AddonBinding/consumer on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west"
 	w := newWorld(t)
 	w.input(edit{file: "input-files/addons/content.yaml"})
@@ -520,6 +538,21 @@ func TestAServerFromAnOldBackup(t *testing.T) {
 		t.Error("the server is right, and `apply` brings the copy back:", w.copy("base"))
 	}
 
+	// The same without a record.
+	w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 1\n"})
+	w.fetched(nil)
+	w.capture("shared", "teams/shared")
+	w.input()
+	w.works("destroy", run, engine)
+	w.forget(shared)
+	theirs := w.path("git/teams/shared.git")
+	buildtest.Git(w, theirs, "update-ref", "refs/heads/main", "main~1")
+	if r := w.run(t.Context(), "plan"); r.Code != "git.behind" || !strings.Contains(r.Error, "restored from a backup") {
+		t.Error("`plan` without a record:", r.failures())
+	}
+	buildtest.Git(w, theirs, "update-ref", "refs/heads/main", w.copy("shared").Commit)
+	w.build()
+
 	// People push, and the timer fetches it, right after the server has answered the comparison.
 	w.works("destroy", run, engine)
 	plain := w.Web.Config.Handler
@@ -534,6 +567,248 @@ func TestAServerFromAnOldBackup(t *testing.T) {
 	r = w.run(t.Context(), "plan", run)
 	if answers.Load() < 4 || r.Error != "" || len(r.noted("git.behind")) > 0 || w.copy("shared").Commit != w.tip("teams/shared") {
 		t.Error("a fetch in between makes the server look old:", answers.Load(), r.failures(), r.notes())
+	}
+}
+
+// Only the records are gone, and the server still stands. So it is asked once more, and a person who was faster than the
+// timer is seen. A server that this command has still to build is not asked.
+//
+// Proves: COPIES-1, COPIES-7, COPIES-8
+func TestTheServerIsAskedWithoutARecord(t *testing.T) {
+	t.Parallel()
+	const base, shared = "GitRepository/base", "GitRepository/shared"
+	w := newWorld(t)
+	w.build()
+	w.forget(shared)
+	w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 1\n"})
+	before := w.copy("shared")
+	b, end, err := w.open("capture")
+	w.must(err)
+	b.Check = true
+	s, err := present(t.Context(), b)
+	w.must(err)
+	found, err := b.Branch(t.Context(), s.model, plan.Find(s.model, shared))
+	w.must(err)
+	if end(); found.Commit != w.tip("teams/shared") || !found.New || !found.News || found.Copied == nil || found.Copied.Commit != found.Commit || w.copy("shared") != before {
+		t.Errorf("`capture --check` finds %+v, and the copy is %+v", found, w.copy("shared"))
+	}
+	for _, command := range []string{"plan", "apply"} {
+		if r := w.run(t.Context(), command); r.Code != "git.behind" || !strings.Contains(r.Error, "apps/new.yaml") || w.copy("shared").Commit != w.tip("teams/shared") {
+			t.Errorf("`%s` does not see what people pushed: %s", command, r.failures())
+		}
+	}
+	w.copied("shared")
+	w.input()
+	var asked atomic.Int64
+	plain := w.Web.Config.Handler
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		http.Error(answer, "it does not answer", http.StatusServiceUnavailable)
+	})
+	r := w.run(t.Context(), "plan")
+	if note := r.noted("git.refused")[shared]; r.Error != "" || note == nil || !strings.Contains(note.Message, "takes the place") {
+		t.Error("the copy does not stand for the server:", r.failures(), r.notes())
+	}
+	w.Web.Config.Handler = plain
+	w.build()
+
+	// The login of a project goes with its record. So people are only seen as soon as the project has a new one.
+	w.forget(base)
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+	if r := w.run(t.Context(), "apply"); r.code(base) != "git.behind" || w.copy("base").Commit != w.tip("platform/base") {
+		t.Error("it pushes on top of what people changed:", r.failures(), w.copy("base"))
+	}
+	w.copied("base")
+	w.input()
+	w.build()
+
+	for unit, state := range map[string]string{"GitServer/forge": store.Failed, base: store.Working} {
+		r := w.record(unit)
+		if r.State, r.Error = state, nil; state == store.Failed {
+			r.Error = &store.Failure{Code: "demo.failed", Message: "It failed."}
+		}
+		delete(r.Outputs, "commit")
+		w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	}
+	asked.Store(0)
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/platform/base.git") {
+			asked.Add(1)
+		}
+		plain.ServeHTTP(answer, r)
+	})
+	if r := w.run(t.Context(), "plan"); r.Error != "" || asked.Load() > 0 {
+		t.Errorf("a server that is not built yet gets %d requests: %s", asked.Load(), r.failures())
+	}
+}
+
+// The operator has copied by hand what people changed. The first push then dies at each of its steps, and what Bootwright
+// pushed itself is no change of people. A fetch of the timer can also be faster than this push.
+//
+// Proves: COPIES-8, COPIES-9, COPIES-10, GIT-91
+func TestTheInputHasItByHand(t *testing.T) {
+	t.Parallel()
+	const unit, engine = "GitRepository/shared", "GitOpsEngine/engine on KubernetesCluster/west"
+	w := newWorld(t)
+	w.input(edit{file: "input-files/addons/consumer.yaml"})
+	w.build()
+	people := func(text string) {
+		t.Helper()
+		w.people("teams/shared", map[string]string{"apps/new.yaml": text})
+		w.fetched(nil)
+	}
+	people("a: 1\n")
+	w.works("destroy", unit)
+	files, err := w.Store().CopyFiles(t.Context(), w.copy("shared").Commit)
+	w.must(err)
+	folder := w.path("input/gitops-repos/shared")
+	w.must(os.MkdirAll(folder+"/apps", 0o755))
+	w.must(os.WriteFile(folder+"/apps/new.yaml", []byte("a: 0\n"), 0o644))
+	w.input() // the consumer is new
+	if r := w.run(t.Context(), "plan"); r.Code != "git.behind" {
+		t.Fatal("the folder is not the content of the copy yet:", r.failures())
+	}
+	w.must(os.RemoveAll(folder))
+	w.must(os.CopyFS(folder, files))
+	w.input()
+	w.disturb(hurt(unit)...)
+	state, saved := w.path("store/contexts", w.name, "copies/state.json"), []byte(nil)
+	w.walk(func(int) {
+		if w.record(unit).Outputs["commit"] == nil {
+			saved, err = os.ReadFile(state)
+			w.must(err)
+		}
+	}, "apply")
+	w.disturb()
+	if one := w.copy("shared"); one.Input != one.Commit || one.Commit != w.tip("teams/shared") || w.branch(w.path("git/teams/shared.git"))["apps/new.yaml"] == "" {
+		t.Errorf("the copy is %+v, and the server is at %s", one, w.tip("teams/shared"))
+	}
+	r := w.record(unit) // the push arrived, and the command died before it could note that
+	r.State = store.Working
+	delete(r.Outputs, "commit")
+	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	w.must(os.WriteFile(state, saved, 0o600))
+	if again := w.run(t.Context(), "plan"); again.Error != "" {
+		t.Error("it takes its own push for a change of people:", again.failures())
+	}
+	w.build()
+
+	// `destroy` was cut in the middle of a run. It does not stand any more, so its old folder goes.
+	r = w.record(consumerOnWest)
+	r.State, r.Offered, r.HandedOver, r.Error = store.Failed, true, time.Time{}, &store.Failure{Code: "demo.failed", Message: "It failed."}
+	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	w.must(os.RemoveAll(folder + "/consumer"))
+	w.forget(unit)
+	w.input()
+	w.works("apply", unit)
+	for name := range w.branch(w.path("git/teams/shared.git")) {
+		if strings.HasPrefix(name, "consumer/") {
+			t.Errorf("%s stays", name)
+		}
+	}
+	w.build()
+
+	// People push and the timer fetches it, after the last look at the copy.
+	w.works("destroy", consumerOnWest, engine)
+	r = w.record(unit)
+	r.State, r.Outputs = store.Working, in{"commits": []any{strings.Repeat("1", 40)}} // the push of a first try never arrived
+	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	b, end, err := w.open("apply")
+	w.must(err)
+	defer end()
+	work, err := look(t.Context(), b)
+	w.must(err)
+	one := b.try(work.source, plan.Find(work.source.model, unit))
+	copied, stands, err := one.first(t.Context())
+	w.must(err)
+	people("a: 2\n")
+	last := w.tip("teams/shared")
+	if _, err = one.push(t.Context(), one.Object, handover.Push{Copy: copied, Stands: stands}); fail.Code(err) != "handover.not-empty" || w.tip("teams/shared") != last {
+		t.Error("it takes back what people have just pushed:", err)
+	}
+}
+
+// The whole platform is removed, and the operator wants it once more with another value and without one run. Nobody has
+// changed anything in Git, so nothing asks for `capture`. The command dies at each step of the new pushes.
+//
+// Proves: COPIES-8, COPIES-9, COPIES-10, GIT-90, GIT-91, GIT-93, BUILD-14
+func TestAnotherValueAfterDestroy(t *testing.T) {
+	t.Parallel()
+	edits := []edit{{file: "input-files/addons/consumer.yaml"},
+		{"input-files/addons/probe.yaml", "    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n", "    values:\n      class: slow\n"}}
+	fresh := newWorld(t)
+	fresh.input(edits...)
+	fresh.build()
+	w := newWorld(t)
+	w.build()
+	projects, before := []string{"platform/base", "platform/engines", "teams/shared"}, map[string]string{}
+	for _, project := range projects {
+		before[project] = w.tip(project)
+	}
+	if len(w.branch(w.path("git/teams/shared.git"))) == 0 {
+		t.Fatal("the removed run has no content")
+	}
+	w.works("destroy")
+	w.input(edits...)
+	w.disturb(hurt("GitRepository/base", "GitRepository/engines", "GitRepository/shared")...)
+	w.walk(func(int) {}, "apply")
+	points := strings.Join(w.lines("disturbed"), "\n")
+	if strings.Count(points, "kill after write: GitRepository/") < 6 {
+		t.Error("it was not killed at the pushes:", points)
+	}
+	w.disturb()
+	if class := kube.Text(w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "ConfigMap", Namespace: "probe", Name: "settings"}), "data.class"); class != "slow" {
+		t.Errorf("the class is %q", class)
+	}
+	w.same(w.state(), fresh.state())
+	for name, project := range map[string]string{"base": projects[0], "engines": projects[1], "shared": projects[2]} {
+		bare := w.path("git", project+".git")
+		is, want := w.branch(bare), fresh.branch(fresh.path("git", project+".git"))
+		for file, text := range want { // each world has its own port
+			want[file] = strings.ReplaceAll(text, fresh.Web.URL[strings.LastIndex(fresh.Web.URL, ":"):], w.Web.URL[strings.LastIndex(w.Web.URL, ":"):])
+		}
+		if !maps.Equal(is, want) {
+			t.Errorf("%s has %q\nand not %q", project, is, want)
+		}
+		if history := buildtest.Git(w, bare, "rev-list", "main"); !strings.Contains(history, before[project]) {
+			t.Errorf("the history of %s does not go on from %s: %s", project, before[project], history)
+		}
+		if one := w.copy(name); one.Commit != w.tip(project) || one.Input != one.Commit {
+			t.Errorf("the copy of %s does not know what the input has: %+v", name, one)
+		}
+	}
+	w.fresh("requests")
+	if w.build(); len(w.lines("requests")) > 0 {
+		t.Error("a second `apply` makes calls:", w.lines("requests"))
+	}
+}
+
+// A cluster stands with a run that the input does not declare any more, and the cluster with the Git server was lost. The
+// new branch would have nothing of this run.
+//
+// Proves: COPIES-8
+func TestARunThatNobodyDeclares(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.input(onOther)
+	w.build()
+	w.input(onOther, edit{file: "input-files/addons/consumer.yaml"})
+	if r := w.run(t.Context(), "plan"); r.Error != "" {
+		t.Error("its repository stands:", r.failures())
+	}
+	w.Lose("cluster/hub")
+	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
+	w.forget("Machine/hub-01")
+	for _, command := range []string{"plan", "apply"} { // its content is in `shared`, and its engine file in `engines`
+		r := w.run(t.Context(), command)
+		if r.Code != "build.undeclared" || !strings.Contains(r.Error, consumerOnWest) || !strings.Contains(r.Error, "GitRepository/engines") || strings.Contains(r.Error, "GitRepository/shared") {
+			t.Errorf("`%s` builds a branch without it: %s", command, r.failures())
+		}
+	}
+	w.forget(consumerOnWest)
+	w.build()
+	if files := w.branch(w.path("git/platform/engines.git")); slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(name string) bool { return strings.Contains(name, "consumer") }) {
+		t.Errorf("the engine files are %q", slices.Sorted(maps.Keys(files)))
 	}
 }
 

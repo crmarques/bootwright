@@ -30,33 +30,33 @@ import (
 // the push: an operator can have replaced its login since (BUILD-20). The first commit has the content of every run (GIT-90):
 // a run outlives the server that had its content.
 func (t *try) repository(ctx context.Context) error {
-	if err := t.older(ctx, t.Object); err != nil {
-		return err
-	}
-	first := false
-	if t.Action != plan.Extend {
-		if !ofOthers(t.model, t.Object) {
-			if err := t.own().do(ctx, "project", in{"repository": t.describe(t.Object)}); err != nil {
-				return err
-			}
-		}
-		commit, _, err := t.branch(ctx, t.Object)
-		if err != nil {
+	if t.Action != plan.Extend && !ofOthers(t.model, t.Object) {
+		if err := t.own().do(ctx, "project", in{"repository": t.describe(t.Object)}); err != nil {
 			return err
 		}
-		if first = commit == ""; first {
-			if err := t.undefined(); err != nil {
-				return err
-			}
-		}
+	}
+	var copied string
+	var stands []string
+	r, _ := t.record(t.ID)
+	first, err := r.Outputs["commit"] == nil, error(nil)
+	if first {
+		copied, stands, err = t.first(ctx)
+	} else {
+		err = t.somewhere(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	stays := func(run *input.Run) bool {
+		return !slices.ContainsFunc(t.paths(run), func(path string) bool { return !slices.Contains(stands, path) })
 	}
 	tries, runs, err := t.finished(ctx, func(run *input.Run, inGit bool) bool {
-		return plan.Repository(t.model, run) == t.Object && (first || !inGit)
+		return plan.Repository(t.model, run) == t.Object && (!inGit || first && !stays(run))
 	})
 	if err != nil {
 		return err
 	}
-	push := handover.Push{Parts: map[string]map[string][]byte{}}
+	push := handover.Push{Parts: map[string]map[string][]byte{}, Copy: copied, Stands: stands}
 	for i, run := range runs {
 		parts, err := handover.Parts(run)
 		if err != nil {
@@ -69,24 +69,99 @@ func (t *try) repository(ctx context.Context) error {
 	return err
 }
 
-// undefined notes the runs whose engine files went away with the former engine repository, because nobody captured them. Their
-// engine still has the applications, and defines them again as those of a new run (ENGINE-69).
-func (t *try) undefined() error {
-	files := t.repositoryFolder(t.Object)
-	for _, engine := range t.model.Objects("GitOpsEngine") {
+// first gets a repository ready for its first commit, which has the whole content. It goes on top of this commit of the
+// copy. stands are the folders and files that it takes from there as they are, because their run stands (COPIES-10). Only
+// what `capture` took since then is newer in the input.
+func (t *try) first(ctx context.Context) (copied string, stands []string, err error) {
+	one, late, err := t.older(ctx, t.Object) // again: much time has passed, and only now there can be a login
+	if err != nil {
+		return "", nil, err
+	}
+	if copied = one.Commit; copied != "" {
+		if copied != one.Input && !late { // people changed it, and the input has the same
+			if err := t.Context.InputHas(ctx, one.Name, copied); err != nil {
+				return "", nil, err
+			}
+		}
+		input := t.repositoryFolder(t.Object)
+		files, err := t.Context.CopyFiles(ctx, copied)
+		if err != nil {
+			return "", nil, err
+		}
 		for _, run := range t.model.Runs {
-			r, _ := t.record(run.ID())
-			if engine.Text("spec.repositoryRef") != t.Object.Name || r.HandedOver.IsZero() || plan.Find(t.model, input.UnitID(engine, run.Target)) == nil {
-				continue
+			if r, _ := t.record(run.ID()); r.State == store.Done && (r.Offered || !r.HandedOver.IsZero()) {
+				gone := func(path string) bool { return !exists(files, path) || late && exists(input, path) }
+				stands = append(stands, slices.DeleteFunc(t.paths(run), gone)...)
 			}
-			one := t.resolved(run)
-			lost := func(s *definition.Step) bool {
-				_, err := fs.Stat(files, handover.EngineFile(one, s))
-				return err != nil
-			}
-			if files != nil && !slices.ContainsFunc(one.InGit(), lost) {
-				continue
-			}
+		}
+	}
+	commit, _, err := t.branch(ctx, t.Object)
+	if err == nil && (commit == "" || commit == copied) {
+		err = t.undefined(stands)
+	}
+	return copied, stands, err
+}
+
+// somewhere refuses to go on with a repository whose content nobody has any more. The next push would have only new runs.
+func (t *try) somewhere(ctx context.Context) error {
+	copied, _, broken := t.copyOf(ctx, t.Object.Name)
+	if copied.Commit != "" {
+		return nil
+	}
+	commit, _, err := t.branch(ctx, t.Object)
+	if err != nil || commit != "" {
+		return err
+	}
+	if broken != nil {
+		return broken
+	}
+	e := fail.New("git.refused", "The branch does not exist on the server any more, and this controller has no copy of it.")
+	e.Next = "Run `bootwright forget --name " + t.ID + "`, then `apply`. It makes the content of every run again."
+	return e
+}
+
+func exists(files fs.FS, path string) bool {
+	if files == nil {
+		return false
+	}
+	_, err := fs.Stat(files, path)
+	return err == nil
+}
+
+// paths gives what this repository has of a run: its folders, and its engine files.
+func (t *try) paths(run *input.Run) (paths []string) {
+	one := t.resolved(run)
+	for _, s := range one.InGit() {
+		if one.Git == t.Object {
+			paths = append(paths, one.Folders(s)...)
+		}
+		if t.engineOf(run) {
+			paths = append(paths, handover.EngineFile(one, s))
+		}
+	}
+	return paths
+}
+
+// engineOf says whether this repository has the engine files of a run.
+func (t *try) engineOf(run *input.Run) bool {
+	return slices.ContainsFunc(t.model.Objects("GitOpsEngine"), func(engine *input.Object) bool {
+		return engine.Text("spec.repositoryRef") == t.Object.Name && plan.Find(t.model, input.UnitID(engine, run.Target)) != nil
+	})
+}
+
+// undefined notes the runs whose engine files went away with the former engine repository, because neither the copy nor the
+// input has them. Their engine still has the applications, and defines them again as those of a new run (ENGINE-69).
+func (t *try) undefined(stands []string) error {
+	for _, run := range t.model.Runs {
+		if r, _ := t.record(run.ID()); r.HandedOver.IsZero() || !t.engineOf(run) {
+			continue
+		}
+		one := t.resolved(run)
+		lost := func(s *definition.Step) bool {
+			file := handover.EngineFile(one, s)
+			return !slices.Contains(stands, file) && !exists(t.repositoryFolder(t.Object), file)
+		}
+		if slices.ContainsFunc(one.InGit(), lost) {
 			if err := t.back(run.ID(), true); err != nil {
 				return err
 			}
@@ -205,6 +280,9 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	}
 	var copied store.Copy
 	copied, p.Copies, p.NoCopy = t.copyOf(ctx, o.Name)
+	if p.First = r.Outputs["commit"] == nil; p.First {
+		copied.Commit = p.Copy // that `first` looked at. A fetch can be faster, and then it has a change of people
+	}
 	p.Copy = copied.Commit
 	p.Older = func(ctx context.Context, head string) error { return t.restored(ctx, o, copied, p.Copies, head) }
 	var history []string
@@ -216,9 +294,10 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	t.step("pushes to " + remote.URL)
 	commit, err := remote.Push(ctx, p)
 	err = cmp.Or(err, broken)
-	if e, is := errors.AsType[*fail.Error](err); is && e.Code == "handover.not-empty" && p.Copy != "" && len(p.Known) == 0 {
-		e.Next = "`bootwright capture` takes the copy of " + copied.Fetched.Format(time.RFC3339) + " and not this branch. When the copy is right, " +
-			"delete the branch on the server, and the next `apply` pushes the copy. Else name an empty project."
+	if e, is := errors.AsType[*fail.Error](err); is && e.Code == "handover.not-empty" && p.Copy != "" {
+		e.Next = "This controller also has the copy of " + copied.Fetched.Format(time.RFC3339) + ". When the copy is right, delete the branch on the server, " +
+			"and the next `apply` goes on from the copy. When the branch is right, delete the copy with `" + t.Context.OnCopies("tag -d "+o.Name) +
+			"`, then run `bootwright capture` and `apply` again. Or name an empty project."
 	}
 	if err != nil {
 		return "", err

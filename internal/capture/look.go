@@ -76,13 +76,14 @@ type Value struct {
 	names    []any  // the targets of this entry, when it is a new one
 }
 
-// Branch is a repository whose branch goes to its folder in the input. Without files, only the record lacks it.
+// Branch is a repository whose branch goes to its folder in the input. Without files, only the context does not know yet
+// that the input has it.
 type Branch struct {
 	Repository string   `json:"repository"`
 	Commit     string   `json:"commit"`
 	Files      []string `json:"files"` // with `+`, `~` or `-` in front
 
-	isNew bool // nothing was pushed to it yet, and the content is that of the copy
+	isNew bool // nothing was pushed to it yet, and the first push looks at the copy
 }
 
 // Copy is where the content of a repository came from when no server gave it (COPIES-7).
@@ -277,7 +278,6 @@ func (l *look) read(ctx context.Context) error {
 // branch compares the branch of a repository with its folder in the input. It refuses only content that can never go
 // into the input, such as a link.
 func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
-	pushed := build.Pushed(u.record)
 	if u.Object.Kind.Name != "GitRepository" {
 		return nil, nil
 	}
@@ -290,13 +290,12 @@ func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
 		}
 		return nil, wrong
 	}
-	if u.err = cmp.Or(err, found.Silent); err != nil || found.Commit == "" {
-		u.gone = err == nil && len(pushed) > 0
+	u.err, u.gone = cmp.Or(err, found.Silent), found.Gone
+	if err != nil || found.Commit == "" {
 		return nil, nil
 	}
-	isNew := false // the first push looks at the copy itself, so no record gets this commit
 	if found.Copied != nil {
-		u.copied, isNew = &Copy{u.ID, found.Commit, found.Copied.Fetched}, len(pushed) == 0
+		u.copied = &Copy{u.ID, found.Commit, found.Copied.Fetched}
 	}
 	base, err := fs.Sub(l.in.Files, folder)
 	if err != nil {
@@ -306,11 +305,11 @@ func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
 	if err != nil {
 		return nil, fail.All(err)
 	}
-	if len(changes) == 0 && (isNew || slices.Contains(pushed, found.Commit)) {
+	if len(changes) == 0 && !found.News && (found.New || slices.Contains(build.Pushed(u.record), found.Commit)) {
 		return nil, nil
 	}
 	var wrong fail.List
-	u.branch = &Branch{u.ID, found.Commit, []string{}, isNew}
+	u.branch = &Branch{u.ID, found.Commit, []string{}, found.New}
 	for i, c := range changes {
 		sign := "~ "
 		if about, err := fs.Stat(base, c.Path); err != nil || about.IsDir() {

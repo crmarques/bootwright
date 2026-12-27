@@ -28,6 +28,8 @@ type Push struct {
 	Base    fs.FS                        // `gitops-repos/<name>/`, or nil
 	Parts   map[string]map[string][]byte // per folder or file, what it holds, by path in the repository
 	Known   []string                     // each commit that the record has: announced, pushed or captured
+	First   bool                         // the record has no push: a new branch, or one that is the copy, gets the whole content
+	Stands  []string                     // the folders and files that the first commit takes from the copy as they are (COPIES-10)
 	// Announce returns when the commit is in the record.
 	Announce func(commit string) error
 	// Older refuses a branch that is older than the copy (GIT-91). It may be nil.
@@ -101,7 +103,7 @@ func (f file) same(other file) bool {
 var pushing sync.Mutex
 
 // Push brings the parts to the branch, and gives the commit that the read login then finds there. It changes no file of
-// a branch that this context pushed before, or of the copy (GIT-91).
+// a branch that this context pushed before (GIT-91).
 func (r *Repository) Push(ctx context.Context, p Push) (commit string, err error) {
 	pushing.Lock()
 	defer pushing.Unlock()
@@ -118,9 +120,17 @@ func (r *Repository) Push(ctx context.Context, p Push) (commit string, err error
 }
 
 func (w *work) push(ctx context.Context, p Push) (string, error) {
+	whole, err := w.whole(ctx, p)
+	if err != nil {
+		return "", err
+	}
 	known, last := slices.Clone(p.Known), "none"
-	if p.Copy != "" {
-		known = append(known, p.Copy)
+	announce := func(commit string) error {
+		if slices.Contains(known, commit) {
+			return nil
+		}
+		known = append(known, commit)
+		return p.Announce(commit)
 	}
 	var refused error
 	for try := 0; ; try++ {
@@ -132,10 +142,10 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 			return "", refused
 		}
 		last = head
-		commit := head
+		from := head
 		if head == "" {
-			if commit, err = p.Copy, p.NoCopy; commit != "" && err == nil {
-				now, err = w.repo.Read(ctx, commit)
+			if from, err = p.Copy, p.NoCopy; from != "" && err == nil {
+				now, err = w.repo.Read(ctx, from)
 			}
 		} else if p.Older != nil {
 			err = p.Older(ctx, head)
@@ -143,22 +153,39 @@ func (w *work) push(ctx context.Context, p Push) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		missing, err := w.missing(ctx, commit, now, known, p)
-		if err != nil || head != "" && len(missing) == 0 {
-			return head, err
+		there, err := filesOf(now)
+		if err != nil {
+			return "", err
+		}
+		var changes []git.Change
+		switch same := maps.EqualFunc(whole, there, file.same); {
+		case same && head != "":
+			return head, announce(head)
+		case same: // the copy goes there as it is
+		case from == "" || p.First && from == p.Copy:
+			changes = between(there, whole)
+		default:
+			if head != "" {
+				if err := w.knows(ctx, head, known); err != nil {
+					return "", err
+				}
+			}
+			if changes = missing(there, whole, p); head != "" && len(changes) == 0 {
+				return head, nil
+			}
 		}
 		if try == 3 {
 			return "", w.refuse("git.refused", "after three pushes, the branch `%s` still does not have the content.", w.Branch)
 		}
-		if commit == "" || len(missing) > 0 { // else the copy goes there as it is
-			if commit, err = w.commit(ctx, commit, missing, p); err != nil {
+		commit := from
+		if commit == "" || len(changes) > 0 {
+			if commit, err = w.commit(ctx, from, changes, p); err != nil {
 				return "", err
 			}
 		}
-		if err := p.Announce(commit); err != nil {
+		if err := announce(commit); err != nil {
 			return "", err
 		}
-		known = append(known, commit)
 		target := commit + ":refs/heads/" + w.Branch
 		if _, err := w.git(ctx, w.Write, nil, "push", "--quiet", "--dry-run", w.URL, target); err == nil {
 			_, refused = w.git(ctx, w.Write, nil, "push", "--quiet", w.URL, target)
@@ -177,9 +204,9 @@ func (r *Repository) refuse(code, format string, args ...any) error {
 	return e
 }
 
-// missing gives the files that the branch needs (GIT-91).
-func (w *work) missing(ctx context.Context, head string, now fs.FS, known []string, p Push) (map[string]file, error) {
-	whole, err := filesOf(p.Base) // the first commit
+// whole gives the content of the first commit (GIT-90, COPIES-10).
+func (w *work) whole(ctx context.Context, p Push) (map[string]file, error) {
+	whole, err := filesOf(p.Base)
 	if err != nil {
 		return nil, err
 	}
@@ -190,33 +217,50 @@ func (w *work) missing(ctx context.Context, head string, now fs.FS, known []stri
 			}
 		}
 	}
-	if head == "" {
+	if len(p.Stands) == 0 {
 		return whole, nil
 	}
-	there, err := filesOf(now)
-	if err != nil || maps.EqualFunc(whole, there, file.same) {
-		return nil, err
-	}
-	history, err := w.git(ctx, Login{}, nil, "rev-list", head)
+	copied, err := w.repo.Read(ctx, p.Copy)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(strings.Fields(history), func(commit string) bool { return slices.Contains(known, commit) }) {
-		return nil, w.refuse("handover.not-empty", "the branch `%s` has content that this context did not push.", w.Branch)
-	}
-	missing := map[string]file{}
-	for folder, part := range p.Parts {
-		if !slices.ContainsFunc(slices.Collect(maps.Keys(there)), func(name string) bool { return within(name, folder) }) {
-			for name := range part {
-				missing[name] = whole[name]
+	there, err := filesOf(copied)
+	for _, folder := range p.Stands {
+		inside := func(name string, _ file) bool { return within(name, folder) }
+		maps.DeleteFunc(whole, inside)
+		for name, one := range there {
+			if inside(name, one) {
+				whole[name] = one
 			}
 		}
 	}
-	return missing, nil
+	return whole, err
+}
+
+// knows refuses a branch without a commit of this context.
+func (w *work) knows(ctx context.Context, head string, known []string) error {
+	history, err := w.repo.History(ctx, head, "")
+	if err == nil && !slices.ContainsFunc(history, func(commit string) bool { return slices.Contains(known, commit) }) {
+		return w.refuse("handover.not-empty", "the branch `%s` has content that this context did not push.", w.Branch)
+	}
+	return err
+}
+
+// missing gives the folders that a branch lacks. It changes no file there (GIT-91).
+func missing(there, whole map[string]file, p Push) []git.Change {
+	lacks := map[string]file{}
+	for folder, part := range p.Parts {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(there)), func(name string) bool { return within(name, folder) }) {
+			for name := range part {
+				lacks[name] = whole[name]
+			}
+		}
+	}
+	return between(nil, lacks)
 }
 
 // commit makes a commit that follows head. The same input gives the same commit (GIT-93).
-func (w *work) commit(ctx context.Context, head string, files map[string]file, p Push) (string, error) {
+func (w *work) commit(ctx context.Context, head string, changes []git.Change, p Push) (string, error) {
 	const made = "refs/bootwright/made"
 	var in bytes.Buffer
 	message := fmt.Sprintf("Hand over the content of %s\n\nInput: %s\n", p.Context, p.Commit)
@@ -228,12 +272,19 @@ func (w *work) commit(ctx context.Context, head string, files map[string]file, p
 	if head != "" {
 		fmt.Fprintf(&in, "from %s\n", head)
 	}
-	for _, name := range slices.Sorted(maps.Keys(files)) {
+	for _, c := range changes { // first, because a folder can stand now where a file was
+		if c.Remove {
+			fmt.Fprintf(&in, "D %s\n", c.Path)
+		}
+	}
+	for _, c := range changes {
 		mode := "100644"
-		if files[name].executable {
+		if c.Executable {
 			mode = "100755"
 		}
-		fmt.Fprintf(&in, "M %s inline %s\ndata %d\n%s\n", mode, name, len(files[name].data), files[name].data)
+		if !c.Remove {
+			fmt.Fprintf(&in, "M %s inline %s\ndata %d\n%s\n", mode, c.Path, len(c.Data), c.Data)
+		}
 	}
 	in.WriteString("done\n")
 	if _, err := w.git(ctx, Login{}, &in, "fast-import", "--quiet", "--done", "--force"); err != nil {
@@ -249,7 +300,7 @@ func (w *work) commit(ctx context.Context, head string, files map[string]file, p
 	}
 	var found fail.List // HANDOVER-6
 	for _, one := range input.FindSecrets(pushed, ".") {
-		if _, ok := files[one.File]; ok {
+		if slices.ContainsFunc(changes, func(c git.Change) bool { return c.Path == one.File }) {
 			found = append(found, one)
 		}
 	}
@@ -263,10 +314,11 @@ func Changes(base, branch fs.FS) ([]git.Change, error) {
 		return nil, err
 	}
 	now, err := filesOf(branch)
-	if err != nil {
-		return nil, err
-	}
-	var changes []git.Change
+	return between(old, now), err
+}
+
+// between gives what makes the old files equal to the present ones.
+func between(old, now map[string]file) (changes []git.Change) {
 	for _, name := range slices.Sorted(maps.Keys(now)) {
 		if have, ok := old[name]; !ok || !have.same(now[name]) {
 			changes = append(changes, git.Change{Path: path.Clean(name), Data: now[name].data, Executable: now[name].executable})
@@ -277,5 +329,5 @@ func Changes(base, branch fs.FS) ([]git.Change, error) {
 			changes = append(changes, git.Change{Path: name, Remove: true})
 		}
 	}
-	return changes, nil
+	return changes
 }

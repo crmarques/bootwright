@@ -30,8 +30,7 @@ const (
 	forgeOnHub     = "AddonBinding/forge on KubernetesCluster/hub"
 )
 
-// uncopied leaves no copy of a repository, as when the folder of the copies was damaged and had to go. Only then `apply`
-// builds what nobody captured (COPIES-8).
+// uncopied leaves no copy of a repository, as when the folder of the copies was damaged and had to go.
 func (w *world) uncopied() {
 	w.Helper()
 	w.must(os.RemoveAll(filepath.Dir(w.Store().CopiesWork())))
@@ -478,6 +477,12 @@ func TestAMemberIsBuiltAgain(t *testing.T) {
 // Proves: BUILD-20, BUILD-21, BUILD-22, BUILD-23, DESTROY-86, GIT-90, HANDOVER-9
 func TestAClusterIsLostAndBuiltAgain(t *testing.T) {
 	t.Parallel()
+	for name, copies := range map[string]bool{"with the copies": true, "without a copy": false} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); isLostAndBuiltAgain(t, copies) })
+	}
+}
+
+func isLostAndBuiltAgain(t *testing.T, copies bool) {
 	fresh := newWorld(t)
 	fresh.input(onOther)
 	fresh.build()
@@ -489,7 +494,9 @@ func TestAClusterIsLostAndBuiltAgain(t *testing.T) {
 	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil}) // new hardware
 	w.forget("Machine/hub-01")
-	w.uncopied()
+	if !copies {
+		w.uncopied()
+	}
 	if got := w.connects(); !slices.Equal(got, []string{engineOnWest}) {
 		t.Errorf("`plan` connects %q", got)
 	}
@@ -536,7 +543,6 @@ func TestAnEngineDoesNotWaitForALink(t *testing.T) {
 	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
 	w.forget("Machine/hub-01")
-	w.uncopied()
 	w.loseStorage()
 	w.disturb(rule{Unit: probeOnWest, Operation: "program", At: "begin", Do: "fail"})
 	r := w.run(t.Context(), "apply")
@@ -575,9 +581,6 @@ func capturedIsLost(t *testing.T, captured map[string]string) {
 	for name, project := range captured {
 		w.capture(name, project)
 	}
-	if w.fetched(nil); captured["base"] == "" {
-		w.uncopied()
-	}
 	engines, base := w.branch(w.path("git/platform/engines.git")), w.branch(w.path("git/platform/base.git"))
 	w.input(onOther)
 	before := map[string]store.Record{storageOnWest: w.record(storageOnWest), probeOnWest: w.record(probeOnWest), consumerOnWest: w.record(consumerOnWest)}
@@ -585,7 +588,9 @@ func capturedIsLost(t *testing.T, captured map[string]string) {
 	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
 	w.forget("Machine/hub-01")
-	w.build()
+	w.disturb(hurt("GitRepository/base", "GitRepository/engines")...)
+	w.walk(func(int) {}, "apply")
+	w.disturb()
 	for unit, was := range before {
 		if now := w.record(unit); !now.HandedOver.Equal(was.HandedOver) || now.Offered || now.Made != was.Made {
 			t.Errorf("the record of %s was %+v\nand is %+v", unit, was, now)
@@ -597,16 +602,26 @@ func capturedIsLost(t *testing.T, captured map[string]string) {
 	if now := w.branch(w.path("git/platform/engines.git")); !maps.Equal(now, engines) {
 		t.Errorf("the engine files were %q\nand are %q", engines, now)
 	}
+	if one := w.copy("base"); one.Input != one.Commit {
+		t.Errorf("Bootwright pushed it, and the copy says %+v", one)
+	}
 	if login := w.logins("west")["base"]; login == "" || login != w.Thing("project/platform/base")["reader"] {
 		t.Errorf("the engine reads with %q", login)
 	}
 }
 
-// While Git is built again, a cluster that has some of its content gives no answer. Its content follows as soon as it does.
+// While Git is built again, a cluster that has some of its content gives no answer. The copy still has this content. Without
+// one it follows as soon as the cluster answers.
 //
-// Proves: GIT-90, GIT-95
+// Proves: COPIES-10, GIT-90, GIT-95
 func TestAClusterIsSilentWhenGitIsNew(t *testing.T) {
 	t.Parallel()
+	for name, copies := range map[string]bool{"with the copies": true, "without a copy": false} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); silentWhenGitIsNew(t, copies) })
+	}
+}
+
+func silentWhenGitIsNew(t *testing.T, copies bool) {
 	fresh := newWorld(t)
 	fresh.input(onOther)
 	fresh.build()
@@ -616,13 +631,18 @@ func TestAClusterIsSilentWhenGitIsNew(t *testing.T) {
 	w.Lose("cluster/hub")
 	w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
 	w.forget("Machine/hub-01")
-	w.uncopied()
+	if !copies {
+		w.uncopied()
+	}
 	alive := w.APIs["west"].Before
 	w.APIs["west"].Before = func(string, kube.Ref) *kubetest.Refusal { return &kubetest.Refusal{Status: 503, Message: "it is dead"} }
 	r := w.run(t.Context(), "apply")
 	told := func(n *fail.Error) bool { return strings.Contains(n.Message, "The content of "+storageOnWest+" ") }
-	if r.code("GitRepository/base") != "" || r.code(engineOnWest) != "safety.unknown" || !slices.ContainsFunc(r.Notes, told) || w.record(storageOnWest).State != store.Done {
+	if r.code("GitRepository/base") != "" || r.code(engineOnWest) != "safety.unknown" || slices.ContainsFunc(r.Notes, told) == copies || w.record(storageOnWest).State != store.Done {
 		t.Errorf("%s, and the notes %q", r.failures(), r.notes())
+	}
+	if _, there := w.branch(w.path("git/platform/base.git"))["storage-class/clusters/west/class/kustomization.yaml"]; there != copies {
+		t.Error("the content of the silent cluster is in Git:", there)
 	}
 	w.APIs["west"].Before = alive
 	w.build()

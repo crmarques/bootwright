@@ -68,10 +68,6 @@ func (w *world) touches(unit string) {
 	if left, _ := os.ReadDir(w.path("services")); unit == "ArtifactServer/media" && len(left) > 0 {
 		w.Errorf("the folder of the server stays: %v", left)
 	}
-	if name, ok := strings.CutPrefix(unit, "GitRepository/"); ok { // its copy stays, so it is captured before the next build
-		w.copied(name)
-		w.input()
-	}
 	refused("apply", "foreign", "unknown")
 	if r := w.record(unit); r.State != "" {
 		w.Errorf("%s: a refused `apply` leaves a record: %+v", unit, r)

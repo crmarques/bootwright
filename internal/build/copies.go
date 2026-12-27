@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -111,8 +112,8 @@ func (t *try) keepCopy(ctx context.Context, copied store.Copy, commit string, fr
 	t.note(e)
 }
 
-// stale looks at each repository that the units with work to do use. When one is new and `gitops-repos/` is older than its
-// copy, nothing at all is built (COPIES-8). A branch that somebody else moved only stops the runs of it (GIT-89).
+// stale looks at each repository that the units with work to do use. When one is new and its copy has something that the
+// input lacks, nothing at all is built (COPIES-8). A branch that somebody else moved only stops the runs of it (GIT-89).
 func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List) {
 	all := w.source.model.Objects("GitRepository")
 	found, isNew := make([]fail.List, len(all)), make([]bool, len(all))
@@ -127,7 +128,8 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 		r, _ := b.record(t.ID)
 		if isNew[i] = r.Outputs["commit"] == nil; isNew[i] {
 			if users != nil || slices.ContainsFunc(w.Units, func(u *plan.Unit) bool { return u.ID == t.ID && u.Action != plan.Skip }) {
-				found[i] = about(t.ID, t.older(ctx, t.Object))
+				_, _, err := t.older(ctx, t.Object)
+				found[i] = about(t.ID, err)
 			}
 		} else if users != nil {
 			err := t.behind(ctx, t.Object)
@@ -152,7 +154,8 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 func (t *try) behind(ctx context.Context, o *input.Object) error {
 	r, _ := t.record(o.ID())
 	if r.Outputs["commit"] == nil { // nothing was pushed yet
-		return t.older(ctx, o)
+		_, _, err := t.older(ctx, o)
+		return err
 	}
 	copied, copies, broken := t.copyOf(ctx, o.Name) // first, so that a fetch in between does not make the server look old
 	commit, _, err := t.branch(ctx, o)
@@ -171,29 +174,6 @@ func (t *try) behind(ctx context.Context, o *input.Object) error {
 		return nil
 	}
 	return captureFirst(o, "Somebody else moved the branch of %s since Bootwright pushed to it.", o.ID())
-}
-
-// older refuses to make a repository again from a folder that is not the content of its copy: the build would take back
-// what people changed in Git (COPIES-8). A copy that has a commit of this record is no copy of an earlier life.
-func (t *try) older(ctx context.Context, o *input.Object) error {
-	r, _ := t.record(o.ID())
-	if r.Outputs["commit"] != nil {
-		return nil
-	}
-	copied, _, err := t.copyOf(ctx, o.Name)
-	if err != nil || copied.Commit == "" || slices.Contains(Pushed(r), copied.Commit) {
-		return err
-	}
-	files, err := t.Context.CopyFiles(ctx, copied.Commit)
-	if err != nil {
-		return err
-	}
-	changes, err := handover.Changes(t.repositoryFolder(o), files)
-	if err != nil || len(changes) == 0 {
-		return err
-	}
-	return captureFirst(o, "`gitops-repos/%s/` is not the content of the copy that was fetched on %s: %d files differ, such as `%s`. A build would take back what people changed in Git.",
-		o.Name, copied.Fetched.Format(time.RFC3339), len(changes), changes[0].Path)
 }
 
 // instead notes that the copy takes the place of a branch. Without a reason, the server answers and has no branch.
@@ -225,6 +205,27 @@ func (t *try) restored(ctx context.Context, o *input.Object, copied store.Copy, 
 	return e
 }
 
+// newest reads the branch of a repository, and moves its copy there (COPIES-1). It refuses one that is older than the copy.
+// goesOn says that the branch follows the copy.
+func (t *try) newest(ctx context.Context, o *input.Object, copied store.Copy, copies *git.Repo) (commit string, files fs.FS, goesOn bool, err error) {
+	var older error
+	commit, files, err = t.fetched(ctx, o, copies, func(commit string, from *git.Repo) {
+		if older = t.restored(ctx, o, copied, copies, commit); older != nil {
+			return
+		}
+		if goesOn = copied.Commit == ""; !goesOn {
+			goesOn, older = from.Follows(ctx, commit, copied.Commit)
+		}
+		if older == nil && !t.Check {
+			t.keepCopy(ctx, copied, commit, from)
+		}
+	})
+	if err == nil {
+		err = older
+	}
+	return commit, files, goesOn, err
+}
+
 // lastFetch moves the copy of a repository that goes (GIT-97). It gives why the server can have something that the copy lacks.
 func (t *try) lastFetch(ctx context.Context, o *input.Object) error {
 	copied, copies, err := t.copyOf(ctx, o.Name)
@@ -239,6 +240,98 @@ func (t *try) lastFetch(ctx context.Context, o *input.Object) error {
 		}
 	})
 	return cmp.Or(err, stays)
+}
+
+// asks says whether a server can be asked for a repository to which nothing was pushed yet: others run it, or its own unit
+// is done, and there is a login that reads (COPIES-7).
+func (t *try) asks(o *input.Object) bool {
+	server := t.model.Object("GitServer", o.Text("spec.serverRef"))
+	_, read, _ := t.address(o)
+	_, password := userOf(read)
+	return len(password) > 0 && (ofOthers(t.model, o) || t.Builder.done(server.ID()))
+}
+
+// older refuses to make a repository again when the build would take back what people changed in Git, or what a run has that
+// stands (COPIES-8). It gives the copy that it looked at. late says that the input has a commit that this copy never got.
+func (t *try) older(ctx context.Context, o *input.Object) (copied store.Copy, late bool, err error) {
+	copied, copies, err := t.copyOf(ctx, o.Name)
+	if err == nil && copied.Commit != "" {
+		err = t.undeclared(ctx, o)
+	}
+	if err != nil || copied.Commit == "" {
+		return copied, false, err
+	}
+	if t.asks(o) {
+		commit, _, _, err := t.newest(ctx, o, copied, copies)
+		if ctx.Err() != nil {
+			return copied, false, context.Cause(ctx)
+		}
+		if fail.Code(err) == "git.behind" {
+			return copied, false, err
+		}
+		if err != nil {
+			t.instead(o, copied, err)
+		} else if commit != "" {
+			if copied, copies, err = t.copyOf(ctx, o.Name); err != nil {
+				return copied, false, err
+			}
+		}
+	}
+	if copied.Commit == copied.Input {
+		return copied, false, nil
+	}
+	if copied.Input != "" {
+		if follows, err := copies.Follows(ctx, copied.Commit, copied.Input); err != nil || !follows {
+			return copied, true, err
+		}
+	}
+	files, err := t.Context.CopyFiles(ctx, copied.Commit)
+	if err != nil {
+		return copied, false, err
+	}
+	changes, err := handover.Changes(t.repositoryFolder(o), files)
+	if err != nil || len(changes) == 0 {
+		return copied, false, err
+	}
+	return copied, false, captureFirst(o, "People changed %s, and `gitops-repos/%s/` lacks it. %d files are others than in the copy that was fetched on %s, such as `%s`.",
+		o.ID(), o.Name, len(changes), copied.Fetched.Format(time.RFC3339), changes[0].Path)
+}
+
+// undeclared refuses to make a repository again without the content of a finished run that uses it, because its engine would
+// remove that (COPIES-8).
+func (t *try) undeclared(ctx context.Context, o *input.Object) error {
+	records := t.known()
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		if !records[id].Done || !strings.HasPrefix(id, "AddonBinding/") || plan.Find(t.model, id) != nil {
+			continue
+		}
+		was, err := t.Former(ctx, records[id].Commit)
+		if err != nil {
+			return err
+		}
+		unit := plan.Find(was, id)
+		if unit == nil || !slices.Contains(usedBy(was, unit.Run), o.Name) {
+			continue
+		}
+		e := fail.New("build.undeclared", "It was built and stands, it uses %s, and the input does not declare it any more. The new content of that repository would lack it.", o.ID())
+		e.Object = id
+		e.Next = "Declare it again. Only when nobody needs it, take it off its cluster, then run `bootwright forget --name " + input.Short(id) + "`."
+		return e
+	}
+	return nil
+}
+
+// usedBy names the repositories that have something of a run: its content, and its engine files.
+func usedBy(m *input.Model, run *input.Run) (names []string) {
+	if repository := plan.Repository(m, run); repository != nil {
+		names = append(names, repository.Name)
+		for _, engine := range m.Objects("GitOpsEngine") {
+			if plan.Find(m, input.UnitID(engine, run.Target)) != nil {
+				names = append(names, engine.Text("spec.repositoryRef"))
+			}
+		}
+	}
+	return names
 }
 
 func captureFirst(o *input.Object, format string, args ...any) error {

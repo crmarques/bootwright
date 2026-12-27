@@ -176,7 +176,7 @@ type Work struct {
 	source *source
 }
 
-// Look works out what `apply` does, and looks at each unit that is not done (BUILD-2). It changes nothing.
+// Look works out what `apply` does, and looks at each unit that is not done (BUILD-2). It changes only the copies.
 func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *input.Model, only []string) (*Work, error) {
 	p, err := plan.Make(model, b.known(), func(commit string) (*input.Model, error) { return b.Former(ctx, commit) })
 	if err != nil {

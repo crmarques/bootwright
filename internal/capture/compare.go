@@ -25,7 +25,11 @@ func (l *look) answer(u *unit) {
 		l.Copies = append(l.Copies, *u.copied)
 	}
 	if u.gone {
-		l.leave(Gone, u.ID, "spec.branch", "The branch is not there any more. Its folder in the input stays as it is.")
+		about := "The branch is not there any more."
+		if u.copied != nil {
+			about += " The copy takes its place, and the next push brings it back. When no run has to be built, run `bootwright forget --name " + u.ID + "`, then `bootwright apply`."
+		}
+		l.leave(Gone, u.ID, "spec.branch", "%s", about)
 	}
 	why, answer := u.err, "unknown"
 	if u.real != nil {
@@ -39,6 +43,10 @@ func (l *look) answer(u *unit) {
 	}
 	switch {
 	case u.err == nil && u.real == nil: // it was not asked
+	case fail.Code(u.err) == "git.behind": // nobody knows which one is right, the branch or the copy
+		e := *fail.All(u.err)[0]
+		e.Object = u.ID
+		l.NoAnswer = append(l.NoAnswer, &e)
 	case answer == "unknown":
 		l.NoAnswer = append(l.NoAnswer, l.silent(u, why, about))
 	case answer == "absent":

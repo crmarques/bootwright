@@ -13,7 +13,6 @@ import (
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
-	"github.com/crmarques/bootwright/internal/store/git"
 )
 
 // This file is what the package `capture` needs. With a Builder without a Writer, nothing here changes anything
@@ -80,45 +79,62 @@ func (b *Builder) Resolved(files fs.FS, model *input.Model, unit *plan.Unit) *ad
 
 // Branch is the content of a GitRepository that `capture` can take.
 type Branch struct {
-	Commit string // empty when there is no branch
+	Commit string // empty when there is nothing to take
 	Files  fs.FS
 	Copied *store.Copy // when this is the content of the copy on this controller
 	Silent error       // why the server did not answer
+	Gone   bool        // the branch, although something was pushed to it
+	New    bool        // nothing was pushed yet, and the first push looks at the copy itself: no record gets this commit
+	News   bool        // nobody has noted yet that the input has this commit of the copy (COPIES-9)
 }
 
 // Branch gives the branch of a GitRepository as it is on the server now, and moves the copy there (COPIES-1). The copy
-// stands for a server that does not answer, and for a repository to which nothing was pushed yet (COPIES-7).
+// stands for a server that does not answer or has no branch. For a repository to which nothing was pushed yet it always
+// counts, after one more fetch when that is possible (COPIES-7).
 func (b *Builder) Branch(ctx context.Context, model *input.Model, repository *plan.Unit) (found Branch, err error) {
 	t := b.try(&source{model: model}, repository)
 	r, _ := b.record(t.ID)
-	pushed := Pushed(r)
+	pushed := r.Outputs["commit"] != nil
 	copied, copies, broken := t.copyOf(ctx, t.Object.Name)
-	if len(pushed) == 0 && broken != nil {
+	if found.New = !pushed; found.New && broken != nil {
 		return found, broken
 	}
-	if len(pushed) == 0 && copied.Commit == "" {
+	if found.New && copied.Commit == "" {
+		found.New = false
 		if r.Error != nil && r.Error.Code == "handover.not-empty" { // the operator can still name another project, so no copy
 			found.Commit, found.Files, err = t.branch(ctx, t.Object)
 		}
 		return found, err
 	}
-	if len(pushed) > 0 {
-		found.Commit, found.Files, err = t.fetched(ctx, t.Object, copies, func(commit string, from *git.Repo) {
-			if !b.Check {
-				t.keepCopy(ctx, copied, commit, from)
-			}
-		})
-		if err == nil || ctx.Err() != nil || fail.Code(err) == "input.invalid" || copied.Commit == "" {
+	if pushed || t.asks(t.Object) {
+		commit, files, goesOn, err := t.newest(ctx, t.Object, copied, copies)
+		if ctx.Err() != nil || fail.Code(err) == "input.invalid" || fail.Code(err) == "git.behind" {
 			return found, err
 		}
-		for _, commit := range pushed { // the copy can be older than the record when it could not move
-			if follows, _ := copies.Follows(ctx, copied.Commit, commit); !follows {
+		if err == nil && commit != "" && (goesOn || pushed) {
+			found.Commit, found.Files = commit, files
+			copied, _, _ = t.copyOf(ctx, t.Object.Name) // it has moved, but not with Check
+			if found.News = commit != copied.Input && (found.New || commit == copied.Commit); found.New {
+				if commit != copied.Commit {
+					copied.Commit, copied.Fetched = commit, now()
+				}
+				found.Copied = &copied
+			}
+			return found, nil
+		}
+		found.Silent, found.Gone = err, pushed && err == nil
+	}
+	if copied.Commit == "" {
+		return found, nil
+	}
+	for _, had := range []string{copied.Input, text(r.Outputs["commit"])} { // a copy that could not move is older than the input
+		if had != "" {
+			if follows, err := copies.Follows(ctx, copied.Commit, had); err != nil || !follows {
 				return found, err
 			}
 		}
-		found.Silent = err
 	}
-	found.Commit, found.Copied = copied.Commit, &copied
+	found.Commit, found.Copied, found.News = copied.Commit, &copied, copied.Commit != copied.Input
 	found.Files, err = b.Context.CopyFiles(ctx, copied.Commit)
 	return found, err
 }
