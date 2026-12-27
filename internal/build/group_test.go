@@ -193,6 +193,158 @@ func TestAMemberIsSilent(t *testing.T) {
 	}
 }
 
+// lose takes a cluster of the group away with its machines, and forgets them.
+func (w *world) lose(cluster string) {
+	w.Helper()
+	var machines []string
+	for _, machine := range map[string][]string{"hub": {"hub-01"}, "west": {"west-01", "west-02"}}[cluster] {
+		w.Lose("machine/" + machine)
+		w.Lose("disk/" + machine)
+		machines = append(machines, "Machine/"+machine)
+	}
+	w.Lose("cluster/" + cluster)
+	w.forget(machines...)
+}
+
+// nothing says that no cluster has anything of the workload any more, and that its record is gone.
+func (w *world) nothing() {
+	w.Helper()
+	for cluster, api := range w.APIs {
+		if names := strings.Join(api.Names(), " "); strings.Contains(names, "/member") {
+			w.Errorf("%s still has %s", cluster, names)
+		}
+	}
+	if r := w.record(moving); r.Unit != "" || w.member(moving) != nil {
+		w.Errorf("there is still the record %+v, or %v", r, w.member(moving))
+	}
+}
+
+// A connect is cut after it gave a member its Secrets: one that was built again, and one that the first build did not know.
+// The record says so, and the removal finds them there.
+//
+// Proves: BUILD-23, DESTROY-85, GROUPS-6, SAFETY-3
+func TestAConnectIsCut(t *testing.T) {
+	t.Parallel()
+	cut := func(w *world, member string) {
+		w.disturb(rule{Unit: moving, Operation: "program", At: "begin", Do: "fail"})
+		w.failed("demo.failed", moving)
+		w.disturb()
+		if r := w.record(moving); w.secret(member, "member-keys", "seed") == "" || r.State != store.Done || r.Uses["KubernetesCluster/"+member] != "" {
+			t.Errorf("%s got nothing, or the record is %+v", member, r)
+		}
+		w.removed(moving)
+		w.nothing()
+	}
+	t.Run("built again", func(t *testing.T) {
+		t.Parallel()
+		w := newWorld(t)
+		w.grouped(pair, nil)
+		w.build(moving)
+		w.lose("west")
+		w.build(west, "AddonBinding/storage on "+west)
+		alive := w.APIs["west"].Before
+		w.APIs["west"].Before = func(verb string, ref kube.Ref) *kubetest.Refusal {
+			if ref.Name == "member-keys" {
+				return &kubetest.Refusal{Status: 403, Message: "not yet"}
+			}
+			return alive(verb, ref)
+		}
+		w.failed("addons.refused", moving)
+		w.APIs["west"].Before = alive
+		if slices.ContainsFunc(w.record(moving).Objects, func(o store.Object) bool { return o.Cluster == west }) {
+			t.Errorf("the record still names what the lost cluster had: %+v", w.record(moving))
+		}
+		cut(w, "west")
+	})
+	t.Run("declared later", func(t *testing.T) {
+		t.Parallel()
+		w := newWorld(t)
+		plain := strings.Replace(workload, "    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n\n", "", 1)
+		with := func(members string, edit func(files map[string]string)) {
+			w.Input(func(files map[string]string) {
+				files[pairFile], files["input-files/addons/moving.yaml"], files["input-files/seed.yaml"] = strings.Replace(pair, "    - west\n", members, 1), plain, seed
+				edit(files)
+			})
+		}
+		with("", func(files map[string]string) {
+			files["input-files/clusters/other.yaml"], files["input-files/addons/elsewhere.yaml"] = "", ""
+		})
+		w.build(moving)
+		with("    - other\n", func(files map[string]string) {
+			const engine = "input-files/addons/engine.yaml"
+			files[engine] = strings.Replace(files[engine], "      - west\n", "      - west\n      - other\n", 1)
+		})
+		cut(w, "other")
+	})
+}
+
+// The group has another primary, and the add-on that names it is connected. Its removal needs no login of the old one, which is lost.
+//
+// Proves: BUILD-21, DESTROY-85, GROUPS-6
+func TestARemovalKnowsTheGroupOfNow(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build(joined, "AddonBinding/storage on "+hub, "AddonBinding/storage on "+west)
+	w.lose("hub")
+	w.grouped(strings.Replace(pair, "primaryRef: hub", "primaryRef: west", 1), nil)
+	w.build(joined)
+	w.removed(joined)
+}
+
+// The primary goes, and the workload goes before it. A former member that still has Secrets of it waits too.
+//
+// Proves: DESTROY-81, DESTROY-82, GROUPS-6, GROUPS-10
+func TestThePrimaryIsDestroyed(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build(moving)
+	w.removed(hub, "Machine/hub-01")
+	w.nothing()
+
+	w.build(moving)
+	w.grouped(strings.Replace(pair, "    - west\n", "", 1), nil)
+	w.build(moving)
+	if r := w.run(t.Context(), "destroy"); r.failures() != "" || r.Error != "" {
+		t.Errorf("the removal of everything ends with %s %s", r.failures(), r.Error)
+	}
+	w.nothing()
+}
+
+// The primary is lost before Git owns the workload. That went with it, and the next build is a first one, on the same cluster
+// or on the other member. Once Git owns it, its record stays: it can be on another member.
+//
+// Proves: DESTROY-86, GROUPS-6, GROUPS-10
+func TestThePrimaryIsLost(t *testing.T) {
+	t.Parallel()
+	for _, primary := range []string{"hub", "west"} {
+		t.Run(primary, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.grouped(pair, nil)
+			w.build(moving)
+			w.lose("hub")
+			if r := w.record(moving); r.Unit != "" {
+				t.Errorf("the record is still %+v", r)
+			}
+			w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
+			w.grouped(strings.Replace(pair, "primaryRef: hub", "primaryRef: "+primary, 1), nil)
+			w.build(moving)
+			w.joins(moving, primary, "[hub west]", "hub", "west")
+			w.Write(func(writer *store.Writer) error {
+				r := w.record(moving)
+				r.HandedOver = r.Ended
+				return writer.Put(r)
+			})
+			w.lose(primary)
+			if w.record(moving).State != store.Done {
+				t.Error("Git owns it, and its record is gone")
+			}
+		})
+	}
+}
+
 // A member is lost, and cannot be built again now. What names the group goes on without it. The `apply` that builds the member
 // also connects them.
 //
@@ -202,10 +354,7 @@ func TestAMemberIsLost(t *testing.T) {
 	w := newWorld(t)
 	w.grouped(pair, nil)
 	w.build(moving, joined)
-	for _, thing := range []string{"cluster/west", "machine/west-01", "disk/west-01", "machine/west-02", "disk/west-02"} {
-		w.Lose(thing)
-	}
-	w.forget("Machine/west-01", "Machine/west-02")
+	w.lose("west")
 	w.disturb(rule{Unit: west, Operation: "create", At: "begin", Do: "fail", Always: true})
 	w.fresh("calls")
 	w.APIs["hub"].Writes = nil
@@ -429,6 +578,14 @@ func TestTheMembersGiveOtherValues(t *testing.T) {
 	})
 	if !strings.Contains(r.failures(), "The file does not name") || !strings.Contains(r.failures(), "on "+west) {
 		t.Errorf("the file does not name what is on one member: %s", r.failures())
+	}
+	w.forgotten()
+	r = w.takes(file, func(_, units in) {
+		objects := units[consumer].(in)["objects"].(in)
+		objects["token"] = strings.ReplaceAll(objects["token"].(string), west, "KubernetesCluster/other")
+	})
+	if !strings.Contains(r.failures(), "on `KubernetesCluster/other`, where this step applies nothing") {
+		t.Errorf("the file names a cluster that is no member: %s", r.failures())
 	}
 	w.forgotten()
 	if r = w.takes(file, nil); r.failures() != "" || w.record(consumer).State != store.Done {

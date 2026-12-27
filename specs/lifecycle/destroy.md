@@ -53,7 +53,8 @@ again](build.md#connecting-again).
   operator. Nothing else goes. Both commands MUST show why each unit goes, and each unit
   that needs one of them and stays.
 - **DESTROY-82** A unit MUST be removed only after every other unit of the command that
-  needs it, and only when its ownership proof holds ([safety](safety.md#ownership)).
+  needs it or has an object on it, such as a workload on a cluster that has left its
+  group, and only when its ownership proof holds ([safety](safety.md#ownership)).
 - **DESTROY-83** When a unit goes together with the thing that holds it, such as
   an add-on with its cluster or a pool with its storage cluster, Bootwright MUST
   drop its record after the removal of that thing, and call nothing for it. It gives the

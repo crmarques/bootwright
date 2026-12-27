@@ -58,6 +58,11 @@ func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, 
 	if err := t.agree(); err != nil {
 		return err
 	}
+	if t.Action == plan.Connect {
+		if err := t.news(run); err != nil {
+			return err
+		}
+	}
 	given, err := do(run, ctx, keeper)
 	if err != nil {
 		return err
@@ -166,6 +171,19 @@ func (t *try) ofOther(name string, in *input.Input, found []any, files []string,
 	}
 	e.Next = "When the new one is right, change it in Git, then run `bootwright capture`."
 	return e
+}
+
+// news notes, before the first effect of a connect, what `destroy` needs when this one is cut: the input with the members of
+// now, and that what the record then names on a member that was built again is on the new one.
+func (t *try) news(run *addon.Run) error {
+	return t.change(t.ID, func(r *store.Record) {
+		r.Known, r.Objects, r.Uses = store.Source{Commit: t.commit, Digest: t.Digest}, run.Last.Objects, maps.Clone(r.Uses)
+		for id := range run.Members {
+			if r.Uses[id] != t.records[id].Made {
+				r.Uses[id] = "" // so the next `apply` connects it again (BUILD-23)
+			}
+		}
+	})
 }
 
 func (t *try) readAddon(ctx context.Context) (*call.Result, error) {
@@ -293,8 +311,8 @@ func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (stor
 	last.Objects = slices.DeleteFunc(slices.Clone(last.Objects), func(o store.Object) bool {
 		member := plan.Object(t.model, o.Cluster)
 		now, known := t.record(o.Cluster)
-		made, used := last.Uses[o.Cluster]
-		return o.Cluster != "" && (member == nil || member.Built()) && (!known || used && made != now.Made)
+		made := last.Uses[o.Cluster]
+		return o.Cluster != "" && (member == nil || member.Built()) && (!known || made != "" && made != now.Made)
 	})
 	for _, o := range last.Objects {
 		if o.Cluster == "" || clusters[o.Cluster] != nil || t.Action == plan.Connect { // this one takes nothing away
@@ -303,7 +321,7 @@ func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (stor
 		member := plan.Object(t.model, o.Cluster)
 		if member == nil {
 			e := fail.New("safety.unknown", "It has objects on %s, which the input does not declare any more.", o.Cluster)
-			e.Next = "Declare this cluster again, or remove it with `bootwright destroy --name " + o.Cluster + "`."
+			e.Next = "Declare this cluster again, so that Bootwright can take them away."
 			return last, e
 		}
 		c, err := t.cluster(ctx, member)

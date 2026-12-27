@@ -65,6 +65,7 @@ type Record struct {
 	Made       string // another one for each try, and for each time that it was connected again
 	// Of each unit that it needs, what Made was when this one ended well, or was captured with it. And what Groups gave.
 	Uses map[string]string
+	On   []string // the clusters on which a workload has something, also one that has left its group
 }
 
 // Old gives the input of a former commit. The caller remembers what it loaded.

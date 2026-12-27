@@ -304,7 +304,11 @@ func (t *try) steps(r *store.Record, objects in) error {
 			if ref.APIVersion == "" || ref.Kind == "" || ref.Name == "" || uid == "" {
 				return untaken("", "The file has an object of the step `%s` without its name or its UID.", s.Name)
 			}
-			r.Objects = append(r.Objects, addon.Recorded(s, text(asMap(one)["cluster"]), ref, uid))
+			cluster := text(asMap(one)["cluster"])
+			if !slices.Contains(addon.Places(t.Run, s), cluster) {
+				return untaken("", "The file has an object of the step `%s` on `%s`, where this step applies nothing.", s.Name, cluster)
+			}
+			r.Objects = append(r.Objects, addon.Recorded(s, cluster, ref, uid))
 		}
 	}
 	r.Facts = t.resolved(t.Run).Given(outputs)

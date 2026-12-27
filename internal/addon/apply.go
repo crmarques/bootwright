@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/yamltext"
@@ -143,18 +144,24 @@ func (t *try) names(ctx context.Context, s *definition.Step) (names []store.Obje
 	return names, nil
 }
 
-// places gives the clusters that get the objects of a step, as these name them. A workload has its Secrets on every member,
+// Places gives the clusters that get the objects of a step, as these name them. A workload has its Secrets on every member,
 // and everything else on the primary (GROUPS-7). Any other run has only its target, which no object names.
-func (r *Run) places(s *definition.Step) (all []string) {
-	if r.Target.Kind.Name != "ClusterGroup" {
+func Places(run *input.Run, s *definition.Step) (all []string) {
+	if run.Target.Kind.Name != "ClusterGroup" {
 		return []string{""}
 	}
-	for i, member := range r.Target.StandsFor() {
-		if i == 0 || s.Secrets != nil && r.Members[member.ID()] != nil {
+	for i, member := range run.Target.StandsFor() {
+		if i == 0 || s.Secrets != nil {
 			all = append(all, member.ID())
 		}
 	}
 	return all
+}
+
+// places is Places without a member that was left out.
+func (r *Run) places(s *definition.Step) []string {
+	all := Places(r.Run, s)
+	return append(all[:1:1], slices.DeleteFunc(all[1:], func(id string) bool { return r.Members[id] == nil })...)
 }
 
 // on gives the cluster that has an object.

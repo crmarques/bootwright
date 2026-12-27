@@ -48,7 +48,7 @@ func Remove(records map[string]Record, ids []string, old Old) ([]*Removal, error
 			problems = append(problems, taken(r.models[id], one.Unit, records, true)...)
 		}
 		for other, theirs := range r.all {
-			if slices.Contains(theirs.Needs, id) {
+			if slices.Contains(theirs.Needs, id) || slices.Contains(records[other].On, id) {
 				one.Behind = append(one.Behind, other)
 			}
 		}
@@ -143,18 +143,23 @@ func (g *going) unit(id string) *Unit {
 	if err != nil {
 		unit, g.errors[id] = &Unit{ID: id}, err
 	} else if g.models[id] = model; unit.Object != nil {
-		g.places[id] = place(model, unit.Object, unit.Target)
+		g.places[id] = place(model, unit.Object, unit.Target, g.records[id].HandedOver)
 	}
 	g.units[id] = unit
 	return unit
 }
 
 // place names what a thing stands in directly, as the table "What a removal takes" of destroy.md. Something on its own has
-// no place.
-func place(m *input.Model, o, target *input.Object) (all []string) {
+// no place. A workload stands in the primary, and in all members together once Git owns it (GROUPS-10).
+func place(m *input.Model, o, target *input.Object, handedOver bool) (all []string) {
 	switch {
 	case target != nil:
-		return []string{target.ID()}
+		for i, one := range target.StandsFor() {
+			if i == 0 || handedOver {
+				all = append(all, one.ID())
+			}
+		}
+		return all
 	case o.Kind.MemberOf != "":
 		for _, r := range o.References {
 			if r.Path == o.Kind.MemberOf {
