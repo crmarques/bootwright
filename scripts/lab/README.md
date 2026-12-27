@@ -40,7 +40,8 @@ HTTPS to the public servers in `OUTSIDE` of `place.py`.
 | What runs | `lab.py status` |
 | End everything | `lab.py down` |
 
-`lab.py` alone shows all commands.
+`lab.py` alone shows all commands. Start it with `python3 -B`, not with `-I`: it loads the
+files beside it. Over `lab.py ssh`, `ausearch` needs `--input-logs`, or it waits for input.
 
 ## Look in
 

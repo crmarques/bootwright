@@ -43,7 +43,8 @@ Then only the copies in the last export are left, and they are as old as it.
   `GitRepository` every 15 minutes, by a timer of `systemd` on the controller, with
   `context fetch`, and after each push and each `capture` of it, but not after
   `capture --check`. So a copy is never older than the record. It uses only the read login
-  and changes nothing on the platform.
+  and changes nothing on the platform. The address comes from the input of the record, and
+  the proxy from that of the last `apply` or `capture`.
 - **COPIES-2** A copy MUST only move to a commit that follows its present one. Any other
   answer, such as an empty repository or another history, leaves it as it is
   (`copies.refused`).
@@ -56,7 +57,8 @@ Then only the copies in the last export are left, and they are as old as it.
   `context delete`.
 - **COPIES-6** The timer MUST exist exactly while the context has a record of a
   `GitRepository`. Each command that changes the context, and `context fetch`, makes sure
-  of that at its end, and that the timer starts the present build of Bootwright. When this
+  of that at its end, and that the timer starts the present build of Bootwright. With the
+  timer goes a fetch of it that still runs. When this
   fails, the command gives a note (`copies.no-timer`) and does not fail: the platform
   never needs the timer.
 - **COPIES-9** A copy MUST remember the last commit that the input has: Bootwright pushed
