@@ -1,0 +1,29 @@
+# The network `applications` for the virtual machines of applications. This namespace
+# gets neither the machine network nor the one of Ceph.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: guest-bridge-applications
+
+spec:
+  addon: guest-bridge
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      namespace: application-machines
+
+      namespaceLabels:
+        virtual-machines: applications
+
+      attachments:
+        - name: applications
+          bridge: br-applications

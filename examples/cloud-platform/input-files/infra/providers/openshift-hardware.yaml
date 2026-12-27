@@ -23,9 +23,11 @@ spec:
     - name: machine-east
       taggedNetworkRefs:
         - machine-east
+        - applications
         - ceph-public
 
     - name: machine-west
       taggedNetworkRefs:
         - machine-west
+        - applications
         - ceph-public

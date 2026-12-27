@@ -1,6 +1,7 @@
-# The physical nodes at dc1: two ports in one bond, with VLAN 101 (the cluster) and VLAN
-# 200 (Ceph). The bridge gives the network of Ceph to virtual machines too. The
-# addresses are in the Machines. Bootwright adds them to the interfaces.
+# The physical nodes at dc1: two ports in one bond, with VLAN 101 (the cluster), VLAN
+# 110 (applications) and VLAN 200 (Ceph). Each bridge gives its network to virtual
+# machines too. The addresses are in the Machines. Bootwright adds them to the
+# interfaces.
 apiVersion: bootwright.io/v1alpha1
 kind: MachineNetworkConfig
 metadata:
@@ -41,6 +42,13 @@ spec:
           base-iface: bond0
           id: 101
 
+      - name: bond0.110
+        type: vlan
+        state: up
+        vlan:
+          base-iface: bond0
+          id: 110
+
       - name: bond0.200
         type: vlan
         state: up
@@ -58,6 +66,17 @@ spec:
 
           port:
             - name: bond0.200
+
+      - name: br-applications
+        type: linux-bridge
+        state: up
+        bridge:
+          options:
+            stp:
+              enabled: false
+
+          port:
+            - name: bond0.110
 
     dns-resolver:
       config:

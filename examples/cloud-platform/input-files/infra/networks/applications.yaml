@@ -1,0 +1,17 @@
+# The network of the virtual machines that run applications. The nodes only pass it on:
+# they have no address there.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: applications
+
+spec:
+  vlan: 110
+
+  siteRefs:
+    - dc1
+    - dc2
+
+  ipv4:
+    cidr: 192.0.2.32/27
+    gateway: 192.0.2.33

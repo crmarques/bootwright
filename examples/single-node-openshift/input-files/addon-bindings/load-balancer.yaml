@@ -23,5 +23,7 @@ spec:
 
       pools:
         - name: services
+          networkRef: machines
+
           addresses:
             - 192.0.2.30-192.0.2.39

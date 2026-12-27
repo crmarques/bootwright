@@ -1,0 +1,51 @@
+# One more ingress controller on each workload cluster, for the applications that
+# partners use: with a domain, an address and a certificate of its own. A route needs the
+# label `exposure: partners`. The default controller also serves such a route, until its
+# selector excludes the label: see the README of the add-on.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: ingress-partners
+
+spec:
+  addon: ingress-controller
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      name: partners
+      addressPool: partners
+
+      routeLabels:
+        exposure: partners
+
+  overrides:
+    - targets:
+        names:
+          - ocp-east
+      inputs:
+        values:
+          domain: partners.ocp-east.clusters.example.test
+          address: 192.0.2.110
+
+        secrets:
+          tls: partners-east-tls
+
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        values:
+          domain: partners.ocp-west.clusters.example.test
+          address: 192.0.2.240
+
+        secrets:
+          tls: partners-west-tls
