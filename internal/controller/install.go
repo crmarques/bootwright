@@ -149,7 +149,7 @@ func lastLines(text string, n int) []string {
 	return lines[max(0, len(lines)-n):]
 }
 
-// Leftovers names the folders that Uninstall removes. It refuses while a context exists (CONTROLLER-79).
+// Leftovers names the folders and files that Uninstall removes. It refuses while a context exists (CONTROLLER-79).
 func (h Host) Leftovers() ([]string, error) {
 	contexts, err := (store.Store{Base: h.Base()}).List()
 	if err != nil {
@@ -170,7 +170,7 @@ func (h Host) Leftovers() ([]string, error) {
 			return nil, err
 		}
 	}
-	return folders, nil
+	return append(folders, h.timerFiles()...), nil
 }
 
 // removed is the name that Uninstall gives the folder of all contexts first. One of a killed command stays until the next.
@@ -195,6 +195,13 @@ func (h Host) Uninstall(ctx context.Context) error {
 	}
 	defer release()
 	if _, err := h.Leftovers(); err != nil {
+		return err
+	}
+	names, err := h.timers()
+	if err != nil {
+		return err
+	}
+	if err := h.stopTimers(ctx, names...); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(h.removed()); err != nil {

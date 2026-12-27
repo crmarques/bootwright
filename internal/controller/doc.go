@@ -13,6 +13,8 @@ specs/infra/controller.md and specs/infra/downloads.md say what must hold. The p
 	folders, err := host.Leftovers()               // `controller uninstall`: refuses while a context exists
 	err = host.Uninstall(ctx)
 
+	err := host.KeepTimer(ctx, context, wanted)    // the timer that fetches the copies; an error is a note
+
 # The programs of a unit
 
 One Programs serves a whole command. It checks each kept file once, and can be used by units in parallel.
