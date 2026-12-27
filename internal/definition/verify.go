@@ -154,6 +154,7 @@ type scope struct {
 	root   *Schema // the schema of `spec` of this kind
 	beside *Schema // the schema of the object around it
 	fixed  bool    // `spec.defaults` of the Environment cannot reach it
+	input  bool    // it is of a value input of an add-on
 }
 
 // schema checks one schema and those inside it. base is set for a schema that only adds conditions to another one:
@@ -251,6 +252,31 @@ func (l *loader) keywords(s *Schema, in scope) {
 	if on := in.beside.find(s.CapabilityOn); s.CapabilityOn != "" && (on == nil || on.Ref == "") {
 		l.wrong(s.at, "`x-capability-on: %s` names no reference beside it", s.CapabilityOn)
 	}
+	if in.input {
+		l.inputKeywords(s, in)
+	} else if s.AddressRange != nil {
+		l.wrong(s.at, "`x-address-range` only counts in an input of an add-on")
+	}
+}
+
+// inputKeywords checks what only holds in a value input of an add-on (DEFINITIONS-39).
+func (l *loader) inputKeywords(s *Schema, in scope) {
+	if s.RefEntry != nil || s.SecretTypes != nil || s.CapabilityOn != "" || s.Config || s.Explicit || s.Exclusive || s.NoOrder || s.Optional {
+		l.wrong(s.at, "only `x-ref`, `x-key`, `x-message` and `x-address-range` count here (DEFINITIONS-39)")
+	}
+	if s.Ref == "Secret" {
+		l.wrong(s.at, "a Secret is an input of `inputs.secrets` (DEFINITIONS-39)")
+	}
+	if s.AddressRange == nil {
+		return
+	}
+	if len(s.AddressRange) == 2 {
+		network, shared := in.beside.find(s.AddressRange[0]), in.beside.find(s.AddressRange[1])
+		if network != nil && network.Ref == "Network" && shared != nil && shared.Type == "boolean" {
+			return
+		}
+	}
+	l.wrong(s.at, "`x-address-range` needs the names of two fields beside it: an `x-ref: Network`, and a boolean")
 }
 
 // entries finds the list that a path of `x-ref-entry` leads to (DEFINITIONS-31).

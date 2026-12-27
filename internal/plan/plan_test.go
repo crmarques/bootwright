@@ -164,6 +164,20 @@ func TestWhatEachUnitWaitsFor(t *testing.T) {
 	compare(t, text, string(want))
 }
 
+// Proves: DEFINITIONS-39
+func TestAnAddonWaitsForWhatAValueNames(t *testing.T) {
+	m := platform(t, [3]string{"addons/consumer.yaml", "  inputs:\n", "  inputs:\n    values:\n      guests:\n        - userRef: user\n\n"})
+	p, err := Make(m, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range p.Units {
+		if u.ID == "AddonBinding/consumer"+west && !slices.Contains(u.Needs, "ObjectUser/user") {
+			t.Errorf("it only waits for %q", u.Needs)
+		}
+	}
+}
+
 // Proves: BUILD-3
 func TestACircleIsNamed(t *testing.T) {
 	_, err := load(t, [3]string{"addons/probe.yaml", "  inputs:\n", "  dependsOn:\n    - consumer\n\n  inputs:\n"})

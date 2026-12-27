@@ -352,7 +352,7 @@ func (v *addonCheck) value(at string, input *ValueInput) {
 				v.say(at+".schema", "the `type` of the schema must be `%s`", input.Schema.Type)
 			}
 			if len(v.problems) == before {
-				v.schema(s, nil, scope{fixed: true})
+				v.schema(s, nil, scope{fixed: true, input: true})
 			}
 			input.Schema = s
 		}
@@ -361,6 +361,11 @@ func (v *addonCheck) value(at string, input *ValueInput) {
 		input.Default = fixed.Value()
 		for _, p := range input.Schema.Check("default", input.Default) {
 			v.say(yamltext.Key(at, "default"), "%s", p.Message)
+		}
+		names := false
+		input.Schema.Walk("default", input.Default, func(s Spot) { names = names || s.Schema.Ref != "" || s.Schema.AddressRange != nil })
+		if names {
+			v.say(yamltext.Key(at, "default"), "a `default` cannot name an object or a range of addresses (DEFINITIONS-39)")
 		}
 	}
 }

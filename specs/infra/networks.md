@@ -109,6 +109,22 @@ server and its sources with one address.
   of any Network or another range of this cluster. A range that comes from a default
   counts too.
 
+### Ranges that an add-on gives out
+
+An add-on can give addresses to services of a cluster. It marks this input with
+`x-address-range`, and a binding can name the `Network` in which the addresses lie
+([keywords](../api/definitions.md#keywords-of-bootwright)).
+
+- **NETWORKS-45** Such a range MUST be a CIDR that begins at its first address, or
+  `first-last`. When a Network is named, each address MUST be a host address of it.
+- **NETWORKS-46** When a Network is named, the range MUST NOT hold an address that a
+  field of another object holds. An `AddonBinding`, a `Secret` and an `EgressProfile` do
+  not count: they can name an address that the range gives.
+- **NETWORKS-47** Two ranges for one target MUST NOT overlap. Two that name the same
+  Network, for different targets, MUST NOT overlap either, unless both are marked as
+  shared. The operator then makes sure that only one target at a time announces an
+  address of it.
+
 ### Which proxy applies
 
 | Traffic | `EgressProfile` of |
@@ -133,7 +149,7 @@ server and its sources with one address.
 
 | Code | When | What the operator does |
 | --- | --- | --- |
-| `networks.invalid` | NETWORKS-1 to NETWORKS-29, NETWORKS-35, NETWORKS-40, NETWORKS-41, NETWORKS-43 | Compare the two named objects, correct the wrong one, then run `bootwright validate`. |
+| `networks.invalid` | NETWORKS-1 to NETWORKS-29, NETWORKS-35, NETWORKS-40, NETWORKS-41, NETWORKS-43, NETWORKS-45, NETWORKS-46, NETWORKS-47 | Compare the two named objects, correct the wrong one, then run `bootwright validate`. |
 
 ## Kinds
 

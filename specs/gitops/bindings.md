@@ -91,8 +91,9 @@ them there.
 - **BINDINGS-5** `validate` MUST refuse two bindings that put an add-on on the same
   object (`bindings.invalid`), unless the add-on is `repeatable`.
 - **BINDINGS-36** The input of a run (BUILD-7) MUST be the name of the add-on, its
-  inputs after the overrides, the objects without a unit that these name, and `gitOps`. A change of the selector, of another target
-  or of the add-on's own files does not lock a run that is `done`.
+  inputs after the overrides, the objects without a unit that these name, also inside a
+  value, and `gitOps`. A change of the selector, of another target or of the add-on's
+  own files does not lock a run that is `done`.
 
 ### Inputs
 

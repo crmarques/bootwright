@@ -94,8 +94,9 @@ func (n *needs) binding(run *input.Run) {
 	for _, in := range run.Inputs {
 		if in.From != nil {
 			n.add(in.From.ID())
-		} else if in.Object != nil {
-			n.object(in.Object)
+		}
+		for _, o := range in.Objects() {
+			n.object(o)
 		}
 	}
 	others, _ := run.Binding.Get("spec.dependsOn").([]any)

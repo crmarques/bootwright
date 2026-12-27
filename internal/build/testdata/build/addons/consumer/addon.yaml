@@ -15,6 +15,26 @@ spec:
         type: string
         description: An address.
 
+      - name: guests
+        type: list
+        required: false
+        description: Who may use it.
+        schema:
+          type: array
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - userRef
+
+            properties:
+              userRef:
+                type: string
+                description: A user of an object store.
+                x-ref: ObjectUser
+
     secrets:
       - name: login
         type: opaque

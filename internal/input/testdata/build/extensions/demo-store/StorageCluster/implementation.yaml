@@ -18,6 +18,10 @@ spec:
           type: string
           description: The release.
 
+        virtualAddress:
+          type: string
+          description: The address of the gateways, with its prefix length.
+
         services:
           type: array
           description: The services.

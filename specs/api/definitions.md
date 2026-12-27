@@ -96,6 +96,7 @@ In place of a schema, `true` fits every value and `false` none. So
 | `x-order` | `false` | Nothing. | **Order:** the `x-ref` beside it makes no unit wait. |
 | `x-exclusive` | `true` | Nothing. | **Order:** units whose `x-ref` beside it names the same object run one after the other, also units of different kinds (BUILD-10). |
 | `x-capability-on` | The name of a reference field beside it | Each text of the list is a capability that an add-on `delivers` on the object of that field. | **Order:** the unit waits for these add-ons there. |
+| `x-address-range` | The names of two fields beside it: an `x-ref` to a `Network`, and a boolean | Only in an input of an add-on. The text is a range of addresses that fits the named Network ([networks](../infra/networks.md#ranges-that-an-add-on-gives-out)). The boolean says that clusters share the range. | Nothing. |
 | `x-optional` | `true` | Only on an input or output of an interface: it can be absent. | Nothing. |
 | `x-message` | A text | Nothing. | The message when a value does not fit the schema that holds it (DEFINITIONS-32). |
 
@@ -165,6 +166,10 @@ A key of several fields is written `[role=worker,across=host]`.
   several fields it is their values in the order of `x-key`, joined by a period,
   without those that are absent. For example, the fields `type: gateway` and
   `id: default` give `gateway.default`.
+- **DEFINITIONS-39** In the schema of a value input of an add-on, `x-ref` MUST count as
+  in a kind, for each value that a binding gives. An add-on is refused when such a
+  schema has `x-ref: Secret`, a keyword that only counts in the schema of a kind, or a
+  `default` that names an object or a range of addresses.
 - **DEFINITIONS-35** When the reference of an `<object>` or the `<list>` is absent, this
   path gives no entry. When the reference names nothing, only that is reported.
 

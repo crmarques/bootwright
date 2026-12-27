@@ -72,6 +72,9 @@ var relations = []relation{
 	{"NETWORKS-35", networksInvalid, "Machine Network KubernetesCluster", uniqueAddresses},
 	{"NETWORKS-40", networksInvalid, "", defaultRoutes},
 	{"NETWORKS-43", networksInvalid, "", directDestinations},
+	{"NETWORKS-45", networksInvalid, "AddonBinding Network", rangesInNetwork},
+	{"NETWORKS-46", networksInvalid, "AddonBinding Network", freeRanges},
+	{"NETWORKS-47", networksInvalid, "AddonBinding Network", separateRanges},
 }
 
 // relate is stage 6.

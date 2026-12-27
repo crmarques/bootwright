@@ -194,6 +194,7 @@ func TestWrongDefinitions(t *testing.T) {
 		{box, "x-secret:\n          - token", "maxItems: 1", "`x-ref: Secret` and `x-secret` belong together"},
 		{box, "- token", "- password", "`password` is no type of a Secret"},
 		{box, "x-capability-on: shelfRef", "x-capability-on: rowRef", "names no reference beside it"},
+		{box, "x-capability-on: shelfRef", "x-address-range: [shelfRef, rowRef]", "`x-address-range` only counts in an input of an add-on"},
 		{box, "memberOf: spec.shelfRef", "memberOf: spec.content", "`memberOf: spec.content` is no reference of this kind"},
 		{box, "from: shelfRef", "from: lockRef", "finds no field `extension` through `lockRef`"},
 		{"apis/core/common.yaml", "type: string\n    description: A short name in lower case.", "$ref: \"#/$defs/Contact\"", "leads back to itself"},
@@ -235,7 +236,7 @@ func TestWrongDefinitions(t *testing.T) {
 	}
 }
 
-// Proves: ADDONS-21, DEFINITIONS-8
+// Proves: ADDONS-21, DEFINITIONS-8, DEFINITIONS-39
 func TestAddons(t *testing.T) {
 	for _, c := range []struct{ old, new, message string }{
 		{"kind: KubernetesCluster", "kind: Kubernetes", "`Kubernetes` is no kind of the input files"},
@@ -256,6 +257,13 @@ func TestAddons(t *testing.T) {
 		{"type: array", "type: object", "the `type` of the schema must be `array`"},
 		{"default: hello", "default: hello\n        schema: {type: string, pattern: ^bye$, description: The last word.}", "The last word"},
 		{"type: array", "x-rules: []\n          type: array", "`x-rules` is no keyword"},
+		{"description: The name.", "description: The name.\n                x-ref: Boxes", "`x-ref: Boxes` is no kind of the input files"},
+		{"description: The name.", "description: The name.\n                x-ref: Secret", "a Secret is an input of `inputs.secrets`"},
+		{"description: Whether to shout.", "description: Whether to shout.\n                x-explicit: true", "only `x-ref`, `x-key`, `x-message` and `x-address-range` count here"},
+		{"description: The name.", "description: The name.\n                x-address-range: loud", "`x-address-range` needs the names of two fields beside it"},
+		{"description: The name.", "description: The name.\n                x-address-range: [name, loud]", "`x-address-range` needs the names of two fields beside it"},
+		{"required: false\n        description: Who is greeted.\n        schema:\n          type: array\n\n          items:\n            type: object\n            additionalProperties: false\n\n            required:\n              - name\n\n            properties:\n              name:\n                type: string\n",
+			"default: [{name: big}]\n        description: Who is greeted.\n        schema:\n          type: array\n\n          items:\n            type: object\n            additionalProperties: false\n\n            required:\n              - name\n\n            properties:\n              name:\n                type: string\n                x-ref: Box\n", "a `default` cannot name an object or a range of addresses"},
 		{"        facts:", "        source: repository\n        facts:", "must be the only one"},
 		{"        facts:", "        keepOutOfGit: true\n        facts:", "only an add-on that delivers `gitOpsEngine`"},
 		{"          - greeting\n", "          - greeting\n\n        existing:\n          - {apiVersion: v1, kind: Namespace, name: post, fromRun: true}\n", "`fromRun` makes no sense in the first step"},

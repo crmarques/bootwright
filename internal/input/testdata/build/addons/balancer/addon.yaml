@@ -1,0 +1,55 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: balancer
+
+spec:
+  description: Gives addresses to services.
+
+  target:
+    kind: KubernetesCluster
+
+  repeatable: true
+
+  inputs:
+    values:
+      - name: pools
+        type: list
+        description: The ranges of addresses.
+        schema:
+          type: array
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - ranges
+
+            properties:
+              ranges:
+                type: array
+                description: CIDRs or `first-last`.
+
+                items:
+                  type: string
+
+                  x-address-range:
+                    - networkRef
+                    - shared
+
+              networkRef:
+                type: string
+                description: Where the addresses lie.
+                x-ref: Network
+
+              shared:
+                type: boolean
+                description: Whether another cluster has them too.
+                default: false
+
+  flow:
+    - name: pool
+      k8s:
+        values:
+          - pools

@@ -25,12 +25,21 @@ type Run struct {
 
 // Input is the value of one input for one target.
 type Input struct {
-	Group  string  // `values`, `objects` or `secrets`
-	Path   string  // where the binding gives it; empty for a default of the add-on
-	Value  any     // of a plain value with its defaults, or the name of an object
-	Object *Object // that an input of `objects` or `secrets` names
-	From   *Run    // instead of a value: the run that delivers it
-	Output string  // the output of From
+	Group  string    // `values`, `objects` or `secrets`
+	Path   string    // where the binding gives it; empty for a default of the add-on
+	Value  any       // of a plain value with its defaults, or the name of an object
+	Object *Object   // that an input of `objects` or `secrets` names
+	Inside []*Object // that a value names
+	From   *Run      // instead of a value: the run that delivers it
+	Output string    // the output of From
+}
+
+// Objects gives every object that the input names.
+func (in *Input) Objects() []*Object {
+	if in.Object != nil {
+		return []*Object{in.Object}
+	}
+	return in.Inside
 }
 
 // ID gives the name of the unit.
@@ -53,9 +62,11 @@ func Short(unit string) string {
 func (r *Run) Input() map[string]any {
 	inputs, all := map[string]any{}, map[string]any{}
 	for name, in := range r.Inputs {
-		if in.Object != nil && !in.Object.unit() {
-			all[in.Object.ID()] = in.Object.Canonical()
-			described(all, in.Object)
+		for _, o := range in.Objects() {
+			if !o.unit() {
+				all[o.ID()] = o.Canonical()
+				described(all, o)
+			}
 		}
 		if in.From != nil {
 			inputs[name] = map[string]any{"bindingRef": in.From.Binding.Name, "outputRef": in.Output}
@@ -373,8 +384,12 @@ func (b *binder) input(in *Input, name string) {
 				continue
 			}
 			in.Value = declared.Schema.Complete(in.Value)
-			for _, p := range declared.Schema.Check(in.Path, in.Value) {
+			problems := declared.Schema.Check(in.Path, in.Value)
+			for _, p := range problems {
 				b.wrong(p.Path, "%s", p.Message)
+			}
+			if len(problems) == 0 {
+				b.names(in, declared.Schema)
 			}
 		}
 	case "objects":
@@ -398,6 +413,17 @@ func (b *binder) input(in *Input, name string) {
 			}
 		}
 	}
+}
+
+// names finds the objects that fields with `x-ref` inside a value name (DEFINITIONS-39).
+func (b *binder) names(in *Input, schema *definition.Schema) {
+	r := referrer{loader: b.loader, object: b.binding}
+	before := len(b.binding.References)
+	schema.Walk(in.Path, in.Value, r.visit)
+	for _, found := range b.binding.References[before:] {
+		in.Inside = append(in.Inside, found.Object)
+	}
+	b.bad = b.bad || r.bad
 }
 
 func (b *binder) text(in *Input) string {
