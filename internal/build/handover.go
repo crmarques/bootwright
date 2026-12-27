@@ -115,8 +115,12 @@ func (t *try) somewhere(ctx context.Context) error {
 	if broken != nil {
 		return broken
 	}
-	e := fail.New("git.refused", "The branch does not exist on the server any more, and this controller has no copy of it.")
-	e.Next = "Run `bootwright forget --name " + t.ID + "`, then `apply`. It makes the content of every run again."
+	return gone(t.Object, ", and this controller has no copy of it")
+}
+
+func gone(o *input.Object, also string) error {
+	e := fail.New("git.refused", "The branch of %s does not exist on the server any more%s.", o.ID(), also)
+	e.Next = "Run `bootwright forget --name " + o.ID() + "`, then `apply`. It makes the content of every run again."
 	return e
 }
 
@@ -353,7 +357,10 @@ func (t *try) engine(ctx context.Context) error {
 		if o == engine || !ofRun && !bytes.Contains(inGit, []byte(address.URL)) {
 			continue
 		}
-		if commits[o.Name], _, err = t.branch(ctx, o); err != nil {
+		if commits[o.Name], _, err = t.branch(ctx, o); err == nil && commits[o.Name] == "" {
+			err = gone(o, "") // nothing here would push to it, and the engine would wait for it
+		}
+		if err != nil {
 			return err
 		}
 		plain, repositories = append(plain, t.entry(o, false, false)), append(repositories, t.entry(o, false, true))

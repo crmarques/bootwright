@@ -249,6 +249,31 @@ func TestAnOldServerIsRight(t *testing.T) {
 // Only the engine is connected again, and nothing would push the content once more. The engine would wait for it.
 //
 // Proves: GIT-91, ENGINE-66
+func TestAnEngineWithoutTheBranchOfItsRuns(t *testing.T) {
+	t.Parallel()
+	const engine = "GitOpsEngine/engine on KubernetesCluster/west"
+	w := needsStorage(t)
+	w.push("platform/base", func(folder string) { write(w, folder, "team/app.yaml", "a: 1\n") })
+	_, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	w.fetch()
+	r := w.records()["GitRepository/engines"]
+	r.Made = "another one"
+	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	buildtest.Git(w, w.path("git/platform/base.git"), "update-ref", "-d", "refs/heads/main")
+	_, err = w.apply(t.Context())
+	if text := everything(err); !strings.Contains(text, engine+": The branch of "+baseRepository+" does not exist on the server any more. (git.refused)") ||
+		!strings.Contains(text, "`bootwright forget --name "+baseRepository+"`") {
+		t.Fatal(text)
+	}
+	w.forget(baseRepository)
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	if got := w.inGit("platform/base"); got["team/app.yaml"] != "a: 1\n" {
+		t.Errorf("the branch did not come back: %q", got)
+	}
+}
+
 // People push on top of the copy between the look and the first push. Nothing may ask to delete that branch.
 //
 // Proves: GIT-91, COPIES-8
