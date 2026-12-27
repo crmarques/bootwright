@@ -56,8 +56,8 @@ Then only the copies in the last export are left, and they are as old as it.
   of that at its end, and that the timer starts the present build of Bootwright. When this
   fails, the command gives a note (`copies.no-timer`) and does not fail: the platform
   never needs the timer.
-- **COPIES-7** When a `GitRepository` has a copy and no record, `capture` MUST take its
-  content from the copy, and say how old that is.
+- **COPIES-7** When a `GitRepository` has a copy, and no record or a server that does not
+  answer, `capture` MUST take its content from the copy, and say how old that is.
 - **COPIES-8** Before `apply` makes a repository of which a copy exists, it MUST refuse as
   long as `gitops-repos/<name>/` is not the content of the copy (`git.behind`). Else the
   build would take back what people changed in Git.

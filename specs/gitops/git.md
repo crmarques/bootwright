@@ -96,8 +96,9 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   never shortens a name.
 - **GIT-89** Before `apply` builds a run whose repository was pushed before, it MUST
   compare the branch with the commit of the record. When somebody else moved it, the run
-  is refused (`git.behind`): the input no longer says what the platform has. A server
-  that does not answer gives only a note.
+  is refused (`git.behind`): the input no longer says what the platform has. When the
+  server does not answer, the [copy](../lifecycle/copies.md) takes the place of the branch,
+  with a note.
 
 ### The push
 
