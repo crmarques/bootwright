@@ -1,6 +1,7 @@
 package input
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -153,4 +154,41 @@ func (o *Object) keys(path string) []string {
 		}
 	})
 	return found
+}
+
+// Known takes the entries out of a real value that name an object that is not declared, and gives these names. When it
+// is no list of members that can go one by one, nothing of the value stays.
+func (m *Model) Known(schema *definition.Schema, real any) (kept any, unknown []string) {
+	keyed := false
+	out := map[int]bool{} // the entries that go
+	schema.Walk("", real, func(at definition.Spot) {
+		keyed = keyed || at.Path == "" && at.Schema.Key != nil
+		kind, name := at.Schema.Ref, fmt.Sprint(at.Value)
+		if kind == ".kind" {
+			kind, _ = at.Beside["kind"].(string)
+		}
+		if kind == "" || at.Value == nil || m.Object(kind, name) != nil {
+			return
+		}
+		if inside, _ := yamltext.Split(at.Path); len(inside) > 0 && inside[0].List {
+			out[inside[0].Index] = true
+		}
+		if id := kind + "/" + name; !slices.Contains(unknown, id) {
+			unknown = append(unknown, id)
+		}
+	})
+	if len(unknown) == 0 {
+		return real, nil
+	}
+	if !keyed {
+		return nil, unknown
+	}
+	items, _ := real.([]any)
+	left := []any{}
+	for i, item := range items {
+		if !out[i] {
+			left = append(left, item)
+		}
+	}
+	return left, unknown
 }

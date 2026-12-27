@@ -125,7 +125,7 @@ func (l *look) compare() (wrong fail.List) {
 
 // take keeps the differences of one field. An entry that names something that no file declares is left to the operator.
 func (l *look) take(o *input.Object, path string, real any) {
-	real, unknown := l.known(schemaAt(o, path), real)
+	real, unknown := l.model.Known(schemaAt(o, path), real)
 	for _, name := range unknown {
 		l.leave(Undeclared, o.ID(), path, "The platform has %s here, and no file declares it.", name)
 	}
@@ -156,44 +156,6 @@ func schemaAt(o *input.Object, path string) *definition.Schema {
 		value, _ = yamltext.Lookup(value, yamltext.Join("", step))
 	}
 	return schema
-}
-
-// known takes the entries out of a real value that name an object that is not declared, and gives these names. When it
-// is no list of members that can go one by one, nothing of the value stays.
-func (l *look) known(schema *definition.Schema, real any) (any, []string) {
-	keyed := false
-	out := map[int]bool{} // the entries that go
-	var unknown []string
-	schema.Walk("", real, func(at definition.Spot) {
-		keyed = keyed || at.Path == "" && at.Schema.Key != nil
-		kind, name := at.Schema.Ref, fmt.Sprint(at.Value)
-		if kind == ".kind" {
-			kind, _ = at.Beside["kind"].(string)
-		}
-		if kind == "" || at.Value == nil || l.model.Object(kind, name) != nil {
-			return
-		}
-		if inside, _ := yamltext.Split(at.Path); len(inside) > 0 && inside[0].List {
-			out[inside[0].Index] = true
-		}
-		if id := kind + "/" + name; !slices.Contains(unknown, id) {
-			unknown = append(unknown, id)
-		}
-	})
-	if len(unknown) == 0 {
-		return real, nil
-	}
-	if !keyed {
-		return nil, unknown
-	}
-	items, _ := real.([]any)
-	kept := []any{}
-	for i, item := range items {
-		if !out[i] {
-			kept = append(kept, item)
-		}
-	}
-	return kept, unknown
 }
 
 // edited says what the record of a unit does not know yet of the present input. This happens when the operator corrects

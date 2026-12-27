@@ -1,7 +1,9 @@
 package build
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path/filepath"
@@ -33,6 +35,9 @@ func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, 
 		}
 	}
 	run, keeper, err := t.prepared(ctx)
+	if err == nil && t.Action == plan.Connect {
+		_, err = t.inBinding(run)
+	}
 	if err == nil && run.Cluster != nil {
 		err = run.Cluster.Administrator(ctx) // CLUSTERS-29
 	}
@@ -44,6 +49,48 @@ func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, 
 		return err
 	}
 	return t.change(t.ID, func(r *store.Record) { r.Facts = given })
+}
+
+// inBinding refuses to connect a run when `gitops-repos/` has another value for it than its binding: its programs would get
+// the old one (GIT-89). One that `capture` cannot write there is a note, or nothing could ever connect this run.
+func (t *try) inBinding(run *addon.Run) (notes fail.List, err error) {
+	held := run.Held()
+	note := func(format string, args ...any) {
+		e := fail.New("git.behind", format, args...)
+		e.Next = "Correct it in Git or in the binding, then run `bootwright capture`."
+		notes = append(notes, e)
+	}
+	for _, h := range held {
+		if h.Err != nil {
+			note("The values of the step `%s` cannot be compared with those of the binding: %s", h.Step.Name, fail.All(h.Err)[0].Error())
+		}
+	}
+	for _, declared := range run.Addon.Inputs.Values {
+		name, s, in, found := declared.Name, declared.Schema, run.Inputs[declared.Name], addon.Found(held, declared)
+		if len(found) == 0 || in != nil && in.From != nil {
+			continue
+		}
+		if len(found) == 1 && len(definition.Differences("", s.Canonical(s.Complete(run.Values[name])), s.Canonical(found[0]))) == 0 {
+			continue
+		}
+		var files []string
+		for _, h := range held {
+			if _, there := h.Values[name]; there {
+				files = append(files, "`"+h.File+"`")
+			}
+		}
+		said := fmt.Sprintf("Git has another value for `%s` than the binding, in %s", name, strings.Join(files, " and "))
+		_, unknown := t.model.Known(s, found[0])
+		switch {
+		case len(found) > 1:
+			note("%s. `capture` does not take it, because these files do not have the same.", said)
+		case len(s.Check("", found[0]))+len(unknown) > 0:
+			note("%s. `capture` does not take it, because it is no value for this input.", said)
+		default:
+			err = cmp.Or(err, captureFirst("%s.", said))
+		}
+	}
+	return notes, err
 }
 
 func (t *try) readAddon(ctx context.Context) (*call.Result, error) {

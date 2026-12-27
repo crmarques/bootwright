@@ -49,6 +49,11 @@ spec:
                 description: How many of them run there, compared with the others.
                 default: 10
 
+              networkRef:
+                type: string
+                description: The network that they use.
+                x-ref: Network
+
   flow:
     - name: operator
       k8s:

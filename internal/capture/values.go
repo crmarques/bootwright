@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/addon"
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
@@ -28,15 +29,11 @@ func (l *look) fromGit(u *unit) (wrong fail.List) {
 	for _, declared := range run.Addon.Inputs.Values {
 		name, s, in := declared.Name, declared.Schema, run.Inputs[declared.Name]
 		path, given := yamltext.Key("spec.inputs", name), in != nil && in.Path != ""
-		var found []any // the values of the steps that differ from each other
+		found := addon.Found(u.held, declared)
 		var said []string
 		for _, h := range u.held {
 			if value, there := h.Values[name]; there {
-				value = s.Complete(value)
-				if !slices.ContainsFunc(found, func(other any) bool { return reflect.DeepEqual(s.Canonical(other), s.Canonical(value)) }) {
-					found = append(found, value)
-				}
-				said = append(said, fmt.Sprintf("%s has %s", h.File, text(value)))
+				said = append(said, fmt.Sprintf("%s has %s", h.File, text(s.Complete(value))))
 			} else if given && h.Err == nil && slices.Contains(h.Step.K8s.Values, name) {
 				u.leave(Gone, path, "%s has no value for it any more, and the binding gives one.", h.File)
 			}
@@ -55,7 +52,7 @@ func (l *look) fromGit(u *unit) (wrong fail.List) {
 		}
 		wrong = append(wrong, l.hidden(Field{u.ID, path}, "", []byte(text(found)))...)
 		problems := s.Check(path, value)
-		_, unknown := l.known(s, value)
+		_, unknown := l.model.Known(s, value)
 		switch {
 		case len(found) > 1:
 			u.leave(Disputed, path, "The steps do not have the same value: %s.", strings.Join(said, ", "))

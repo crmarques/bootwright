@@ -1,0 +1,182 @@
+package capture
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/store"
+)
+
+const baseRepository = "GitRepository/base"
+
+// needsStorage builds a platform whose add-on `cache` on west uses the storage: a new storage connects it again.
+func needsStorage(t *testing.T) *world {
+	t.Helper()
+	w := newWorld(t)
+	w.Input(func(files map[string]string) {
+		withCache(files)
+		files[cacheFile] = strings.Replace(files[cacheFile], "  gitOps:\n", "  dependsOn:\n    - storage\n\n  gitOps:\n", 1)
+		files[cacheFile] = strings.Replace(files[cacheFile], "      - hub\n", "", 1)
+	})
+	w.Commit()
+	_, err := w.apply(t.Context())
+	w.Must(err)
+	return w
+}
+
+func (w *world) loseStorage() {
+	w.Lose("storage/store")
+	w.forget("StorageCluster/store")
+}
+
+// notes gives those of `plan` with a code.
+func (w *world) notes(code string) (notes fail.List) {
+	w.Helper()
+	w.Must(w.do(w.Context(), "plan", func(o *work) error {
+		todo, err := o.Look(w.Context(), o.in.Commit, o.in.Files, o.in.Model, nil)
+		if err == nil {
+			notes = slices.DeleteFunc(todo.Notes, func(n *fail.Error) bool { return n.Code != code })
+		}
+		return err
+	}))
+	return notes
+}
+
+// has wants this version of the add-on on west, and in Git.
+func (w *world) has(version string) {
+	w.Helper()
+	if got := w.Thing("cache/west")["values"].(in)["version"]; got != version {
+		w.Errorf("the platform has the version %v, not %s", got, version)
+	}
+	if got := w.inGit("platform/base")["cache/clusters/west/operator/inputs.yaml"]; !strings.Contains(got, version) {
+		w.Errorf("Git does not have the version %s: %s", version, got)
+	}
+}
+
+// The input has the commit of the people, and its binding lacks their value. Nothing gives the add-on the old one.
+//
+// Proves: GIT-89, CAPTURE-10
+func TestAValueThatTheBindingLacks(t *testing.T) {
+	t.Parallel()
+	const file = "gitops-repos/base/cache/clusters/west/operator/inputs.yaml"
+	for name, capture := range map[string]func(t *testing.T, w *world){
+		"only the repository was captured": func(t *testing.T, w *world) {
+			w.loseStorage()
+			if _, err := w.apply(t.Context()); !strings.Contains(everything(err), "(git.behind)\n\nRun `bootwright capture`, then") {
+				t.Fatal(everything(err))
+			}
+			_, err := w.capture(t.Context(), yes, baseRepository)
+			w.Must(err)
+		},
+		"the add-on did not answer": func(t *testing.T, w *world) {
+			w.loseStorage()
+			w.answers(answer(cacheOnWest, "unknown", nil))
+			found, err := w.capture(t.Context(), yes)
+			w.Must(err)
+			if len(found.Values) > 0 || len(found.Branches) == 0 {
+				t.Fatal("it takes a value that nothing proves, or no commit:", changed(found))
+			}
+			w.answers()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := needsStorage(t)
+			w.upgrade("west", "4.20", "4.21")
+			capture(t, w)
+			if notes := w.notes("git.behind"); len(notes) != 1 || notes[0].Object != cacheOnWest || !strings.Contains(notes[0].Message, file) {
+				t.Errorf("`plan` says %v", notes)
+			}
+			_, err := w.apply(t.Context())
+			all := fail.All(err)
+			if len(all) != 1 || all[0].Code != "git.behind" || !strings.Contains(all[0].Message, file) || !strings.HasPrefix(all[0].Next, "Run `bootwright capture`, then") {
+				t.Fatal(everything(err))
+			}
+			w.has("4.21")
+			if r := w.records(); r["StorageCluster/store"].State != store.Done || r[cacheOnWest].State != store.Done {
+				t.Error("the rest is not built")
+			}
+
+			found, err := w.capture(t.Context(), yes)
+			w.Must(err)
+			if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) {
+				t.Error(got)
+			}
+			built, err := w.apply(t.Context())
+			w.Must(err)
+			if !slices.Contains(built, cacheOnWest) {
+				t.Error("it is not connected:", built)
+			}
+			w.has("4.21")
+			if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+				t.Errorf("a second apply builds %q: %v", again, err)
+			}
+		})
+	}
+}
+
+// Without an end, a value that `capture` only lists would refuse the run for ever.
+//
+// Proves: GIT-89, CAPTURE-10
+func TestAValueThatCaptureCannotWrite(t *testing.T) {
+	t.Parallel()
+	const folder = "cache/clusters/west/"
+	w := needsStorage(t)
+	const consumer = "AddonBinding/consumer on KubernetesCluster/west" // its value comes from another add-on
+	w.push("teams/shared", func(folder string) {
+		file := filepath.Join(folder, "consumer/clusters/west/place/inputs.yaml")
+		data, err := os.ReadFile(file)
+		w.Must(err)
+		w.Must(os.WriteFile(file, []byte(strings.Replace(string(data), "192.0.2.99", "192.0.2.98", 1)), 0o644))
+	})
+	for _, one := range []struct {
+		edit [3]string
+		says string
+	}{
+		{[3]string{folder + "instance/values.yaml", "4.20", "4.21"}, "`version`"},
+		{[3]string{folder + "operator/inputs.yaml", `replicas: "3"`, `replicas: many`}, "`replicas`"},
+		{[3]string{folder + "operator/inputs.yaml", "many", `"3"`}, ""},
+		{[3]string{folder + "instance/values.yaml", "      weight: 10\n", "      weight: 10\n      networkRef: nowhere\n"}, "`zones`"},
+		{[3]string{folder + "instance/values.yaml", "cache-instance:\n", "cache-instance: &all\n"}, folder + "instance/values.yaml"},
+	} {
+		if w.inBranch(one.edit); one.says == "" {
+			continue
+		}
+		found, err := w.capture(t.Context(), yes)
+		w.Must(err)
+		if len(found.Values) > 0 || len(found.Left) == 0 {
+			t.Fatal(one.says, changed(found), found.Left)
+		}
+		w.loseStorage()
+		notes := w.notes("git.behind")
+		if !slices.ContainsFunc(notes, func(n *fail.Error) bool { return n.Object == cacheOnWest && strings.Contains(n.Message, one.says) }) {
+			t.Errorf("no note about %s: %v", one.says, notes)
+		}
+		if built, err := w.apply(t.Context()); err != nil || !slices.Contains(built, cacheOnWest) || !slices.Contains(built, consumer) {
+			t.Errorf("%s: it is not connected: %q %s", one.says, built, everything(err))
+		}
+	}
+}
+
+// before does this once, right before the first push to a project arrives.
+// People change the branch after Bootwright looked at it. Its push goes on from their commit, so the branch ends with one of
+// Bootwright, and the input still lacks theirs.
+//
+// Proves: GIT-89, COPIES-9
+// The server came back from an old backup, and that is right. The way that the message shows ends with its version.
+//
+// Proves: GIT-89, CAPTURE-10
+// Only the engine is connected again, and nothing would push the content once more. The engine would wait for it.
+//
+// Proves: GIT-91, ENGINE-66
+// People push on top of the copy between the look and the first push. Nothing may ask to delete that branch.
+//
+// Proves: GIT-91, COPIES-8
+// The cluster with the Git server is lost, and the one beside it stands. What its engine would remove, because the first
+// push takes it out of Git, is said before.
+//
+// Proves: COPIES-10

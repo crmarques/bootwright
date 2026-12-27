@@ -116,37 +116,41 @@ func (t *try) keepCopy(ctx context.Context, copied store.Copy, commit string, fr
 // input lacks, nothing at all is built (COPIES-8). A branch that somebody else moved only stops the runs of it (GIT-89).
 func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List) {
 	all := w.source.model.Objects("GitRepository")
-	found, isNew := make([]fail.List, len(all)), make([]bool, len(all))
+	refused, noted := make([]fail.List, len(all)), make([]fail.List, len(all))
 	_ = parallel.Each(ctx, len(all), func(ctx context.Context, i int) error {
-		var users []string
+		var users []*plan.Unit
+		works := false
 		for _, u := range w.Units {
 			if u.Action != plan.Skip && u.Run != nil && plan.Repository(w.source.model, u.Run) == all[i] {
-				users = append(users, u.ID)
+				users = append(users, u)
 			}
+			works = works || u.Action != plan.Skip && u.Object == all[i]
 		}
 		t := b.try(w.source, plan.Find(w.source.model, all[i].ID()))
 		r, _ := b.record(t.ID)
-		if isNew[i] = r.Outputs["commit"] == nil; isNew[i] {
-			if users != nil || slices.ContainsFunc(w.Units, func(u *plan.Unit) bool { return u.ID == t.ID && u.Action != plan.Skip }) {
-				_, _, err := t.older(ctx, t.Object)
-				found[i] = about(t.ID, err)
+		if r.Outputs["commit"] == nil && (users != nil || works) {
+			if _, _, err := t.older(ctx, t.Object); err != nil {
+				refused[i] = about(t.ID, err)
+				return nil
 			}
 		} else if users != nil {
-			err := t.behind(ctx, t.Object)
-			for _, user := range users {
-				found[i] = append(found[i], about(user, err)...)
+			if err := t.behind(ctx, t.Object); err != nil {
+				for _, user := range users {
+					noted[i] = append(noted[i], about(user.ID, err)...)
+				}
+				return nil
+			}
+		}
+		for _, user := range users {
+			if user.Action == plan.Connect {
+				one := b.try(w.source, user)
+				notes, err := one.inBinding(one.resolved(user.Run))
+				noted[i] = append(noted[i], about(user.ID, errors.Join(notes.Err(), err))...)
 			}
 		}
 		return nil
 	})
-	for i := range all {
-		if isNew[i] {
-			problems = append(problems, found[i]...)
-		} else {
-			notes = append(notes, found[i]...)
-		}
-	}
-	return problems, notes
+	return slices.Concat(refused...), slices.Concat(noted...)
 }
 
 // behind refuses to use a repository while the branch is one that somebody else moved: `gitops-repos/` no longer says what
@@ -173,7 +177,7 @@ func (t *try) behind(ctx context.Context, o *input.Object) error {
 	if slices.Contains(Pushed(r), commit) {
 		return nil
 	}
-	return captureFirst(o, "Somebody else moved the branch of %s since Bootwright pushed to it.", o.ID())
+	return captureFirst("Somebody else moved the branch of %s since Bootwright pushed to it.", o.ID())
 }
 
 // instead notes that the copy takes the place of a branch. Without a reason, the server answers and has no branch.
@@ -296,7 +300,7 @@ func (t *try) older(ctx context.Context, o *input.Object) (copied store.Copy, la
 	if err != nil || len(changes) == 0 {
 		return copied, false, err
 	}
-	return copied, false, captureFirst(o, "People changed %s, and `gitops-repos/%s/` lacks it. %d files are others than in the copy that was fetched on %s, such as `%s`.",
+	return copied, false, captureFirst("People changed %s, and `gitops-repos/%s/` lacks it. %d files are others than in the copy that was fetched on %s, such as `%s`.",
 		o.ID(), o.Name, len(changes), copied.Fetched.Format(time.RFC3339), changes[0].Path)
 }
 
@@ -337,9 +341,10 @@ func usedBy(m *input.Model, run *input.Run) (names []string) {
 	return names
 }
 
-func captureFirst(o *input.Object, format string, args ...any) error {
+// captureFirst asks for a `capture` of everything: only that also takes the values of the runs.
+func captureFirst(format string, args ...any) error {
 	e := fail.New("git.behind", format, args...)
-	e.Next = "Run `bootwright capture --name " + o.ID() + "`, then `apply` again."
+	e.Next = "Run `bootwright capture`, then `apply` again."
 	return e
 }
 

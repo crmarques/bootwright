@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strconv"
 
@@ -31,6 +32,19 @@ func (r *Run) Held() []Held {
 		}
 	}
 	return all
+}
+
+// Found gives what the folders have for a value input, with its defaults. Two steps with the same value give one.
+func Found(all []Held, in *definition.ValueInput) (values []any) {
+	for _, h := range all {
+		if value, there := h.Values[in.Name]; there {
+			value = in.Schema.Complete(value)
+			if !slices.ContainsFunc(values, func(other any) bool { return reflect.DeepEqual(in.Schema.Canonical(other), in.Schema.Canonical(value)) }) {
+				values = append(values, value)
+			}
+		}
+	}
+	return values
 }
 
 func (r *Run) held(s *definition.Step) Held {
