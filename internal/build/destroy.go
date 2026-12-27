@@ -41,10 +41,13 @@ func (b *Builder) losses(ctx context.Context, gone []*plan.Removal, g *plan.Remo
 		return nil, nil
 	}
 	t, err := b.away(ctx, g)
-	if err != nil || ofOthers(t.model, g.Object) {
+	if err != nil {
 		return nil, err
 	}
+	stays := ofOthers(t.model, g.Object)
 	switch {
+	case stays && g.Object.Kind.Name != "GitRepository":
+		return nil, nil
 	case g.Run != nil && g.With == nil:
 		return t.theirs(ctx)
 	case plan.Physical(g.Object) && g.Object.Get("spec.os.install") != nil:
@@ -57,7 +60,7 @@ func (b *Builder) losses(ctx context.Context, gone []*plan.Removal, g *plan.Remo
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
-		if why == nil || !slices.ContainsFunc(gone, func(one *plan.Removal) bool { return one.ID == server }) {
+		if why == nil || stays || !slices.ContainsFunc(gone, func(one *plan.Removal) bool { return one.ID == server }) {
 			return nil, nil
 		}
 		return []string{g.ID + ": its content on the server, because the copy on this controller cannot move there now. " + strings.TrimSuffix(reason(g.ID, why).Message, ".")}, nil

@@ -890,11 +890,11 @@ func TestDestroyFetchesOnceMore(t *testing.T) {
 	w := newWorld(t)
 	w.build()
 	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
-	looks := func() (loses []string, b *Builder, gone []*plan.Removal, end func()) {
+	looks := func(units ...string) (loses []string, b *Builder, gone []*plan.Removal, end func()) {
 		t.Helper()
 		b, end, err := w.open("destroy")
 		w.must(err)
-		gone, err = b.LookAway(t.Context(), []string{server})
+		gone, err = b.LookAway(t.Context(), append(units, server))
 		w.must(err)
 		for _, g := range gone {
 			for _, line := range g.Loses {
@@ -910,8 +910,23 @@ func TestDestroyFetchesOnceMore(t *testing.T) {
 		t.Errorf("the copy is at %+v, and this would be lost: %q", w.copy("base"), loses)
 	}
 
-	// Somebody writes the history of one again, one answers no more, and one is older than its copy.
 	base, plain := w.path("git/platform/base.git"), w.Web.Config.Handler
+
+	// The server of others stays, and the timer goes with the record. So the copy moves, but nothing is lost without that.
+	const others, shared = "GitServer/outside", "GitRepository/shared"
+	w.people("teams/shared", map[string]string{"apps/new.yaml": "a: 1\n"})
+	loses, _, _, end = looks(others, shared)
+	if end(); len(loses) > 0 || w.copy("shared").Commit != w.tip("teams/shared") {
+		t.Errorf("the copy is at %+v, and this would be lost: %q", w.copy("shared"), loses)
+	}
+	w.Web.Config.Handler = http.NotFoundHandler()
+	loses, _, _, end = looks(others, shared)
+	if end(); slices.ContainsFunc(loses, func(one string) bool { return strings.HasPrefix(one, shared) }) {
+		t.Errorf("the server of others does not go, and this would be lost: %q", loses)
+	}
+	w.Web.Config.Handler = plain
+
+	// Somebody writes the history of one again, one answers no more, and one is older than its copy.
 	good := w.tip("platform/base")
 	buildtest.Git(w, base, "update-ref", "refs/heads/main", buildtest.Git(w, base, "commit-tree", "-m", "again", "main~1^{tree}"))
 	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
