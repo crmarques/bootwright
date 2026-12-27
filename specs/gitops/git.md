@@ -127,6 +127,7 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   | is older than the copy, or goes on from the copy of a repository without a record | refuses (`git.behind`) |
   | anything else | refuses (`handover.not-empty`) |
 
+  An engine that is only connected refuses a repository without its branch in the same way.
 - **GIT-92** Bootwright MUST push only a commit that follows the present one of the
   branch. When the branch moved meanwhile, it fetches, looks again and repeats, at most
   three times.

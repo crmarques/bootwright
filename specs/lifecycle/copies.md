@@ -81,7 +81,8 @@ Then only the copies in the last export are left, and they are as old as it.
   copy has them. So the history goes on, a change of the input counts, and nothing changes
   on what survived. This is also so when the object names another server or project now.
   `plan` and `apply` MUST say before it which files of the copy this commit changes or
-  takes away (`copies.replaced`).
+  takes away (`copies.replaced`). A folder that Bootwright makes again for a run is not
+  named, because its content is not known yet.
 
 ## Diagnostics
 
