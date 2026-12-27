@@ -1,7 +1,7 @@
 # A localnet secondary network does not reach the outside
 
 - **Rules:** CLUSTER-ADDONS-1, CLUSTER-ADDONS-2, CLUSTER-ADDONS-22, CLUSTER-ADDONS-23,
-  PACKAGES-48
+  CLUSTER-ADDONS-28, CLUSTER-ADDONS-29, CLUSTER-ADDONS-30, PACKAGES-48
 - **Source:** read in documents of the vendor and upstream sources; "seen" was seen on
   physical clusters
 
@@ -13,13 +13,19 @@
 - `ipam.mode` is `Enabled` unless you say so, and then needs `subnets`. A virtual
   machine with its own address needs `Disabled`. Then only the MAC is checked, so
   virtual IPs work.
+- `subnets` takes at most one CIDR for IPv4 and one for IPv6, and `excludeSubnets` at
+  most 25, only beside `subnets`. The cluster never looks whether an address is used
+  outside of it.
 - The object cannot be changed. A change is a new network with another name.
 - For each namespace with the labels, the controller makes a
   `NetworkAttachmentDefinition` with the same name. One made by hand blocks it:
   `SyncError`, "foreign NetworkAttachmentDefinition".
 - Two of them on one physical network with the same VLAN break the network.
 - A `cnv-bridge` attachment has no controller. A wrong bridge name shows only when a
-  machine starts.
+  machine starts. With the annotation `k8s.v1.cni.cncf.io/resourceName:
+  bridge.network.kubevirt.io/<bridge>`, the machine asks for this resource, and only a
+  node with the bridge offers it. So `status.allocatable` of a node should list its
+  bridges. That follows from the documents, and nobody looked at a real node yet.
 
 ## The policy of the nodes
 

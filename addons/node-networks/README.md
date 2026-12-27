@@ -15,6 +15,9 @@ It creates no interface and changes no address. It delivers `nodeNetworks`.
 - The bridge on every node. `br-ex` is there since the install and carries the machine
   network. Give each bridge one entry only.
 
+What uses the name shares the bond below the bridge with the API of the cluster, and
+often with its storage. Nothing here limits its traffic.
+
 ## Without Bootwright
 
 | Task | How |
@@ -43,4 +46,6 @@ nodes.
 
 ## Not proved yet
 
-This package never ran on a cluster.
+This package never ran on a cluster. Only a render of the chart and a fake API have
+shown it. Look first at the mapping on `br-ex`, and at what a node does when its test
+after the change fails.

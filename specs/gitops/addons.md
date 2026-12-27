@@ -22,7 +22,7 @@ addons/<name>/
   README.md
   k8s/<step>/           a Kustomize component or a Helm chart
   programs/<file>.py
-  tests/
+  tests/                tests of the programs; render.yaml: values, and what a chart gives
 ```
 
 The steps of `flow` run one after the other. Each one is of one type:

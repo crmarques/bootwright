@@ -13,8 +13,9 @@ selector through the steps to the capability that it gets.
 - **Inputs.** Follow each one to its reader, after overrides. What a rendered file
   holds is public: it goes to Git.
 - **Order.** Ask for a function with a capability, never for an add-on by its name.
-- **Rendering.** Render each step with the values of an example, and compare it with
-  the descriptor. Look up the operator in the
+- **Rendering.** Write a case with values and the wanted objects into
+  `tests/render.yaml` of the add-on, also for values that must be refused. The tests of
+  `internal/addon` render each one. Look up the operator in the
   [knowledge base](../../../knowledge_base/README.md): it may change its own objects.
 - **Ready.** A check proves the function, not that an object exists. An operator can
   report success before its API answers.

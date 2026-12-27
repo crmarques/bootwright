@@ -13,13 +13,15 @@
 ## Model
 
 A cluster is installed with the network of its nodes. These add-ons give virtual
-machines and services a way to networks outside of the cluster.
+machines, pods and services a way to networks outside of the cluster.
 
 ```
  physical network                    node                          cluster
- machine VLAN ───── bond ── br-ex ──(node-networks: name)──► secondary-networks ─► VMs
- storage VLAN ───── bond.N ── Linux bridge of the install ──► guest-bridge ───────► VMs
- machine VLAN ◄──── ARP ─── speaker on each node ◄────────── metallb: LoadBalancer
+ machine VLAN ───── bond ── br-ex ──(node-networks: name)──► secondary-networks ─► VMs, pods
+ other VLAN ─────── bond.N ── Linux bridge of the install ──► guest-bridge ───────► VMs
+ a VLAN ◄────────── ARP ─── speaker on each node ◄────────── metallb: LoadBalancer
+                                                              ▲ address
+                                                             ingress-controller ◄─ routes
 ```
 
 | Add-on | Object | What it does on the nodes |
@@ -29,10 +31,37 @@ machines and services a way to networks outside of the cluster.
 | `secondary-networks` | `ClusterUserDefinedNetwork`, `Localnet` | Nothing. OVN-Kubernetes uses the name. |
 | `guest-bridge` | `NetworkAttachmentDefinition` | Nothing. The bridge is there since the install. |
 | `metallb` | `IPAddressPool`, `L2Advertisement` | One node answers for each address of a service |
+| `ingress-controller` | `IngressController`, one Secret | Nothing. Its pods are on the pod network. |
 
-A bridge that virtual machines need for a VLAN of its own, for example for storage, is
-part of the network configuration of the members. So it exists since the install, and no
-add-on has to change a live interface.
+A segment is a VLAN with a Linux bridge, part of the network configuration of the
+members. So it exists since the install, and no add-on has to change a live interface.
+A new segment for a running cluster is a change of its nodes, which a person makes with
+the tools of the vendor.
+
+Everything but the certificate of an ingress controller goes to Git at the hand-over.
+`guest-bridge` and `ingress-controller` are `repeatable`: one binding for each namespace,
+and one for each controller.
+
+### What can go wrong
+
+- **One bond for everything.** Often all segments are VLANs of the bond that also
+  carries the API, etcd and the storage. No add-on here limits any traffic. A busy
+  service or virtual machine can slow down the storage and the API of the whole
+  cluster. Only the switch, or ports of its own for a segment, prevent that.
+- **No way back.** The answer of a service leaves its node by the default route, also
+  when the request came in by another segment. In a segment where the nodes have no
+  address, a pool needs a route back, for example one by the source address. No add-on
+  here makes one.
+- **Two answers for one address.** Nothing on the clusters notices when two of them
+  announce the same address of a shared pool. The operator lets only one do it.
+
+### What "Not proved yet" means
+
+Nothing in this area ever ran on a cluster. The part "Not proved yet" of a `README.md`
+names what rests only on documents, on a render, or on a fake API. A check of the
+add-on finds some of it at the first `apply`: a missing bridge, a pool that gives no
+address, or a wrong certificate. For the rest, try the add-on on a cluster that nobody
+needs.
 
 ## Rules
 
