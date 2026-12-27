@@ -39,8 +39,9 @@ Then only the copies in the last export are left, and they are as old as it.
 ## Rules
 
 - **COPIES-1** From the first push on, Bootwright MUST fetch the branch of each
-  `GitRepository` every 15 minutes, by a timer of `systemd` on the controller, and also
-  with `context fetch`. It uses only the read login and changes nothing on the platform.
+  `GitRepository` every 15 minutes, by a timer of `systemd` on the controller, with
+  `context fetch`, and after each push and each `capture` of it. So a copy is never older
+  than the record. It uses only the read login and changes nothing on the platform.
 - **COPIES-2** A copy MUST only move to a commit that follows its present one. Any other
   answer, such as an empty repository or another history, leaves it as it is
   (`copies.refused`).
