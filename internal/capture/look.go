@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/addon"
 	"github.com/crmarques/bootwright/internal/build"
@@ -38,6 +39,7 @@ type Found struct {
 	Branches   []Branch  `json:"branches"`   // Write copies these
 	Edited     []Edited  `json:"edited"`     // the records take these with Write
 	Left       []Left    `json:"left"`       // the operator decides about these
+	Copies     []Copy    `json:"copies"`     // the repositories whose content is that of the copy on the controller
 	NoAnswer   fail.List `json:"noAnswer"`   // a note for each unit that did not answer
 	NotChecked []Field   `json:"notChecked"` // nothing reads these
 
@@ -79,6 +81,15 @@ type Branch struct {
 	Repository string   `json:"repository"`
 	Commit     string   `json:"commit"`
 	Files      []string `json:"files"` // with `+`, `~` or `-` in front
+
+	isNew bool // nothing was pushed to it yet, and the content is that of the copy
+}
+
+// Copy is where the content of a repository came from when no server gave it (COPIES-7).
+type Copy struct {
+	Repository string    `json:"repository"`
+	Commit     string    `json:"commit"`
+	Fetched    time.Time `json:"fetched"`
 }
 
 // Edited is a field that was changed in the input after the record of a unit took it. Proved says that the platform has
@@ -127,6 +138,7 @@ type unit struct {
 	record store.Record
 	branch *Branch // when Write takes it
 	gone   bool    // the branch, although it was pushed
+	copied *Copy
 	real   *build.Real
 	err    error
 
@@ -175,7 +187,7 @@ func Look(ctx context.Context, b *build.Builder, in Input, only []string) (*Foun
 		return nil, err
 	}
 	found := &Found{Commit: in.Commit, records: records, // and lists that are `[]` in JSON
-		Values: []Value{}, Branches: []Branch{}, Edited: []Edited{}, Left: []Left{}, NoAnswer: fail.List{}, NotChecked: []Field{}}
+		Values: []Value{}, Branches: []Branch{}, Edited: []Edited{}, Left: []Left{}, Copies: []Copy{}, NoAnswer: fail.List{}, NotChecked: []Field{}}
 	l := &look{Found: found, in: in, model: in.Model, built: b, ring: ring, former: b.Former}
 	l.resolved = func(files fs.FS, unit *plan.Unit) *addon.Run { return b.Resolved(files, in.Model, unit) }
 	if err := l.choose(only); err != nil {
@@ -206,7 +218,8 @@ func (l *look) choose(only []string) error {
 		} else if wanted(u.ID) {
 			l.leave(NotBuilt, u.ID, "", "It was never finished, so there is nothing to read.")
 		}
-		if (known || u.Run != nil) && wanted(u.ID) { // Git can have the values of a run also after a loss
+		// After a loss there is no record, and Git can have the values of a run, and a copy the content of a repository.
+		if (known || u.Run != nil || u.Object.Kind.Name == "GitRepository") && wanted(u.ID) {
 			l.units = append(l.units, &unit{Unit: u, record: r})
 		}
 	}
@@ -265,12 +278,11 @@ func (l *look) read(ctx context.Context) error {
 // into the input, such as a link.
 func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
 	pushed := build.Pushed(u.record)
-	if u.Object.Kind.Name != "GitRepository" ||
-		len(pushed) == 0 && (u.record.Error == nil || u.record.Error.Code != "handover.not-empty") {
+	if u.Object.Kind.Name != "GitRepository" {
 		return nil, nil
 	}
 	folder := "gitops-repos/" + u.Object.Name
-	head, files, err := l.built.Branch(ctx, l.model, u.Unit)
+	found, err := l.built.Branch(ctx, l.model, u.Unit)
 	if fail.Code(err) == "input.invalid" {
 		wrong := fail.All(err)
 		for _, e := range wrong {
@@ -278,22 +290,27 @@ func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
 		}
 		return nil, wrong
 	}
-	if u.err, u.gone = err, err == nil && head == ""; err != nil || u.gone {
+	if u.err = cmp.Or(err, found.Silent); err != nil || found.Commit == "" {
+		u.gone = err == nil && len(pushed) > 0
 		return nil, nil
+	}
+	isNew := false // the first push looks at the copy itself, so no record gets this commit
+	if found.Copied != nil {
+		u.copied, isNew = &Copy{u.ID, found.Commit, found.Copied.Fetched}, len(pushed) == 0
 	}
 	base, err := fs.Sub(l.in.Files, folder)
 	if err != nil {
 		return nil, fail.All(err)
 	}
-	changes, err := handover.Changes(base, files)
+	changes, err := handover.Changes(base, found.Files)
 	if err != nil {
 		return nil, fail.All(err)
 	}
-	if len(changes) == 0 && slices.Contains(pushed, head) {
+	if len(changes) == 0 && (isNew || slices.Contains(pushed, found.Commit)) {
 		return nil, nil
 	}
 	var wrong fail.List
-	u.branch = &Branch{u.ID, head, []string{}}
+	u.branch = &Branch{u.ID, found.Commit, []string{}, isNew}
 	for i, c := range changes {
 		sign := "~ "
 		if about, err := fs.Stat(base, c.Path); err != nil || about.IsDir() {

@@ -59,6 +59,10 @@ func captureCommand(s *session) error {
 }
 
 func writeFound(w io.Writer, f *capture.Found) {
+	copies := rows{columns: "repository commit fetched age"}
+	for _, c := range f.Copies {
+		copies.add(short(c.Repository), fmt.Sprintf("%.12s", c.Commit), c.Fetched, since(c.Fetched))
+	}
 	values, edited, left := rows{columns: "object field input platform file"}, rows{columns: "unit field input proved"}, rows{columns: "what field why about"}
 	for _, v := range f.Values {
 		values.add(short(v.Object), v.Path, value(v.Old), value(v.New), fmt.Sprintf("%s:%d", v.File, v.Line))
@@ -85,6 +89,7 @@ func writeFound(w io.Writer, f *capture.Found) {
 			fmt.Fprintf(w, "  %s\n", line(file))
 		}
 	}
+	copies.write(w, "This content is that of the copy on the controller. It is as old as the last fetch, and what people changed after that is not in it:")
 	edited.write(w, "Somebody changed these fields in the input files. They count as true from now on, also where the platform does not prove it:")
 	left.write(w, "These stay as they are, and you decide:")
 	if n := len(f.NotChecked); n > 0 {

@@ -49,7 +49,7 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 	slices.SortStableFunc(units, func(a, b *unit) int { return last(seen(a)) - last(seen(b)) })
 	for _, u := range units {
 		r := records[u.ID]
-		if u.branch != nil && !slices.Contains(build.Pushed(r), u.branch.Commit) { // GIT-91
+		if u.branch != nil && !u.branch.isNew && !slices.Contains(build.Pushed(r), u.branch.Commit) { // GIT-91
 			outputs := map[string]any{}
 			maps.Copy(outputs, r.Outputs)
 			all, _ := outputs["commits"].([]any)

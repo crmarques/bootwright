@@ -150,12 +150,17 @@ func (t *try) remote(o *input.Object) (*handover.Repository, func(), error) {
 
 // branch gives the branch of a GitRepository as its server has it now. The commit is empty when there is none.
 func (t *try) branch(ctx context.Context, o *input.Object) (commit string, files fs.FS, err error) {
+	return t.fetched(ctx, o, nil, nil)
+}
+
+// fetched does the same with the objects that the copies have already, and gives what it got to keep.
+func (t *try) fetched(ctx context.Context, o *input.Object, copies *git.Repo, keep func(string, *git.Repo)) (commit string, files fs.FS, err error) {
 	remote, done, err := t.remote(o)
 	if err != nil {
 		return "", nil, err
 	}
 	defer done()
-	return remote.Look(ctx, nil, nil)
+	return remote.Look(ctx, copies, keep)
 }
 
 // address gives a GitRepository, with the value of the login that only reads and of the one that pushes.
@@ -203,6 +208,10 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	p.Keep = func(commit string, from *git.Repo) { t.keepCopy(ctx, copied, commit, from) }
 	t.step("pushes to " + remote.URL)
 	commit, err := remote.Push(ctx, p)
+	if e, is := errors.AsType[*fail.Error](err); is && e.Code == "handover.not-empty" && p.Copy != "" && len(p.Known) == 0 {
+		e.Next = "`bootwright capture` takes the copy of " + copied.Fetched.Format(time.RFC3339) + " and not this branch. When the copy is right, " +
+			"delete the branch on the server, and the next `apply` pushes the copy. Else name an empty project."
+	}
 	if err != nil {
 		return "", err
 	}

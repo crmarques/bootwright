@@ -21,6 +21,9 @@ func (l *look) answer(u *unit) {
 	if u.branch != nil {
 		l.Branches = append(l.Branches, *u.branch)
 	}
+	if u.copied != nil {
+		l.Copies = append(l.Copies, *u.copied)
+	}
 	if u.gone {
 		l.leave(Gone, u.ID, "spec.branch", "The branch is not there any more. Its folder in the input stays as it is.")
 	}

@@ -206,12 +206,12 @@ func TestACopyIsNeverOlderThanItsRecord(t *testing.T) {
 		b.Check, b.Show.Note = check, func(e *fail.Error) { notes = append(notes, e) }
 		s, err := present(t.Context(), b)
 		w.must(err)
-		commit, files, err := b.Branch(t.Context(), s.model, plan.Find(s.model, unit))
+		found, err := b.Branch(t.Context(), s.model, plan.Find(s.model, unit))
 		w.must(err)
-		if _, err := fs.Stat(files, "operator/namespace.yaml"); err != nil {
-			t.Error(err)
+		if _, err := fs.Stat(found.Files, "operator/namespace.yaml"); err != nil || found.Copied != nil {
+			t.Error(found.Copied, err)
 		}
-		return commit, notes
+		return found.Commit, notes
 	}
 	before := w.copy("base")
 	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
@@ -360,11 +360,17 @@ func TestNothingTakesBackWhatPeopleChanged(t *testing.T) {
 		t.Error("what does not use the repository waits for it:", r.failures())
 	}
 
-	// The operator brings the content back. The server lost the project meanwhile.
+	// The operator brings the content back. The server has another history now, and the message says what helps.
 	copied, bare := w.copy("shared").Commit, w.path("git/teams/shared.git")
-	buildtest.Git(w, bare, "update-ref", "-d", "refs/heads/main")
+	buildtest.Git(w, bare, "update-ref", "refs/heads/main", buildtest.Git(w, bare, "commit-tree", "-m", "theirs", "main~1^{tree}"))
 	w.copied("shared")
 	w.input()
+	r := w.run(t.Context(), "apply")
+	at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == unit })
+	if e := r.Outcomes[at].Err; e == nil || e.Code != "handover.not-empty" || !strings.Contains(e.Next, "delete the branch on the server") {
+		t.Error("the operator does not know what to do:", r.failures(), e)
+	}
+	buildtest.Git(w, bare, "update-ref", "-d", "refs/heads/main")
 	w.build()
 	if w.tip("teams/shared") != copied || w.record(run).HandedOver.IsZero() {
 		t.Errorf("the branch is at %s, and the copy was at %s", w.tip("teams/shared"), copied)
