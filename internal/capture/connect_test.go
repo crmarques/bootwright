@@ -219,6 +219,33 @@ func TestPeopleAreFasterThanAPush(t *testing.T) {
 // The server came back from an old backup, and that is right. The way that the message shows ends with its version.
 //
 // Proves: GIT-89, CAPTURE-10
+func TestAnOldServerIsRight(t *testing.T) {
+	t.Parallel()
+	w := needsStorage(t)
+	bare := w.path("git/platform/base.git")
+	old := w.theTip("platform/base")
+	w.upgrade("west", "4.20", "4.21")
+	_, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	buildtest.Git(w, bare, "update-ref", "refs/heads/main", old)
+	w.Change("cache/west", in{"values": merged(w.Thing("cache/west")["values"].(in), in{"version": "4.20"})})
+	w.loseStorage()
+	_, err = w.apply(t.Context())
+	_, command, found := strings.Cut(everything(err), "delete the copy with `sudo git ")
+	if command, _, _ = strings.Cut(command, "`, then run `bootwright capture`. After that run the command again."); !found || strings.Contains(command, "`") {
+		t.Fatal(everything(err))
+	}
+	buildtest.Git(w, w.path(), strings.Fields(command)...)
+	_, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	w.has("4.20")
+	if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+		t.Errorf("a second apply builds %q: %v", again, err)
+	}
+}
+
 // Only the engine is connected again, and nothing would push the content once more. The engine would wait for it.
 //
 // Proves: GIT-91, ENGINE-66

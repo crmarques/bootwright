@@ -206,7 +206,7 @@ func (t *try) restored(ctx context.Context, o *input.Object, copied store.Copy, 
 	r, _, _ := t.address(o)
 	e := fail.New("git.behind", "The branch of %s is at the commit %.12s. The copy of %s has newer ones, up to %.12s. So the server was restored from a backup, or somebody took them away.",
 		o.ID(), commit, copied.Fetched.Format(time.RFC3339), copied.Commit)
-	e.Next = fmt.Sprintf("When the copy is right, push it with your own login: `%s`. When the server is right, delete the copy: `%s`. Then run the command again.",
+	e.Next = fmt.Sprintf("When the copy is right, push it with your own login: `%s`. When the server is right, delete the copy with `%s`, then run `bootwright capture`. After that run the command again.",
 		t.Context.OnCopies("push "+r.URL+" refs/tags/"+o.Name+":refs/heads/"+r.Branch), t.Context.OnCopies("tag -d "+o.Name))
 	if len(r.Trust) > 0 {
 		e.Next += " When this system does not trust the server, the push needs `-c http.sslCAInfo=<file with its authority>` after `sudo git`."
