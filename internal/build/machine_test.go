@@ -47,16 +47,37 @@ func TestTheCommandsForAMachine(t *testing.T) {
 	facts, err := b.Inspect(t.Context(), s.model, machine)
 	expect("inspect", err, "")
 	want := []Fact{
-		{"MAC addresses", "02:00:00:00:01:01", "02:00:00:00:01:01", false},
-		{"UUID", "", text(w.Thing(thing)["nativeID"]), false},
-		{"power", "", "off", false},
-		{"medium", "", "empty", false},
-		{"root disk", "serialNumber DISK-STORE-01, sizeBytes 480103981056", "serialNumber DISK-STORE-01, sizeBytes 480103981056", false},
-		{"data disk", "serialNumber DATA-STORE-01, sizeBytes 1000000000000", "serialNumber DATA-STORE-01, sizeBytes 5", true},
-		{"other disk", "", "Disk 2 NVMe serialNumber MORE", false},
+		{"MAC addresses", "02:00:00:00:01:01", "02:00:00:00:01:01", false, false},
+		{"UUID", "", text(w.Thing(thing)["nativeID"]), false, false},
+		{"power", "", "off", false, false},
+		{"medium", "", "empty", false, false},
+		{"root disk", "serialNumber DISK-STORE-01, sizeBytes 480103981056", "serialNumber DISK-STORE-01, sizeBytes 480103981056", false, false},
+		{"data disk", "serialNumber DATA-STORE-01, sizeBytes 1000000000000", "serialNumber DATA-STORE-01, sizeBytes 5", true, false},
+		{"other disk", "", "Disk 2 NVMe serialNumber MORE", false, false},
 	}
 	if !reflect.DeepEqual(facts, want) {
 		t.Errorf("inspect shows %+v", facts)
+	}
+	change(in{"disks": []in{{"kind": "drive", "serialNumber": "DISK-STORE-01", "sizeBytes": 480000000000}, {"kind": "drive", "serialNumber": "DATA-STORE-01", "sizeBytes": 980000000000}}})
+	facts, err = b.Inspect(t.Context(), s.model, machine)
+	expect("inspect of rounded sizes", err, "")
+	if root, data := facts[4], facts[5]; !root.Rounded || root.Differs || !strings.HasSuffix(root.Reported, "sizeBytes 480000000000") || data.Rounded || !data.Differs {
+		t.Errorf("inspect shows rounded sizes as %+v", facts[4:])
+	}
+	change(in{"disks": []in{{"kind": "drive", "serialNumber": "DATA-STORE-01", "sizeBytes": 1001000000000}}})
+	facts, err = b.Inspect(t.Context(), s.model, machine)
+	expect("inspect of two whole sizes", err, "")
+	if data := facts[5]; data.Rounded || !data.Differs {
+		t.Errorf("inspect shows another whole size as %+v", data)
+	}
+	// A person can also declare a rounded size, and the installer refuses that later.
+	change(in{"disks": []in{{"kind": "drive", "serialNumber": "DISK-STORE-01", "sizeBytes": 480559942144}, {"kind": "drive", "serialNumber": "DATA-STORE-01", "sizeBytes": 1000204886016}}})
+	facts, err = b.Inspect(t.Context(), s.model, machine)
+	expect("inspect of exact sizes", err, "")
+	for _, fact := range facts[4:6] {
+		if fact.Rounded || !fact.Differs {
+			t.Errorf("inspect shows a wrong declared size as %+v", fact)
+		}
 	}
 	expect("power on", power(true), "", "power: power on")
 	expect("power on again", power(true), "")

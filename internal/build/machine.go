@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/call"
@@ -16,10 +17,10 @@ import (
 // This file is for the commands `machine` and `ssh`. They take the input of today, and need no record.
 
 // Fact is one line of `machine inspect`. Declared is empty when nothing says how it should be, and Reported when the
-// provider does not say how it is.
+// provider does not say how it is. Rounded: only the size of a disk differs, by less than 1%, and it is in whole GB.
 type Fact struct {
 	Name, Declared, Reported string
-	Differs                  bool
+	Differs, Rounded         bool
 }
 
 // command works on the hardware of one Machine. Its call gets every output of the record, when there is one.
@@ -60,7 +61,7 @@ func (b *Builder) Inspect(ctx context.Context, model *input.Model, machine *inpu
 func (s service) facing(found in) []Fact {
 	var facts []Fact
 	add := func(name, declared, reported string) {
-		facts = append(facts, Fact{name, declared, reported, declared != "" && declared != reported})
+		facts = append(facts, Fact{Name: name, Declared: declared, Reported: reported, Differs: declared != "" && declared != reported})
 	}
 	macs := s.output("macAddresses")
 	if host := s.model.Object("BareMetalHost", s.object.Text("spec.hardware.hostRef")); host != nil {
@@ -92,6 +93,15 @@ func (s service) facing(found in) []Fact {
 			disks = slices.Delete(disks, i, i+1)
 		}
 		add(name, plan.DiskName(disk), plan.DiskName(reported))
+		// Some controllers round a size. The serial number or the WWN already says that it is this disk.
+		wanted, _ := strconv.Atoi(text(disk["sizeBytes"]))
+		size, _ := strconv.Atoi(text(reported["sizeBytes"]))
+		whole := func(size int) bool { return size%1e9 == 0 || size%(1<<30) == 0 }
+		if fact := &facts[len(facts)-1]; fact.Differs && max(wanted-size, size-wanted) < wanted/100 && whole(size) && !whole(wanted) {
+			reported["sizeBytes"] = disk["sizeBytes"]
+			fact.Rounded = plan.DiskName(disk) == plan.DiskName(reported)
+			fact.Differs = !fact.Rounded
+		}
 	}
 	beside("root disk", asMap(s.object.Get("spec.hardware.rootDisk")))
 	data, _ := s.object.Get("spec.hardware.dataDisks").([]any)

@@ -120,8 +120,10 @@ These rules say what SAFETY-16 and SAFETY-6 compare.
 
 - **MACHINES-110** `machine inspect` MUST show what the hardware controller or provider
   reports beside what is declared: MAC addresses, UUID, power, medium and disks. It
-  names each difference and each missing value. It works before the first `apply` and
-  records nothing.
+  names each difference and each missing value. Some controllers give the size of a disk
+  only in whole GB. When it is less than 1% beside the declared size, the serial number or
+  the WWN is as declared, and the declared size is not in whole GB, it is `rounded` and no
+  difference. The command works before the first `apply` and records nothing.
 - **MACHINES-41** `machine power` and `machine eject` MUST refuse a `provided` Machine
   (`machines.refused`). On any other they need the proof of its identity, not a record.
 - **MACHINES-42** A power command MUST report the state that it reads afterwards. When
