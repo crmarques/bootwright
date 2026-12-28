@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -98,7 +99,7 @@ type gitValue struct {
 }
 
 // fromGit compares the folders of a run with its values (CAPTURE-10). For one that `capture` cannot write into the binding
-// there is only a note, and the value of the binding counts.
+// there is only a note, and the value of the binding counts. For one of another run its new output counts (BUILD-22).
 func (t *try) fromGit(run *addon.Run) (newer []gitValue, notes fail.List) {
 	note := func(format string, args ...any) {
 		e := fail.New("git.behind", format, args...)
@@ -113,7 +114,8 @@ func (t *try) fromGit(run *addon.Run) (newer []gitValue, notes fail.List) {
 	}
 	for _, declared := range run.Addon.Inputs.Values {
 		name, s, in, found := declared.Name, declared.Schema, run.Inputs[declared.Name], addon.Found(held, declared)
-		if len(found) == 0 || in != nil && in.From != nil {
+		given := in != nil && in.From != nil
+		if len(found) == 0 || given && run.Values[name] == nil { // nobody knows the output yet
 			continue
 		}
 		if len(found) == 1 && len(definition.Differences("", s.Canonical(s.Complete(run.Values[name])), s.Canonical(found[0]))) == 0 {
@@ -124,6 +126,10 @@ func (t *try) fromGit(run *addon.Run) (newer []gitValue, notes fail.List) {
 			if _, there := h.Values[name]; there {
 				files = append(files, h.File)
 			}
+		}
+		if given {
+			notes = append(notes, t.ofOther(name, in, found, files, run.Values[name]))
+			continue
 		}
 		said := fmt.Sprintf("Git has another value than the binding for `%s` in %s", name, quoted(files))
 		_, unknown := t.model.Known(s, found[0])
@@ -137,6 +143,23 @@ func (t *try) fromGit(run *addon.Run) (newer []gitValue, notes fail.List) {
 		}
 	}
 	return newer, notes
+}
+
+// ofOther notes that Git has another value than the run that gives it (BUILD-22). It shows both, but nothing of the keyring.
+func (t *try) ofOther(name string, in *input.Input, found []any, files []string, now any) *fail.Error {
+	was, _ := json.Marshal(found)
+	is, _ := json.Marshal(now)
+	e := fail.New("git.behind", "Git has %s for `%s` in %s, and %s gives %s now. The programs of the add-on get the new one.",
+		was[1:len(was)-1], name, quoted(files), in.From.ID(), is)
+	t.mu.Lock()
+	secret := t.ring.FoundIn([]byte(e.Message))
+	t.mu.Unlock()
+	if secret != "" {
+		e.Message = fmt.Sprintf("Git has another value for `%s` in %s than %s gives now. The programs of the add-on get the new one. It is not shown, because it holds the value of %s.",
+			name, quoted(files), in.From.ID(), secret)
+	}
+	e.Next = "When the new one is right, change it in Git, then run `bootwright capture`."
+	return e
 }
 
 func (t *try) readAddon(ctx context.Context) (*call.Result, error) {

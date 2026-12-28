@@ -186,6 +186,52 @@ func TestAValueThatCaptureCannotWrite(t *testing.T) {
 	}
 }
 
+// The value comes from another add-on, whose new output is known only while `apply` runs. People have another one in Git.
+//
+// Proves: BUILD-22, CAPTURE-8
+func TestAValueOfAnotherAddOnThanGit(t *testing.T) {
+	t.Parallel()
+	const file, chart = "gitops-repos/base/cache/clusters/west/operator/inputs.yaml", "gitops-repos/base/cache/clusters/west/instance/values.yaml"
+	w := newWorld(t)
+	w.Input(func(files map[string]string) {
+		withCache(files)
+		files[cacheFile] = strings.NewReplacer("      - hub\n", "", "      version: \"4.20\" # with the vendor\n", "",
+			"  inputs:\n", "  inputs:\n    from:\n      version:\n        bindingRef: storage\n        outputRef: className\n\n").Replace(files[cacheFile])
+	})
+	w.Commit()
+	_, err := w.apply(t.Context())
+	w.Must(err)
+	w.upgrade("west", "fast", "4.21")
+	_, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	const storage, probe, consumer = "AddonBinding/storage on KubernetesCluster/west", "AddonBinding/probe on KubernetesCluster/west", "AddonBinding/consumer on KubernetesCluster/west"
+	w.answers(in{"unit": probe, "operation": "program", "outputs": in{"address": "192.0.2.100"}})
+	w.loseStorage()
+	planned := w.notes("git.behind")
+	_, notes, err := w.applyAndTell(t.Context())
+	w.Must(err)
+	const version = "Git has \"4.21\" for `version` in `" + file + "` and `" + chart + "`, and " + storage + " gives \"fast\" now."
+	if len(about(planned, cacheOnWest, version)) != 1 || len(about(notes, cacheOnWest, version)) != 1 {
+		t.Errorf("`plan` says %v, and `apply` %v", planned, notes)
+	}
+	const server = "Git has \"192.0.2.99\" for `server` in `gitops-repos/shared/consumer/clusters/west/place/inputs.yaml`, and " + probe + " gives \"192.0.2.100\" now."
+	if len(about(planned, consumer, "")) != 0 || len(about(notes, consumer, server)) != 1 { // only its program told the new one
+		t.Errorf("`plan` says %v, and `apply` %v", planned, notes)
+	}
+	if values, given := w.Thing("cache/west")["values"].(in), w.records()[cacheOnWest].Facts["installed"]; values["version"] != "fast" || given != "fast" {
+		t.Errorf("the program gets %v, and others get %v", values, given)
+	}
+
+	w.edit(chart, "4.21", "a-password-of-the-hardware")
+	w.Commit()
+	w.loseStorage()
+	_, notes, err = w.applyAndTell(t.Context())
+	w.Must(err)
+	if said := about(notes, cacheOnWest, "it holds the value of Secret/hardware"); len(said) != 1 || strings.Contains(said[0], "a-password") {
+		t.Error("it does not hide the value of a Secret:", notes)
+	}
+}
+
 // before does this once, right before the first push to a project arrives.
 func (w *world) before(project string, do func()) {
 	plain := w.Web.Config.Handler
