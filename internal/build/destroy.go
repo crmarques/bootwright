@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -95,8 +96,20 @@ func (b *Builder) away(ctx context.Context, g *plan.Removal) (*try, error) {
 	return t, nil
 }
 
-// Destroy removes the units that LookAway gave, each one after those that need it (DESTROY-82).
+// Destroy removes the units that LookAway gave, each one after those that need it (DESTROY-82). When the root of a group is
+// not where LookAway found it, it changes nothing (GROUPS-10).
 func (b *Builder) Destroy(ctx context.Context, gone []*plan.Removal) ([]Outcome, error) {
+	err := b.unmoved(func() error {
+		for _, workload := range slices.Sorted(maps.Keys(b.roots)) {
+			if _, err := b.rootFor(ctx, workload); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, caused(ctx, err)
+	}
 	r := &removing{Builder: b, all: gone, gone: map[string]bool{}}
 	at, jobs := map[string]int{}, make([]job, len(gone))
 	for i, g := range gone {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/store"
 )
@@ -196,6 +197,52 @@ func TestDestroyTakesWhatTheRecordNames(t *testing.T) {
 	})
 	if r := w.run(t.Context(), "destroy", moving, engineOnWest); r.Error+r.failures() != "" || w.runs() != nil || w.record(moving).Unit != "" {
 		t.Errorf("it ends with %s %s, and the content is on %q", r.Error, r.failures(), w.runs())
+	}
+}
+
+// `destroy` waits for an answer, and meanwhile the root changes its place. Then it ends before its first effect.
+//
+// Proves: GROUPS-10, GROUPS-11
+func TestTheRootMovesBeforeTheRemoval(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		during    func(w *world)
+		code, now string
+	}{
+		"nothing":  {func(*world) {}, "", ""},
+		"it moves": {func(w *world) { puts, leaves := w.carried("hub"); puts("west"); leaves() }, "groups.primary", "Now it is found on " + west + "."},
+		"both have it": {func(w *world) { puts, _ := w.carried("hub"); puts("west") }, "groups.primary",
+			"Now it is found on " + hub + " and on " + west + "."},
+		"it is gone":            {func(w *world) { w.uproot("hub") }, "groups.primary", "Now it is found on no member."},
+		"the primary is silent": {func(w *world) { w.silent("hub") }, "safety.unknown", hub},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.grouped(pair, map[string]string{"input-files/addons/joined.yaml": ""})
+			w.build()
+			b, end, err := w.open("destroy")
+			w.must(err)
+			defer end()
+			gone, err := b.LookAway(t.Context(), []string{moving, engineOnHub})
+			w.must(err)
+			c.during(w)
+			before := w.everything()
+			w.fresh("effects")
+			outcomes, err := b.Destroy(t.Context(), gone)
+			if c.code == "" {
+				if r := (report{Outcomes: outcomes}); err != nil || r.failures() != "" || w.runs() != nil {
+					t.Errorf("it ends with %v %s, and the content is on %q", err, r.failures(), w.runs())
+				}
+				return
+			}
+			if fail.Code(err) != c.code || !strings.Contains(err.Error(), c.now) || outcomes != nil {
+				t.Errorf("it ends with %v, and must say: %s", err, c.now)
+			}
+			if w.same(w.everything(), before); len(w.lines("effects")) > 0 {
+				t.Errorf("it changes %q", w.lines("effects"))
+			}
+		})
 	}
 }
 

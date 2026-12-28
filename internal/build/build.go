@@ -484,7 +484,16 @@ func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
 	if err := b.programs(ctx, w); err != nil {
 		return nil, err
 	}
-	if err := b.unmoved(ctx, w); err != nil {
+	err := b.unmoved(func() error {
+		notes, err := b.groups(ctx, w)
+		for _, note := range notes { // a member that is silent only now
+			if b.Show.Note != nil && !slices.ContainsFunc(w.Notes, func(n *fail.Error) bool { return n.Object == note.Object && n.Code == note.Code }) {
+				b.Show.Note(note)
+			}
+		}
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	if err := b.marks(ctx, w); err != nil {

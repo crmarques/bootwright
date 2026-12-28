@@ -359,7 +359,7 @@ func (w *world) everything() []string {
 // Proves: GROUPS-11, BUILD-2
 func TestTheRootMovesDuringTheQuestion(t *testing.T) {
 	t.Parallel()
-	const goes, stops = ", and the group goes on", ", and the group stops"
+	const stops = ", and the group stops"
 	none := func(*world) {}
 	noRoot := func(w *world) (during func()) { w.uproot("hub"); return nil }
 	silent := func(w *world) (back func()) { return w.silent("west") }
@@ -370,14 +370,14 @@ func TestTheRootMovesDuringTheQuestion(t *testing.T) {
 		was, now string // empty when the command goes on
 	}{
 		"nothing":                           {nil, none, "", ""},
-		"it moves":                          {nil, func(w *world) { puts, leaves := w.carried("hub"); puts("west"); leaves() }, "on " + hub + goes, "on " + west + stops},
-		"both have it":                      {nil, both, "on " + hub + goes, "on " + hub + " and on " + west + stops},
+		"it moves":                          {nil, func(w *world) { puts, leaves := w.carried("hub"); puts("west"); leaves() }, "on " + hub, "on " + west + stops},
+		"both have it":                      {nil, both, "on " + hub, "on " + hub + " and on " + west + stops},
 		"another is silent":                 {nil, func(w *world) { w.silent("west") }, "", ""},
 		"another was silent before":         {func(w *world) func() { w.silent("west"); return nil }, none, "", ""},
-		"another was silent and has it too": {silent, both, "on " + hub + goes, "on " + hub + " and on " + west + stops},
-		"the primary is silent":             {nil, func(w *world) { w.silent("hub") }, "on " + hub + goes, "on no member" + stops},
-		"the root comes":                    {noRoot, func(w *world) { w.Change("engine/hub", in{"groups": in{"pair": w.Store().ID + "/ClusterGroup/pair"}}) }, "on no member" + goes, "on " + hub + goes},
-		"the content is gone":               {noRoot, func(w *world) { w.APIs["hub"].Remove(space) }, "on no member" + goes, "on no member" + stops},
+		"another was silent and has it too": {silent, both, "on " + hub, "on " + hub + " and on " + west + stops},
+		"the primary is silent":             {nil, func(w *world) { w.silent("hub") }, "on " + hub, "on no member" + stops},
+		"the root comes":                    {noRoot, func(w *world) { w.Change("engine/hub", in{"groups": in{"pair": w.Store().ID + "/ClusterGroup/pair"}}) }, "on no member", "on " + hub},
+		"the content is gone":               {noRoot, func(w *world) { w.APIs["hub"].Remove(space) }, "on no member", "on no member" + stops},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -23,14 +23,14 @@ type root struct {
 }
 
 func (r root) String() string {
-	place, goes := "no member", "goes on"
+	found := "on no member"
 	if r.on != nil {
-		place = strings.Join(r.on, " and on ")
+		found = "on " + strings.Join(r.on, " and on ")
 	}
 	if r.stops != nil {
-		goes = "stops"
+		found += ", and the group stops"
 	}
-	return "on " + place + ", and the group " + goes
+	return found
 }
 
 // groups looks once for the root of each group that has a workload and that a unit with work names. Everything after it uses
@@ -90,28 +90,22 @@ func inside(about string, err error) *fail.Error {
 }
 
 // unmoved looks once more, after the question of the command: a person can move a root while it waits (GROUPS-11).
-func (b *Builder) unmoved(ctx context.Context, w *Work) error {
+func (b *Builder) unmoved(look func() error) error {
 	before := maps.Clone(b.roots)
-	notes, err := b.groups(ctx, w)
-	if err != nil {
+	if err := look(); err != nil {
 		return err
 	}
 	var changed fail.List
-	for _, group := range slices.Sorted(maps.Keys(b.roots)) {
-		was, now := before[group], b.roots[group]
+	for _, name := range slices.Sorted(maps.Keys(b.roots)) {
+		was, now := before[name], b.roots[name]
 		if was.String() == now.String() {
 			continue
 		}
 		e := fail.New("groups.primary", "Something changed while this command waited. Before, the root was found %s. Now it is found %s.", was, now)
-		if e.Object, e.Next = group, "Nothing was changed. Run the command again."; now.stops != nil {
+		if e.Object, e.Next = name, "Nothing was changed. Run the command again."; now.stops != nil {
 			e.Detail = append(e.Detail, now.stops.Error())
 		}
 		changed = append(changed, e)
-	}
-	for _, note := range notes { // a member that is silent only now
-		if b.Show.Note != nil && !slices.ContainsFunc(w.Notes, func(n *fail.Error) bool { return n.Object == note.Object && n.Code == note.Code }) {
-			b.Show.Note(note)
-		}
 	}
 	return changed.Err()
 }
@@ -209,6 +203,7 @@ func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (o
 }
 
 // rootFor is rootOf for `destroy`: with the input of the record of a workload, and it fails when somebody may have it unseen.
+// It keeps what it finds for the second look.
 func (b *Builder) rootFor(ctx context.Context, workload string) ([]string, error) {
 	r, _ := b.record(workload)
 	s, err := b.former(ctx, r.Known.Commit)
@@ -219,6 +214,7 @@ func (b *Builder) rootFor(ctx context.Context, workload string) ([]string, error
 	if err == nil && on == nil && silent != nil {
 		err = silent.Err()
 	}
+	b.roots[workload] = root{on: on}
 	return on, err
 }
 

@@ -59,8 +59,11 @@ func destroy(s *session) error {
 	if err := s.allowLoss(s.writer.Name, lost); err != nil {
 		return err
 	}
-	s.began = true
 	outcomes, err := k.run(calls, func() ([]build.Outcome, error) { return k.Destroy(s.ctx, gone) })
+	if outcomes == nil && err != nil { // the second look for the root of a group (GROUPS-10)
+		return err
+	}
+	s.began = true
 	ends, failures, _ := s.ended(outcomes)
 	next := "As long as an object is declared, `bootwright apply` builds it again."
 	left, readErr := s.writer.Records()
