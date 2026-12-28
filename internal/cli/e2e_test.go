@@ -335,6 +335,7 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 		t.Error("an `apply` with nothing to do had an effect")
 	}
 	p.want("status", 0, "Units: 7 done, 0 not done.")
+	p.want("plan", 0, "0 of 7 units are not done.", "say the records. `bootwright capture --check` looks at the platform.")
 	p.want("secret reveal --name user-key --part username", 0, "user")
 
 	p.want("destroy --all", 2, "Looking at what goes ...", "safety.no-consent", "--confirm demo")

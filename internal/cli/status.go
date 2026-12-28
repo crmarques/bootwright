@@ -94,7 +94,7 @@ func status(s *session) error {
 	if note != nil && ringErr == nil && recordsErr == nil {
 		s.notes = append(s.notes, note)
 	}
-	next := nothingLeft
+	next := allDone
 	switch {
 	case running != "":
 		next = "Run `bootwright logs`. It shows what works now."

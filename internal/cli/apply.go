@@ -42,7 +42,7 @@ func (s *session) look() (*planned, error) {
 	if p.worker, err = s.worker(place, in.Model); err != nil {
 		return nil, err
 	}
-	fmt.Fprintln(s.err, "Looking at what stands already ...")
+	fmt.Fprintln(s.err, "Looking at what is left to build ...")
 	if p.work, err = p.Look(s.ctx, in.Commit, in.Files, in.Model, only); err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func planCommand(s *session) error {
 	if err != nil {
 		return err
 	}
-	next := nothingLeft
+	next := allDone
 	if p.open > 0 {
 		next = "Run `bootwright apply`."
 	}
@@ -218,7 +218,7 @@ func (s *session) report(p *planned, all []build.Outcome, alone map[string]strin
 	if note != nil {
 		s.notes = append(s.notes, note)
 	}
-	next := nothingLeft
+	next := allDone
 	switch {
 	case len(failures) > 0:
 		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are left, and one that is complete by then only gets its record."

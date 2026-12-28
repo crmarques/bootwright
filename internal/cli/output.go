@@ -60,7 +60,10 @@ func (s *session) show(result any, text func(w io.Writer)) {
 	}
 }
 
-const nothingLeft = "Nothing is left to do."
+const (
+	nothingLeft = "Nothing is left to do."
+	allDone     = "Nothing is left to build, say the records. `bootwright capture --check` looks at the platform."
+)
 
 // done ends a command that changed something. It says what was done and what comes next (OUTPUT-10).
 func (s *session) done(result map[string]any, said, next string) {

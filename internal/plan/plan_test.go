@@ -382,6 +382,39 @@ GitOpsEngine/engine on KubernetesCluster/hub
 `)
 }
 
+// Proves: BUILD-6
+func TestTheLockSaysHowToGoOn(t *testing.T) {
+	records, old := built(t, platform(t))
+	m := platform(t, [3]string{"machines/west-01.yaml", "address: 192.0.2.22", "address: 192.0.2.24"})
+	changed := "Machine/west-01"
+	says := func(what, wanted, not string) {
+		t.Helper()
+		_, err := Make(m, records, old)
+		all := fail.All(err)
+		if len(all) != 1 || all[0].Object != changed || !strings.HasPrefix(all[0].Next, "Take the old values back.") ||
+			!strings.Contains(all[0].Next, wanted) || strings.Contains(all[0].Next, not) {
+			t.Errorf("%s: %v", what, all)
+		}
+	}
+	const usual, anew = "Only when nobody needs it and its data, run `bootwright destroy --name Machine/west-01`, then `bootwright apply`.", "did not see finished"
+	says("a finished cluster", usual, anew)
+	change(records, "KubernetesCluster/west", func(r *Record) { r.Done = false })
+	for _, removing := range []bool{false, true} {
+		change(records, "KubernetesCluster/west", func(r *Record) { r.Removing = removing })
+		says(fmt.Sprint("a cluster that is not finished, removing: ", removing), "only when nobody needs its cluster, which Bootwright did not see finished, build both anew: "+
+			"run `bootwright destroy --name KubernetesCluster/west,Machine/west-01`, then `bootwright apply`.", usual)
+	}
+	if _, err := Remove(records, []string{"KubernetesCluster/west", "Machine/west-01"}, old, nil); err != nil {
+		t.Errorf("the way that the message names is refused: %v", err)
+	}
+	// What only serves the cluster can serve others too.
+	m, changed = platform(t, [3]string{"services/media.yaml", "port: 8443", "port: 9443"}), "ArtifactServer/media"
+	says("a server of the cluster", strings.ReplaceAll(usual, "Machine/west-01", changed), anew)
+	m, changed = platform(t, [3]string{"machines/west-01.yaml", "address: 192.0.2.22", "address: 192.0.2.24"}), "Machine/west-01"
+	delete(records, "KubernetesCluster/west") // forgotten: nobody knows what is on it
+	says("a forgotten cluster", usual, anew)
+}
+
 // Proves: BUILD-6, BUILD-7, BUILD-8
 func TestAFinishedUnitIsLocked(t *testing.T) {
 	records, old := built(t, platform(t))

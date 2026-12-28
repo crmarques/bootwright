@@ -52,6 +52,8 @@ func machineInspect(s *session) error {
 			note = "not reported"
 		case f.Differs:
 			note = "DIFFERS"
+		case f.Rounded:
+			note = "rounded"
 		}
 		list.add(f.Name, f.Declared, f.Reported, note)
 	}

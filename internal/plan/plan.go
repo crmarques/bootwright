@@ -102,7 +102,7 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 			}
 		}
 		if known && (r.Done || inUse[u.ID]) {
-			locked = append(locked, lock(u, r, old)...)
+			locked = append(locked, lock(u, r, records, old)...)
 		}
 		if !r.Done {
 			u.Loses = lostByBuild(m, u.Object)
@@ -120,7 +120,7 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 		if o == nil {
 			p.Undeclared = append(p.Undeclared, id)
 		} else if len(records[id].Needs) > 0 { // Bootwright built this cluster, and now others are said to run it
-			locked = append(locked, lock(&Unit{ID: id, Input: m.Input(o)}, records[id], old)...)
+			locked = append(locked, lock(&Unit{ID: id, Input: m.Input(o)}, records[id], records, old)...)
 		}
 	}
 	p.extend(m, records)
@@ -245,14 +245,21 @@ func usedByGit(records map[string]Record) map[string]bool {
 }
 
 // lock refuses an input that is not the one of a finished unit (BUILD-6).
-func lock(u *Unit, r Record, old Old) fail.List {
+func lock(u *Unit, r Record, records map[string]Record, old Old) fail.List {
 	if r.Digest == u.Digest {
 		return nil
 	}
 	e := fail.New("build.locked", "it stands, and its input is not the one that it was built from any more")
 	e.Object = u.ID
+	again := func(units string) string {
+		return "run `bootwright destroy --name " + units + "`, then `bootwright apply`."
+	}
 	e.Next = "Take the old values back. Or change the real thing with the tools of its vendor and run `bootwright capture`. " +
-		"Only when nobody needs it and its data, remove it with `bootwright destroy` and build it again."
+		"Only when nobody needs it and its data, " + again(input.Short(u.ID))
+	if cluster := unfinished(records, u.ID); cluster != "" {
+		e.Next = "Take the old values back. Or, only when nobody needs its cluster, which Bootwright did not see finished, build both anew: " +
+			again(input.Short(cluster)+","+input.Short(u.ID))
+	}
 	before, err := old(r.Commit)
 	if err != nil {
 		e.Detail = []string{"This version of Bootwright cannot read the input of the commit " + r.Commit + ": " + err.Error()}
@@ -262,6 +269,16 @@ func lock(u *Unit, r Record, old Old) fail.List {
 		return nil
 	}
 	return fail.List{e}
+}
+
+// unfinished gives the cluster of which a machine is a member, when its record is not finished. Else it gives nothing.
+func unfinished(records map[string]Record, id string) string {
+	for cluster, r := range records { // a machine is a member of one cluster (CLUSTERS-1)
+		if strings.HasPrefix(id, "Machine/") && strings.HasPrefix(cluster, "KubernetesCluster/") && !r.Done && slices.Contains(r.Needs, id) {
+			return cluster
+		}
+	}
+	return ""
 }
 
 // Changes names each field in which the input of the unit is not the one that a former input has for it. inGit says that Git

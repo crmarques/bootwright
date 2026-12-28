@@ -68,7 +68,9 @@ A unit waits for the units that it needs. A need comes only from this table.
 - **BUILD-4** `apply` MUST show per unit whether it is built, started again, complete
   and only without its record (BUILD-19), connected again and with which new unit
   (BUILD-21), or skipped, and each disk that it erases, and
-  MUST then ask once ([consent](safety.md#consent)).
+  MUST then ask once ([consent](safety.md#consent)). It does not look at a `done` unit
+  again. So when nothing is left, `apply`, `plan` and `status` MUST say that they know
+  this from the records, and name `capture --check`, which looks at the platform.
 - **BUILD-5** With `--only`, `apply` MUST take the named units and what they need,
   and nothing else. All checks stay the same.
 - **BUILD-20** A `GitRepository`, and a `GitOpsEngine` on a cluster, MUST run again
@@ -82,9 +84,11 @@ A unit waits for the units that it needs. A need comes only from this table.
   record names, `apply` MUST refuse the whole command (`build.locked`) before any
   effect. The message names each field with both values and the three ways on:
   take the value back, change the real thing and run `capture`, or `destroy` the
-  object. A `GitRepository` or `GitOpsEngine` stays locked while Git owns a run that uses
-  it, also when its last try failed. A [workload](../gitops/groups.md) uses the engines of
-  all members.
+  object, as a whole command. For a member of a KubernetesCluster whose record is not
+  `done`, the ways are to take the value back, or to `destroy` cluster and member
+  together. A `GitRepository` or `GitOpsEngine` stays locked while Git owns a run that
+  uses it, also when its last try failed. A [workload](../gitops/groups.md) uses the
+  engines of all members.
 - **BUILD-7** The input of a unit MUST be its effective `spec` (with defaults and
   resolved overrides), and that of each object that only describes something and
   that it names, directly or through another such object. The name of another
