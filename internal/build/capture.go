@@ -48,6 +48,19 @@ func (b *Builder) Read(ctx context.Context, commit string, files fs.FS, model *i
 	return real, nil
 }
 
+// Stopped names each group that stops now and that one of these units names, and says why (GROUPS-11).
+func (b *Builder) Stopped(ctx context.Context, commit string, files fs.FS, model *input.Model, units []*plan.Unit) (stopped fail.List, err error) {
+	if _, err := b.groups(ctx, &Work{Plan: &plan.Plan{Units: units}, source: &source{commit, files, model}}); err != nil {
+		return nil, err
+	}
+	for _, group := range slices.Sorted(maps.Keys(b.roots)) {
+		if why := b.roots[group].stops; why != nil {
+			stopped = append(stopped, reason(group, why))
+		}
+	}
+	return stopped, nil
+}
+
 // real gives each value that `read` found, with the object that declares it (CALLS-4).
 func (t *try) real(found *call.Result) []RealValue {
 	declared := asMap(found.Outputs["declared"])

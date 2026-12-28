@@ -40,7 +40,7 @@ type Found struct {
 	Edited     []Edited  `json:"edited"`     // the records take these with Write
 	Left       []Left    `json:"left"`       // the operator decides about these
 	Copies     []Copy    `json:"copies"`     // the repositories whose content is that of the copy on the controller
-	NoAnswer   fail.List `json:"noAnswer"`   // a note for each unit that did not answer
+	NoAnswer   fail.List `json:"noAnswer"`   // a note for each unit that did not answer, and for each group that stops
 	NotChecked []Field   `json:"notChecked"` // nothing reads these
 
 	units   []*unit
@@ -255,6 +255,19 @@ func (l *look) read(ctx context.Context) error {
 	if l.files, err = with(l.in.Files, l.changes); err != nil {
 		return err
 	}
+	var all []*plan.Unit
+	for _, u := range l.units {
+		all = append(all, u.Unit)
+	}
+	stopped, err := l.built.Stopped(ctx, l.in.Commit, l.files, l.model, all)
+	if err != nil {
+		return err
+	}
+	l.NoAnswer = append(l.NoAnswer, stopped...)
+	l.units = slices.DeleteFunc(l.units, func(u *unit) bool { // GROUPS-11
+		groups := u.Groups(l.model)
+		return slices.ContainsFunc(stopped, func(e *fail.Error) bool { return groups[e.Object] != "" })
+	})
 	var wrong fail.List
 	for _, u := range l.units {
 		if u.asked = *u.Unit; u.Run != nil && !u.record.Destroying {

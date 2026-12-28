@@ -463,6 +463,72 @@ func TestWhatGitHasForAWorkload(t *testing.T) {
 	}
 }
 
+// Both members have the root, and `apply` has nothing to do. `capture` names them, and takes everything that does not name the
+// group. Without the second root, it takes the rest too.
+//
+// Proves: GROUPS-11, CAPTURE-5, CAPTURE-9
+func TestACaptureFindsASecondRoot(t *testing.T) {
+	t.Parallel()
+	const moving, file = "AddonBinding/moving on ClusterGroup/pair", "input-files/addons/moving.yaml"
+	w := newWorld(t)
+	w.Input(func(files map[string]string) {
+		const cloud = "input-files/machines/cloud.yaml"
+		files[cloud] = strings.Replace(files[cloud], "hostClusterRef: hub\n\n    requires:\n      - volumes\n", "hostClusterRef: other\n", 1)
+		files["input-files/pair.yaml"] = group("hub, west", "hub")
+		before, _, _ := strings.Cut(workload, "  inputs:\n")
+		files[file] = before + "  inputs:\n    values:\n      class: standard\n"
+	})
+	_, err := w.apply(t.Context())
+	w.Must(err)
+	was := w.records()
+	west := w.Thing("engine/west")
+	w.Change("engine/west", map[string]any{"groups": w.Thing("engine/hub")["groups"]})
+	if built, err := w.apply(t.Context()); err != nil || built != nil {
+		t.Fatalf("`apply` has work: %q %v", built, err)
+	}
+	w.inBranch([3]string{"member-moving/clusters/pair/agent/inputs.yaml", "standard", "fast"})
+	found, err := w.capture(t.Context(), yes, "GitRepository/engines")
+	if w.Must(err); len(found.NoAnswer) > 0 {
+		t.Errorf("no unit names the group, and it says %v", found.NoAnswer)
+	}
+	found, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	if len(found.NoAnswer) != 1 || found.NoAnswer[0].Object != "ClusterGroup/pair" || found.NoAnswer[0].Code != "groups.primary" ||
+		!strings.Contains(found.NoAnswer[0].Message, "on KubernetesCluster/hub and on KubernetesCluster/west") {
+		t.Errorf("it says %v", found.NoAnswer)
+	}
+	if got := changed(found); len(got)+len(found.Left) > 0 || !slices.ContainsFunc(found.Branches, func(b Branch) bool { return b.Repository == "GitRepository/base" }) {
+		t.Errorf("there is %q, and %+v", got, found)
+	}
+	now := w.records()
+	for _, unit := range []string{moving, "GitOpsEngine/engine on KubernetesCluster/hub", "GitOpsEngine/engine on KubernetesCluster/west"} {
+		if !reflect.DeepEqual(now[unit], was[unit]) {
+			t.Errorf("the record was\n%+v\nand is\n%+v", was[unit], now[unit])
+		}
+	}
+	if one := "KubernetesCluster/west"; now[one].Known.Commit != w.Head() || was[one].Known.Commit == w.Head() {
+		t.Errorf("the record of the cluster is %+v", now[one])
+	}
+	w.Change("engine/west", map[string]any{"groups": west["groups"]})
+
+	// Nobody has the root, and nobody can say what the workload is.
+	hub := w.Thing("engine/hub")
+	w.Change("engine/hub", map[string]any{"groups": nil, "applications": map[string]any{}})
+	const broken = "member-moving/clusters/pair/agent/kustomization.yaml"
+	w.inBranch([3]string{broken, "  - inputs.yaml", "  - nothing.yaml"})
+	found, err = w.capture(t.Context(), nil)
+	if w.Must(err); len(found.NoAnswer) != 1 || found.NoAnswer[0].Object != "ClusterGroup/pair" || !strings.HasPrefix(found.NoAnswer[0].Message, moving+": ") || len(changed(found)) > 0 {
+		t.Errorf("without a root, it says %v, and there is %q", found.NoAnswer, changed(found))
+	}
+	w.inBranch([3]string{broken, "  - nothing.yaml", "  - inputs.yaml"})
+	w.Change("engine/hub", map[string]any{"groups": hub["groups"], "applications": hub["applications"]})
+	found, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	if got := changed(found); !slices.Equal(got, []string{moving + ` spec.inputs.class="fast"`}) || len(found.NoAnswer) > 0 {
+		t.Errorf("without the second root there is %q, and %v", got, found.NoAnswer)
+	}
+}
+
 // The group has another primary. Of a workload that Git owns, this is no part of the input. Of another one it is.
 //
 // Proves: GROUPS-6, BUILD-21, CAPTURE-5, CAPTURE-7

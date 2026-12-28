@@ -123,8 +123,9 @@ other clusters until these are gone, the root first, because it makes the others
 | Delete its Applications | One for each file in `clusters/<group>/` of the engine repository: `oc delete application <name> -n <ns>` |
 
 What they applied stays, because no Application has a finalizer: take that away with the
-tools of its vendor. As long as both hubs have something of the group, `apply` stops it
-and names both (`groups.primary`).
+tools of its vendor. As long as both hubs have something of the group, `capture` names
+both (`groups.primary`), and `apply` stops the group when something that names it has
+work.
 
 ## What `destroy` leaves
 
