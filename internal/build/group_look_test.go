@@ -68,6 +68,9 @@ func TestNobodyGetsTheRootInTheMiddleOfAMove(t *testing.T) {
 	owner := w.Thing("engine/hub")["owner"]
 	w.Change("engine/hub", in{"owner": "somebody"})
 	w.held("safety.unknown", "whether it has the root of ClusterGroup/pair", moving, joined, engineOnHub, engineOnWest)
+	if e := w.run(t.Context(), "plan").noted("safety.unknown")[joined]; !strings.HasPrefix(e.Next, "Find out who made it.") {
+		t.Errorf("for a root of somebody else, it says %q", e.Next)
+	}
 	w.Change("engine/hub", in{"owner": owner})
 	w.build()
 	w.inGit("west", "hub")

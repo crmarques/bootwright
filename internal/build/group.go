@@ -183,9 +183,12 @@ func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (o
 			return context.Cause(ctx)
 		case err != nil:
 			why := reason(clusters[i], err)
-			notes[i] = fail.New("safety.unknown", "It gives no answer, so nobody knows whether it has the root of %s: %s", group.ID(), why.Message)
+			notes[i] = fail.New("safety.unknown", "Nobody knows whether it has the root of %s: %s", group.ID(), why.Message)
 			notes[i].Object, notes[i].Detail = clusters[i], why.Detail
 			notes[i].Next = "Bring it back. When it is lost for good, run `bootwright forget` with everything that is lost, such as its machines."
+			if found != nil && found.Answer == "foreign" {
+				notes[i].Next = "Find out who made it. When nobody needs it, delete it."
+			}
 		case found != nil:
 			there, _ := found.Outputs["group"].([]any)
 			has[i] = len(there) > 0
