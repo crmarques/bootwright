@@ -1,6 +1,7 @@
 package build
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/kube/kubetest"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -81,11 +83,12 @@ func (w *world) leaves(unit, cluster string) {
 	w.must(os.Remove(w.path("last", strings.NewReplacer("/", "_", " ", "_").Replace(unit)))) // what the made-up product remembers of its calls
 }
 
-// held says that `plan` and `apply` stop the group with this message: these units do not start, and each engine is asked once.
+// held says that `plan` and `apply` stop the group with this message: these units do not start, and each engine is asked once,
+// or twice by `apply`, which looks again after its question.
 func (w *world) held(code, about string, units ...string) {
 	w.Helper()
 	before, on := w.record(moving), w.roots()
-	for _, command := range []string{"plan", "apply"} {
+	for looks, command := range []string{"plan", "apply"} {
 		w.fresh("calls")
 		w.fresh("effects")
 		r := w.run(w.Context(), command)
@@ -102,7 +105,7 @@ func (w *world) held(code, about string, units ...string) {
 			if !slices.Contains(units, engine) {
 				continue
 			}
-			if reads := slices.DeleteFunc(w.called(engine), func(line string) bool { return line != engine+" read" }); len(reads) > 1 {
+			if reads := slices.DeleteFunc(w.called(engine), func(line string) bool { return line != engine+" read" }); len(reads) > looks+1 {
 				w.Errorf("`%s` asks %s %d times: %q", command, engine, len(reads), w.called(engine))
 			}
 		}
@@ -336,6 +339,105 @@ func TestTheRootIsOnANewMember(t *testing.T) {
 	w.inGit("west", "hub")
 	w.moved(before, "west")
 	w.joins(moving, "west", "[hub west]", "hub", "west")
+}
+
+// The command waits for an answer, and meanwhile the root changes its place, or a member gives no answer any more. When the
+// result is another one, `apply` ends before its first effect.
+//
+// Proves: GROUPS-11, BUILD-2
+func TestTheRootMovesDuringTheQuestion(t *testing.T) {
+	t.Parallel()
+	const goes, stops = ", and the group goes on", ", and the group stops"
+	none := func(*world) {}
+	noRoot := func(w *world) (during func()) {
+		apps := asMap(w.Thing("engine/hub")["applications"])
+		delete(apps, app)
+		w.Change("engine/hub", in{"groups": nil, "applications": apps})
+		return nil
+	}
+	silent := func(w *world) (back func()) { return w.silent("west") }
+	both := func(w *world) { puts, _ := w.carried("hub"); puts("west") }
+	for name, c := range map[string]struct {
+		before   func(w *world) (back func()) // what it gives runs at the beginning of during
+		during   func(w *world)
+		was, now string // empty when the command goes on
+	}{
+		"nothing":                           {nil, none, "", ""},
+		"it moves":                          {nil, func(w *world) { puts, leaves := w.carried("hub"); puts("west"); leaves() }, "on " + hub + goes, "on " + west + stops},
+		"both have it":                      {nil, both, "on " + hub + goes, "on " + hub + " and on " + west + stops},
+		"another is silent":                 {nil, func(w *world) { w.silent("west") }, "", ""},
+		"another was silent before":         {func(w *world) func() { w.silent("west"); return nil }, none, "", ""},
+		"another was silent and has it too": {silent, both, "on " + hub + goes, "on " + hub + " and on " + west + stops},
+		"the primary is silent":             {nil, func(w *world) { w.silent("hub") }, "on " + hub + goes, "on no member" + stops},
+		"the root comes":                    {noRoot, func(w *world) { w.Change("engine/hub", in{"groups": in{"pair": w.Store().ID + "/ClusterGroup/pair"}}) }, "on no member" + goes, "on " + hub + goes},
+		"the content is gone":               {noRoot, func(w *world) { w.APIs["hub"].Remove(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "member"}) }, "on no member" + goes, "on no member" + stops},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			const later, content = "input-files/addons/content.yaml", "AddonBinding/content on " + hub
+			w.grouped(pair, map[string]string{later: "", "input-files/addons/joined.yaml": ""})
+			w.build()
+			w.grouped(pair, map[string]string{"input-files/addons/joined.yaml": ""}) // `content` on the hub is new
+			var back func()
+			if c.before != nil {
+				back = c.before(w)
+			}
+			b, end, err := w.open("apply")
+			w.must(err)
+			defer end()
+			var notes fail.List
+			b.Show.Note = func(e *fail.Error) { notes = append(notes, e) }
+			work, err := look(t.Context(), b)
+			w.must(err)
+			if back != nil {
+				back()
+			}
+			c.during(w)
+			everything := func() []string {
+				records, err := w.Store().Records()
+				w.must(err)
+				states, err := w.Store().States(t.Context())
+				w.must(err)
+				data, err := json.Marshal([]any{records, states})
+				w.must(err)
+				return append(w.state(), string(data))
+			}
+			before := everything()
+			w.fresh("calls")
+			w.fresh("effects")
+			for _, api := range w.APIs {
+				api.Writes = nil
+			}
+			outcomes, err := b.Apply(t.Context(), work)
+			if c.was == "" {
+				r := report{Outcomes: outcomes, Notes: notes}
+				if err != nil || r.code(content) != "" || !w.handedOver(content) || r.failures() != "" {
+					t.Errorf("the group does not go on: %v %s", err, r.failures())
+				}
+				if note := r.noted("safety.unknown")[west]; (note != nil) != (name == "another is silent") {
+					t.Errorf("about the silent member, it says %v", note)
+				}
+				return
+			}
+			if want := "Before, the root was found " + c.was + ". Now it is found " + c.now + "."; fail.Code(err) != "groups.primary" || outcomes != nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("it ends with %v, and not with: %s", err, want)
+			} else if e := fail.All(err)[0]; !strings.Contains(e.Next, "again") || (e.Detail != nil) != strings.HasSuffix(c.now, stops) {
+				t.Errorf("it says %q %s", e.Detail, e.Next)
+			}
+			w.same(everything(), before)
+			for _, line := range w.lines("calls") {
+				if !strings.HasSuffix(line, " read") {
+					t.Errorf("it calls %s", line)
+				}
+			}
+			for name, api := range w.APIs {
+				if len(api.Writes)+len(w.lines("effects")) > 0 {
+					t.Errorf("it changes %q on %s, and %q", api.Writes, name, w.lines("effects"))
+				}
+			}
+		})
+	}
 }
 
 // The Git server is lost, and with it the hand-over in the record. In the same step, a person names the member that was lost

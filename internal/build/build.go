@@ -61,7 +61,7 @@ type Builder struct {
 	ring     keyring.Ring
 	clusters map[string]*cluster
 	begun    bool            // the operator has agreed, and the commit has a state
-	roots    map[string]root // by group, as the look of `apply` found them
+	roots    map[string]root // by group, as the last look of `apply` found them
 
 	reading    sync.Mutex
 	inputs     map[string]*source // by commit
@@ -482,6 +482,9 @@ type Outcome struct {
 // is there (CONTROLLER-84) and every value is generated (SECRETS-27).
 func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
 	if err := b.programs(ctx, w); err != nil {
+		return nil, err
+	}
+	if err := b.unmoved(ctx, w); err != nil {
 		return nil, err
 	}
 	if err := b.marks(ctx, w); err != nil {

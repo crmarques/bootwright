@@ -18,8 +18,20 @@ import (
 
 // root is what the look for the root of a group decides.
 type root struct {
-	stops error // why nothing that names the group starts
-	again bool  // nobody has it, and the engine of the primary gets it once more
+	on    []string // the clusters that have it, or an application of it
+	stops error    // why nothing that names the group starts
+	again bool     // nobody has it, and the engine of the primary gets it once more
+}
+
+func (r root) String() string {
+	place, goes := "no member", "goes on"
+	if r.on != nil {
+		place = strings.Join(r.on, " and on ")
+	}
+	if r.stops != nil {
+		goes = "stops"
+	}
+	return "on " + place + ", and the group " + goes
 }
 
 // groups looks once for the root of each group that a unit with work names and that has a workload of Git. Everything after it
@@ -39,7 +51,7 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 		if err != nil {
 			return nil, err
 		}
-		found, primary := root{}, group.StandsFor()[0]
+		found, primary := root{on: on}, group.StandsFor()[0]
 		switch {
 		case len(on) == 1 && on[0] == primary.ID():
 			notes = append(notes, silent...)
@@ -72,6 +84,33 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 		}
 	}
 	return notes, nil
+}
+
+// unmoved looks once more, after the question of the command: a person can move a root while it waits (GROUPS-11).
+func (b *Builder) unmoved(ctx context.Context, w *Work) error {
+	before := maps.Clone(b.roots)
+	notes, err := b.groups(ctx, w)
+	if err != nil {
+		return err
+	}
+	var changed fail.List
+	for _, group := range slices.Sorted(maps.Keys(b.roots)) {
+		was, now := before[group], b.roots[group]
+		if was.String() == now.String() {
+			continue
+		}
+		e := fail.New("groups.primary", "Something changed while this command waited. Before, the root was found %s. Now it is found %s.", was, now)
+		if e.Object, e.Next = group, "Nothing was changed. Run the command again."; now.stops != nil {
+			e.Detail = append(e.Detail, now.stops.Error())
+		}
+		changed = append(changed, e)
+	}
+	for _, note := range notes { // a member that is silent only now
+		if b.Show.Note != nil && !slices.ContainsFunc(w.Notes, func(n *fail.Error) bool { return n.Object == note.Object && n.Code == note.Code }) {
+			b.Show.Note(note)
+		}
+	}
+	return changed.Err()
 }
 
 // stopped says why a unit does not start because of a group that it names.
