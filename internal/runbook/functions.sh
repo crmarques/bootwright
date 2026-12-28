@@ -357,7 +357,8 @@ chart() { # KUBECONFIG FOLDER RELEASE [NAMESPACE]: renders the chart of a step f
     for one in $kinds; do args+=(--api-versions "$group/$one"); done
   done 3< "$FILES/.versions"
   mkdir -p -- "$2/charts"
-  ln -sfn -- "../../../../common/$step" "$2/charts/$step"
+  rm -rf -- "$2/charts/$step"
+  cp --recursive -- "$2/../../../common/$step" "$2/charts/$step" # with a link, Helm prints a warning
   helm template "$3" "$2" --include-crds ${4:+--namespace "$4"} --kube-version "$version" "${args[@]}"
 }
 
@@ -633,7 +634,11 @@ runbook_end() {
     printf '\nok\n'
   else
     for one in "${!runbook_later[@]}"; do rm -f -- "$PRIVATE/$one"; done # the keyring may lack it, so the next block asks there
-    printf '\nNOT OK. Do what the messages above say. Only when they just name a cause: correct it, and paste this block again.\n' >&2
+    if [ "$code" -eq 130 ]; then
+      printf '\nNOT OK. To go on, paste this block again.\n' >&2
+    else
+      printf '\nNOT OK. Do what the messages above say. Only when they just name a cause: correct it, and paste this block again.\n' >&2
+    fi
   fi
   exec bash -c 'exit "$0"' "$code" # `exit` can lose the code here, because a trap can run inside of another one
 }

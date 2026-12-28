@@ -340,6 +340,7 @@ if [ "$power" = Off ]; then
 else
   # This time is known only when this block turned the machine on before.
   once %(prefix)s_STARTED others
+  echo "Nothing to do: this block started the machine at $%(prefix)s_STARTED."
 fi
 retry 120 power_is On
 """

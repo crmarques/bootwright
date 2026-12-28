@@ -272,8 +272,10 @@ func (p *page) ready(run *addon.Run, s *definition.Step) {
 	for _, one := range s.Ready {
 		var of definition.Resource
 		var tries []string // one of them must do
+		var wanted string
 		switch {
 		case one.Condition != nil:
+			wanted = "needs the condition " + one.Condition.Type + "=" + one.Condition.Status
 			of, tries = one.Condition.Resource, []string{"wait --timeout 0 --for condition=" + one.Condition.Type + "=" + one.Condition.Status}
 		case one.Field != nil:
 			path, err := jsonpath(one.Field.Path)
@@ -288,21 +290,24 @@ func (p *page) ready(run *addon.Run, s *definition.Step) {
 			for _, value := range values {
 				tries = append(tries, "wait --timeout 0 --for "+quote("jsonpath={"+path+"}="+value))
 			}
+			wanted = "needs " + strings.Join(values, " or ") + " in " + strings.ReplaceAll(one.Field.Path, `"`, "'")
 			of = one.Field.Resource
 		default:
+			wanted = "is not there"
 			of, tries = *one.Exists, []string{"get --output name"}
 		}
 		group, version, ok := strings.Cut(of.APIVersion, "/")
 		if !ok {
 			group, version = "", group
 		}
+		missing := of.Kind + " " + of.Name + " " + wanted + "."
 		for i, try := range tries {
 			if of.Namespace != "" {
 				try += " --namespace " + of.Namespace
 			}
 			tries[i] = "cluster " + try + " \\\n    " + of.Kind + "." + version + "." + group + "/" + of.Name
 		}
-		text += "  " + strings.Join(tries, " ||\n    ") + "\n"
+		text += "  " + strings.Join(tries, " ||\n    ") + " ||\n    { echo " + quote(missing) + "; return 1; }\n"
 	}
 	p.do(step{Title: "Wait until `" + s.Name + "` is ready", About: "The block looks again and again, and says what is still missing.",
 		Run: fmt.Sprintf("%s}\nretry %d checks", text, int(addon.Limit(s).Seconds()))}, "kubectl")

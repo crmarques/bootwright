@@ -15,6 +15,7 @@ folder=%(tools)s
 mkdir -p "$folder"
 cd "$folder"
 download() {
+  echo "Gets $1"
   curl --fail --silent --show-error --location --output "$1" "$site/%(version)s/$1"
 }
 gpg --output "$FILES/key" --dearmor %(key)s
@@ -57,25 +58,28 @@ done
 """
 
 IMAGE = """\
-# The installer calls the client of its release.
+# The installer calls the client of its release. What it unpacks is too large for the memory, where TMPDIR is.
 PATH=%(tools)s:$PATH
-installer=%(program)s
 folder="%(folder)s"
 build=$folder/install
-rm -rf "$build"
-finally rm -rf "$build"
-mkdir -p "$build"
+unpacked=$folder/unpacked
+rm -rf "$build" "$unpacked"
+finally rm -rf "$build" "$unpacked"
+mkdir -p "$build" "$unpacked/cache"
+installer() {
+  TMPDIR=$unpacked XDG_CACHE_HOME=$unpacked/cache %(program)s "$@"
+}
 cp -R "$FILES/openshift" "$FILES/agent-config.yaml" "$build/"
 jq --slurpfile pull "%(pull)s" %(login)s\\
   --from-file "$FILES/logins.jq" "$FILES/install-config.yaml" > "$build/install-config.yaml"
-%(encrypt)s"$installer" agent create image --dir "$build"
+%(encrypt)sinstaller agent create image --dir "$build"
 log=$(cat "$build/.openshift_install.log")
 [[ $log != *"%(internet)s"* && $log != *"%(broken)s"* ]] ||
   stop 'The base image did not come from the release. Check the registries and their logins.'
 """
 
 ENCRYPT = """\
-"$installer" agent create cluster-manifests --dir "$build"
+installer agent create cluster-manifests --dir "$build"
 manifest=$build/cluster-manifests/agent-cluster-install.yaml
 count=$(grep -c '^spec:$' "$manifest")
 [ "$count" = 1 ] || stop 'The installer wrote a manifest of an unknown form.'
@@ -121,11 +125,11 @@ done
 final='%(final)s'
 for milestone in bootstrap-complete install-complete; do
   end=$((SECONDS + 5400))
-  until "$installer" agent wait-for "$milestone" --dir "$FILES/install" 2>&1 |
-    sed -u '/and password:/d' | tee "$FILES/said"; do
+  until "$installer" agent wait-for "$milestone" --dir "$FILES/install" --log-level debug 2>&1 |
+    sed -u '/and password:/d; /KUBECONFIG/d; /To access the cluster/d; /level=debug/{/Still waiting for/!d}' | tee "$FILES/said"; do
     said=$(cat "$FILES/said")
     # The installer gives up after a time. Only then it is worth to go on.
-    if [[ $said =~ $final || $SECONDS -ge $end ]] || ! grep -Eqf "$FILES/only-time" "$FILES/said"; then
+    if [[ $said =~ $final || $SECONDS -ge $end ]] || ! grep -v level=debug "$FILES/said" | grep -Eqf "$FILES/only-time"; then
       stop 'The install failed. The messages above name the member and the reason.' \\
         'Correct the cause, turn the members off, and begin this page again.'
     fi
@@ -268,13 +272,15 @@ def media(call, words):
                     "kubeadmin-password": {"username": paths[2], "password": paths[3]}},
         "instructions": [
             {"title": "Get the programs of this release", "run": (FIPS if documents.fips(call) else "") + TOOLS % words,
-             "about": "The vendor signs the list of its files. The block compares each file with this list.",
+             "about": "The vendor signs the list of its files. The block compares each file with this list. It gets about "
+                      "500 MB.",
              "loses": "From now on this computer trusts what the key in `%s` signs. The first fingerprint that "
                       "`gpg --show-keys --with-fingerprint %s` prints must be that of the release key 2 on "
                       "https://access.redhat.com/security/team/key." % (KEY, KEY)},
             {"title": "Build the boot image", "makes": secret, "files": files,
              "about": "All members start from the same image, and they install each other. Its folder holds logins, so "
-                      "keep it private.",
+                      "keep it private. The block needs about 6 GB on the disk with your home folder, and gives most of it back. Its warnings "
+                      "about a mirror do not matter when it ends with `ok`.",
              "run": FREE % words + IMAGE % words + SAVE % words}]}
 
 
@@ -333,7 +339,10 @@ def read(call, words):
         "instructions": [
             {"title": "Check the cluster", "makes": [version], "files": checks(call),
              "run": (KUBE + SAME + OWNER + COMPLETE + "complete\n" + VERSION) % words,
-             "about": "It is the declared release, every member is ready, and every operator is healthy."}]}
+             "about": "It is the declared release, every member is ready, and every operator is healthy. "
+                      "`bootwright secret reveal --context \"$CONTEXT\" --name %s/kubeconfig` prints the login for "
+                      "`kubectl`. With `/kubeadmin-password --part password` at the end, it prints the password of the "
+                      "user `kubeadmin` for the console." % call.unit}]}
 
 
 def of_others(words):

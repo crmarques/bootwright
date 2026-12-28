@@ -88,6 +88,10 @@ class Follow:
         book.values["STORE_01_STARTED"] = self.record["started"]
         self.assertIn("The installer was started before (%s)" % self.record["started"], self.follow(book)[START])
         self.assertEqual(([], "Off"), (self.bmc.effects, self.bmc.power))
+        self.bmc.power = "On"
+        self.assertEqual({}, self.follow(book))
+        self.assertIn("Nothing to do: this block started the machine at %s." % self.record["started"], book.printed[-1][1])
+        self.assertEqual([], self.bmc.effects)
 
 
 class Ibmc(Follow, Pages):

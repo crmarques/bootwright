@@ -203,6 +203,8 @@ func (p *person) reads(folder string) {
 		return blocks, titles
 	}
 	start, _ := read(p.folder + "/README.md")
+	// The programs are there already. TestTheBlockThatGetsPrograms runs the block that gets them.
+	start = slices.DeleteFunc(start, func(block string) bool { return strings.Contains(block, "https://get.helm.sh/") })
 	if len(start) != 3 {
 		p.Fatalf("the start page has %d blocks", len(start))
 	}

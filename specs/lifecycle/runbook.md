@@ -82,6 +82,8 @@ keep DATA_ID
 - **RUNBOOK-9** A page MUST use the tools of the vendor and common programs, never code
   of Bootwright besides the commands `secret`, `context` and `runbook`. The start page
   lists every program that must be there, and names those that `controller install` adds.
+  For Helm and `kubectl`, which many distributions do not have, it has a block that gets
+  the version of this build and compares its checksum.
 - **RUNBOOK-15** Work without a command, such as putting a cable into a host, MUST be
   an instruction of its own. The start page lists each page that has one.
 
@@ -99,9 +101,10 @@ keep DATA_ID
   (`runbook.unsafe`).
 - **RUNBOOK-41** `functions.sh` MUST keep secrets only in shell variables that are not
   exported and in private files in memory that go when the shell ends. Only a boot medium
-  and the files that its installer fetches may lie on a disk, in a private folder that
-  the page removes at its end. The programs of a block also get the login of the
-  controller's proxy in their environment, because `curl` and `oc` read it only there.
+  and the folders in which its installer works may lie on a disk, because they are too
+  large for the memory. They are private, and the page removes them at its end. The
+  programs of a block also get the login of the controller's proxy in their environment,
+  because `curl` and `oc` read it only there.
 - **RUNBOOK-45** A secret that a page makes MUST go to `bootwright secret set
   --from-runbook` in the same block, so that a later page and a later `apply` find it. It
   never replaces a value of the operator (SECRETS-117).

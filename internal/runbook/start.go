@@ -12,6 +12,15 @@ import (
 // The places of the first and of the last step on the start page.
 const begins, ends = "1-set-the-variables", "4-hand-over-to-bootwright"
 
+// fromProject has the programs that `dnf` often cannot install, for x86_64. Their versions are those of scripts/tools/helm/go.mod,
+// and the checksums are those that the projects publish.
+var fromProject = map[string]struct{ address, sum, unpack string }{
+	"helm": {"https://get.helm.sh/helm-v3.19.4-linux-amd64.tar.gz", "759c656fbd9c11e6a47784ecbeac6ad1eb16a9e76d202e51163ab78504848862",
+		"tar -xzf \"$folder/file\" -C \"$folder\" --strip-components=1 linux-amd64/helm"},
+	"kubectl": {"https://dl.k8s.io/release/v1.34.2/bin/linux/amd64/kubectl", "9591f3d75e1581f3f7392e6ad119aab2f28ae7d6c6e083dc5d22469667f27253",
+		"mv \"$folder/file\" \"$folder/kubectl\""},
+}
+
 // proof is the file for `bootwright context take`: the commit, and what the pages made of each unit.
 const proof = "take.json"
 
@@ -52,7 +61,8 @@ func (b *book) take(pages []*page) (*step, error) {
 		return nil, err
 	}
 	s := &step{Files: map[string]string{proof: text.String()}, // `taken` ends this runbook: see runbook_fits
-		Run: "bootwright context take --context \"$CONTEXT\" --from \"$FILES/" + proof + "\" --yes\nrm -rf -- \"$WORK/media\"\necho taken > \"$WORK/commit\""}
+		Run: "bootwright context take --context \"$CONTEXT\" --from \"$FILES/" + proof + "\" --yes\n" +
+			"rm -rf -- \"$WORK/media\"\necho taken > \"$WORK/commit\"\nfind \"$WORK\" -mindepth 1 -maxdepth 1 ! -name commit -exec rm -rf -- {} +"}
 	if err := b.uses(s, "", maps.Clone(b.all)); err != nil {
 		return nil, err
 	}
@@ -79,9 +89,9 @@ builds. Only its ids, passwords, keys and times are others, and ` + "`bootwright
 > **Use this runbook or ` + "`bootwright apply`" + `, never both.** Until the last step, run no command of ` + "`bootwright`" + ` that is
 > not on these pages: it can break an install. Only one person follows them, one page after the other.
 
-> **These pages are new.** Those for machines, their system and a storage cluster were followed only on virtual machines.
-> Those for Kubernetes clusters and their add-ons only ran in tests, against made-up products. None was followed on physical
-> hosts. So read each block before you paste it, and follow the pages first where no data can get lost.
+> **These pages are new.** Those for machines, their system, a storage cluster, and a Kubernetes cluster of one node with some
+> add-ons were followed only on virtual machines. The others only ran in tests, against made-up products. None was followed on
+> physical hosts. So read each block before you paste it, and follow the pages first where no data can get lost.
 
 ## What you need
 
@@ -92,7 +102,7 @@ builds. Only its ids, passwords, keys and times are others, and ` + "`bootwright
 	if added := b.added(programs); len(added) > 0 {
 		fmt.Fprintf(&t, " Of these, `bootwright controller install` installs `%s`.", strings.Join(added, "`, `"))
 	}
-	t.WriteString(" Step 1 names those that are missing. Install them, then paste its\n  block again.\n")
+	t.WriteString(" Step 1 names those that are missing. Install them, for\n  example with `sudo dnf install`, then paste its block again.\n")
 	missing := ""
 	if len(secrets) > 0 {
 		missing = " Before step 2, all\nsecrets are missing."
@@ -107,6 +117,11 @@ builds. Only its ids, passwords, keys and times are others, and ` + "`bootwright
 Paste this block first, and again in each new terminal. It ends with `+"`ready`"+`, or says what is missing.%s
 
 `+"```sh\n%s```\n", missing, block)
+	if extra := slices.DeleteFunc(slices.Clone(programs), func(name string) bool { return fromProject[name].address == "" }); len(extra) > 0 {
+		fmt.Fprintf(&t, "\nIs `%s` missing? Your distribution may not have it. This block gets only what is missing, in the version that fits\n"+
+			"these pages, and compares its checksum. When the proxy of this computer asks for a login, do step 2 before. Then paste the\n"+
+			"block above again.\n\n```sh\n%s```\n", strings.Join(extra, "` or `"), fetches(extra))
+	}
 	if len(secrets) > 0 {
 		fmt.Fprintf(&t, `
 ## 2. Give each secret its value
@@ -162,12 +177,25 @@ This is the last step. Bootwright looks at everything that you built, and notes 
 the platform. From then on the commands of `+"`bootwright`"+` know it, for example `+"`apply`"+` and `+"`destroy`"+`. This runbook is done
 then, and its blocks do nothing any more.
 
-Does the input repository have a newer commit than this runbook? Then go to its folder first, check out the one of this
+Does the input repository have a newer commit than this runbook? This command lists them:
+`+"`git -C \"$REPOSITORY\" log --oneline \"$COMMIT..\"`"+`. If it does, go to its folder first, check out the one of this
 runbook with `+"`git checkout \"$COMMIT\"`"+`, and come back to this folder. When the block below says `+"`ok`"+`, go back to your
 branch there, for example with `+"`git switch main`"+`.
 
 `+"```sh\n%s```\n", last.block("."))
 	return []byte(t.String())
+}
+
+// fetches gives the block that gets those of these programs that are missing.
+func fetches(programs []string) string {
+	text := "(\nset -e\nbegin\nfolder=$(mktemp -d /var/tmp/programs.XXXXXX)\nfinally rm -rf -- \"$folder\"\n"
+	for _, name := range programs {
+		one := fromProject[name]
+		text += fmt.Sprintf("if ! command -v %s > /dev/null; then\n  curl --fail --silent --show-error --location --output \"$folder/file\" \\\n    %s\n"+
+			"  echo \"%s  $folder/file\" | sha256sum --check --quiet\n  %s\n"+
+			"  sudo install -m 0755 \"$folder/%s\" /usr/local/bin/%s\nfi\n", name, one.address, one.sum, one.unpack, name, name)
+	}
+	return text + ")\n"
 }
 
 // added gives those of the programs that `controller install` puts on this computer (CONTROLLER-77).

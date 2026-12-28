@@ -42,7 +42,7 @@ func (b *book) block(pages []*page, last *step) (text string, programs, give []s
 			k.programs = append(k.programs, "kubectl", "jq")
 		}
 	}
-	k.used["REPOSITORY"] = k.words["content"] || k.words["push"] // these functions read the input files
+	k.used["REPOSITORY"] = true // the last step names it
 	machines, proxy := k.machines(), k.proxy()
 	k.values()
 	missing := k.secrets()

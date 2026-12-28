@@ -152,7 +152,7 @@ class Follow(unittest.TestCase):
         return {name: json.loads(re.sub(r"\\U([0-9a-f]{8})", lambda one: chr(int(one[1], 16)), text))
                 for name, text in documents.files(call).items()}
 
-    # Proves: RUNBOOK-7, RUNBOOK-12, OPENSHIFT-16, OPENSHIFT-30, OPENSHIFT-64, OPENSHIFT-137, OPENSHIFT-139, OPENSHIFT-140
+    # Proves: RUNBOOK-7, RUNBOOK-12, RUNBOOK-41, OPENSHIFT-16, OPENSHIFT-30, OPENSHIFT-64, OPENSHIFT-137, OPENSHIFT-139, OPENSHIFT-140
     def test_the_same_as_apply(self):
         book = self.book()
         self.followed(book)
@@ -160,6 +160,9 @@ class Follow(unittest.TestCase):
         runs = {" ".join(one["words"][1:3]): one for one in self.tools.runs() if one["words"][0] == "agent"}
         self.assertEqual(["create cluster-manifests", "create image", "wait-for bootstrap-complete", "wait-for install-complete"], list(runs))
         self.assertEqual(0o700, runs["create image"]["mode"])
+        for name in ("TMPDIR", "XDG_CACHE_HOME"):  # each gets more than 1 GB, which the memory does not have
+            self.assertIn("/media/east/", runs["create image"]["env"][name])
+        self.assertEqual([], runs["wait-for bootstrap-complete"]["left"])
         self.assertEqual("eus-4.22", self.api.version["spec"]["channel"])
         self.assertEqual(("present", ""), self.read())
         self.followed(book, times=2, shells=True)
@@ -201,10 +204,21 @@ class Follow(unittest.TestCase):
     # Proves: OPENSHIFT-28, OPENSHIFT-137, OPENSHIFT-141
     def test_the_wait(self):
         late = [1, [["error", "Bootstrap failed to complete: : bootstrap process timed out: context deadline exceeded"]]]
-        self.tools.script(**{"login": self.login, "bootstrap-complete": [late, late]})
-        self.followed(self.book(operations=("media", "wait")))
+        goes_on = [0, [["debug", "Loading Pull Secret..."], ["debug", "Still waiting for the cluster to initialize: 700 of 960 done"],
+                       ["info", "To access the cluster as the system:admin user when using 'oc', run"], ["info", "    export KUBECONFIG=/install/auth/kubeconfig"]]]
+        self.tools.script(**{"login": self.login, "bootstrap-complete": [late, late], "install-complete": [goes_on]})
+        book = self.book(operations=("media", "wait"))
+        self.followed(book)
+        printed = "".join(text for _, text in book.printed)
+        self.assertIn("700 of 960 done", printed)  # else a person sees nothing for up to 40 minutes
+        self.assertNotIn("Loading Pull Secret", printed)
+        self.assertNotIn("export KUBECONFIG", printed)  # that folder goes with the block
         waits = [one["words"][2] for one in self.tools.runs() if one["words"][:2] == ["agent", "wait-for"]]
         self.assertEqual(["bootstrap-complete"] * 3 + ["install-complete"], waits)
+        # What the cluster says about itself is no word of the installer about its own time.
+        refused = [1, [["debug", "Still waiting for the cluster to initialize: timed out waiting for the condition"], ["error", "the login is refused"]]]
+        self.tools.script(**{"login": self.login, "bootstrap-complete": [refused]})
+        self.assertIn("STOP. The install failed.", self.failure(self.book(operations=("media", "wait")), "Wait for the install"))
         broken = [1, [["warning", "Host master-3: updated status from installing-in-progress to error (Host failed to install)"], late[1][0]]]
         self.tools.script(**{"login": self.login, "bootstrap-complete": [broken]})
         self.assertRegex(self.failure(self.book(operations=("media", "wait")), "Wait for the install"),

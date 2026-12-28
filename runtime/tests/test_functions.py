@@ -386,6 +386,7 @@ class Interrupted(Person):
                     text, code, calls = presses(number, end)
                     self.assertEqual((130, places[:number]), (code, calls), text)
                     self.assertIn("This block was stopped with Ctrl+C.\n", text)
+                    self.assertIn("NOT OK. To go on, paste this block again.", text)
                     self.assertNotIn(OK, text)
                     self.assertEqual([], [*self.folder.glob("run/runbook.*/TOKEN")], "a value that is not saved looks like one that is")
         text, code, calls = presses(7, "0", "\x1c")  # Ctrl+\
@@ -726,6 +727,7 @@ apply "$KUBE_FILE" "$MARK" "$FILES/all" """
         text = self.one("KUBE_FILE\ncp -r %s/book/c* \"$FILES\"\nchart \"$KUBE_FILE\" \"$FILES/clusters/hub/part\" release space" % self.folder)
         self.assertIn("is: release space a value v1.34.2 true false\n", text)
         self.assertIn("kind: CustomResourceDefinition\n", text)
+        self.assertNotIn("symbolic link", text)  # Helm says this about a link, and a person takes it for an error
 
     def test_no_answer_is_not_absent(self):
         self.api.broken = [("/apis/example.com/v1/namespaces/demo/widgets/a", self.api.status(500, "InternalError", "no"))] * 20

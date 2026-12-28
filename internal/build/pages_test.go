@@ -205,6 +205,9 @@ func TestByHandIsLikeApply(t *testing.T) {
 	if said, ok := p.pastes(p.last); !ok {
 		t.Fatal("the last step: ", said)
 	}
+	if left, _ := filepath.Glob(filepath.Dir(media[0]) + "/*"); len(left) != 1 || filepath.Base(left[0]) != "commit" {
+		t.Errorf("the last step leaves %v", left)
+	}
 	if broken := w.lines("broken"); len(broken) > 0 {
 		t.Fatal(broken)
 	}

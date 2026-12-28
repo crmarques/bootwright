@@ -72,6 +72,11 @@ func TestTheShippedExamples(t *testing.T) {
 			for _, name := range append(pages, "README.md") {
 				book.readable(t, name)
 			}
+			for name, page := range book { // a person must see what is missing, and `kubectl wait` does not say it
+				if checks := bytes.Count(page, []byte("wait --timeout 0")); checks > 0 && !bytes.Contains(page, []byte(" needs ")) {
+					t.Errorf("%s waits, and does not say for what", name)
+				}
+			}
 			for _, p := range all {
 				p.startsOnce(t)
 			}
@@ -81,6 +86,12 @@ func TestTheShippedExamples(t *testing.T) {
 			}
 			if added := isAdded.Find(book["README.md"]); !bytes.Contains(added, []byte("`podman`")) || bytes.Contains(added, []byte("`jq`")) {
 				t.Errorf("the start page does not say which programs `controller install` brings: %q", added)
+			}
+			for _, name := range []string{"helm", "kubectl"} {
+				needed := bytes.Contains(book["README.md"], []byte("`"+name+"`, `")) || bytes.Contains(book["README.md"], []byte("`"+name+"`."))
+				if got := bytes.Contains(book["README.md"], []byte(fromProject[name].address)); got != needed {
+					t.Errorf("%s: needed %v, and the start page says where it comes from: %v", name, needed, got)
+				}
 			}
 			for _, found := range isValue.FindAllSubmatch(book["README.md"], -1) {
 				text := string(found[2])
@@ -254,5 +265,66 @@ apply() { exit 0; }
 				t.Errorf("%s: `apply` has %s with\n%s\nand the page\n%s\n%v", name, path, data, found[path], err)
 			}
 		}
+	}
+}
+
+// Proves: RUNBOOK-9
+func TestTheProgramsOfThePagesAreThoseOfTheBuild(t *testing.T) {
+	pins, err := os.ReadFile("../../scripts/tools/helm/go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, module := range map[string]string{"helm": "helm.sh/helm/v3 v", "kubectl": "k8s.io/kubectl v0"} {
+		_, rest, _ := strings.Cut(string(pins), "\t"+module)
+		version, _, _ := strings.Cut(rest, " ")
+		if name == "kubectl" {
+			version = "1" + version // the library 0.x belongs to the program 1.x
+		}
+		if version == "" || !strings.Contains(fromProject[name].address, "v"+version+"/") && !strings.Contains(fromProject[name].address, "v"+version+"-") {
+			t.Errorf("%s: the build has %q, and the start page gets %s. Correct the address and the checksum.", name, version, fromProject[name].address)
+		}
+	}
+}
+
+// Proves: RUNBOOK-9
+func TestTheBlockThatGetsPrograms(t *testing.T) {
+	folder := t.TempDir()
+	for _, name := range []string{"bash", "mktemp", "mv", "rm"} {
+		file, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(file, filepath.Join(folder, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const around = `begin() { :; }
+finally() { trap "rm -rf -- '$folder'" EXIT; }
+curl() { echo x > "$folder/file"; local last=${*: -1}; echo "gets ${last##*/}"; }
+sha256sum() { local sum; read -r sum; [ "$SUM" != "${sum%% *}" ]; }
+tar() { echo x > "$folder/helm"; }
+sudo() { echo "installs ${*: -1}"; }
+`
+	helm := "gets helm-v3.19.4-linux-amd64.tar.gz\ninstalls /usr/local/bin/helm\n"
+	kubectl := "gets kubectl\ninstalls /usr/local/bin/kubectl\n"
+	for _, one := range []struct{ there, wrong, want string }{
+		{"", "", helm + kubectl},
+		{"kubectl", "", helm},
+		{"helm", "", kubectl},
+		{"", fromProject["helm"].sum, "gets helm-v3.19.4-linux-amd64.tar.gz\n"},
+		{"", fromProject["kubectl"].sum, helm + "gets kubectl\n"},
+	} {
+		if one.there != "" {
+			if err := os.WriteFile(filepath.Join(folder, one.there), []byte("#!/bin/bash\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := exec.Command(filepath.Join(folder, "bash"), "-c", around+fetches([]string{"helm", "kubectl"}))
+		run.Env = []string{"PATH=" + folder, "SUM=" + one.wrong}
+		out, err := run.Output()
+		if string(out) != one.want || (err != nil) != (one.wrong != "") {
+			t.Errorf("there is %q, and the wrong sum is %q: %v\n%s", one.there, one.wrong, err, out)
+		}
+		os.Remove(filepath.Join(folder, one.there))
 	}
 }
