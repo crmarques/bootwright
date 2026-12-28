@@ -169,7 +169,10 @@ class Controller(Case):
 
     def test_it_answered_before(self):
         found = iter([main.connect])
+        # Without the programs of the first two steps, a busy computer cannot use up the time for the second look.
         with mock.patch.object(main, "SILENT", 0), mock.patch.object(main.kube, "EVERY", 0.1), \
+                mock.patch.object(main, "address_of", lambda cluster, values: "127.0.0.1"), \
+                mock.patch.object(main, "available", lambda cluster, name: True), \
                 mock.patch.object(main, "connect", lambda address: next(found, self.silent)(address)):
             self.assertIn("nobody there", self.refused(limit=5, pair=self.other).message)
         self.assertEqual([], self.call.notes)
