@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/crmarques/bootwright/internal/addon"
@@ -60,6 +61,13 @@ func (t *try) uses() map[string]string {
 			uses[need] = "" // it was left out, so its next try is news (GROUPS-4)
 		}
 	}
+	return uses
+}
+
+// used copies what a record says that its unit uses. After a try that did not end, that is nothing.
+func used(r *store.Record) map[string]string {
+	uses := map[string]string{}
+	maps.Copy(uses, r.Uses)
 	return uses
 }
 

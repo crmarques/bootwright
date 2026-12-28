@@ -117,7 +117,8 @@ A unit waits for the units that it needs. A need comes only from this table.
 - **BUILD-19** Before that, Bootwright MUST `read` the unit. When it is `present`, with
   the same input and with every output saved, it is complete and only gets its record:
   the work went on after the command ended, or a person repaired it. Only a boot medium
-  that is still in a member goes out. The look before the question (BUILD-2) finds the
+  that is still in a member goes out. When it uses something that is new by now, the same
+  `apply` also connects it (BUILD-21). The look before the question (BUILD-2) finds the
   same as soon as everything that the unit needs is `done`: a complete unit loses
   nothing, and another one that loses something is shown with the reason why it is not
   complete. What changes after the question falls under SAFETY-88.

@@ -179,7 +179,7 @@ func (t *try) ofOther(name string, in *input.Input, found []any, files []string,
 // now, and that what the record then names on a member that was built again is on the new one.
 func (t *try) news(run *addon.Run) error {
 	return t.change(t.ID, func(r *store.Record) {
-		r.Known, r.Objects, r.Uses = store.Source{Commit: t.commit, Digest: t.Digest}, run.Last.Objects, maps.Clone(r.Uses)
+		r.Known, r.Objects, r.Uses = store.Source{Commit: t.commit, Digest: t.Digest}, run.Last.Objects, used(r)
 		for id := range run.Members {
 			if r.Uses[id] != t.records[id].Made {
 				r.Uses[id] = "" // so the next `apply` connects it again (BUILD-23)
@@ -251,7 +251,7 @@ func (t *try) remade(ctx context.Context, run *addon.Run) error {
 	e.Object, e.Next = t.ID, "Run `bootwright apply`. It connects the workload again, and the record gets these objects. Then repeat this command."
 	return errors.Join(e, t.change(t.ID, func(r *store.Record) {
 		if r.State == store.Done { // else the next `apply` starts it again
-			r.Uses = maps.Clone(r.Uses)
+			r.Uses = used(r)
 			r.Uses[primary] = ""
 		}
 	}))

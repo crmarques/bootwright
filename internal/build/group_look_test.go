@@ -2,6 +2,7 @@ package build
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -337,6 +338,30 @@ func TestAMemberIsNewForACompleteWorkload(t *testing.T) {
 		t.Fatalf("the record is %+v", r)
 	}
 	w.build()
+	w.inGit("hub", "west")
+	w.fresh("calls")
+	if w.build(); len(w.lines("calls")) > 0 {
+		t.Errorf("the next `apply` makes calls: %q", w.lines("calls"))
+	}
+}
+
+// `apply` starts a workload again and dies after its last step. So its record does not say what it uses, but Git owns it, and
+// it is complete. The next `apply` connects it, and then its record says that like any other, for the next loss.
+//
+// Proves: BUILD-19, BUILD-21, GROUPS-10
+func TestAWorkloadIsCompleteAndNobodyKnowsWhatItUses(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build()
+	before := w.record(moving)
+	cut := before
+	cut.State, cut.Uses = store.Working, nil
+	w.Write(func(writer *store.Writer) error { return writer.Put(cut) })
+	w.build()
+	if after := w.record(moving); !owned(after) || !slices.Equal(slices.Sorted(maps.Keys(after.Uses)), slices.Sorted(maps.Keys(before.Uses))) {
+		t.Errorf("the record is %+v", after)
+	}
 	w.inGit("hub", "west")
 	w.fresh("calls")
 	if w.build(); len(w.lines("calls")) > 0 {
