@@ -1,7 +1,6 @@
 package build
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"io/fs"
@@ -33,11 +32,11 @@ func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, 
 		if err := t.behind(ctx, repository); err != nil {
 			return err
 		}
+		for _, note := range t.inBinding() {
+			t.note(note)
+		}
 	}
 	run, keeper, err := t.prepared(ctx)
-	if err == nil && t.Action == plan.Connect {
-		_, err = t.inBinding(run)
-	}
 	if err == nil && run.Cluster != nil {
 		err = run.Cluster.Administrator(ctx) // CLUSTERS-29
 	}
@@ -51,15 +50,43 @@ func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, 
 	return t.change(t.ID, func(r *store.Record) { r.Facts = given })
 }
 
-// inBinding refuses to connect a run when `gitops-repos/` has another value for it than its binding: its programs would get
-// the old one (GIT-89). One that `capture` cannot write there is a note, or nothing could ever connect this run.
-func (t *try) inBinding(run *addon.Run) (notes fail.List, err error) {
-	held := run.Held()
+// inBinding tells which values the binding of a run lacks, because nobody captured them yet. A run that is only connected
+// gets them already (BUILD-22).
+func (t *try) inBinding() fail.List {
+	if t.Action != plan.Connect {
+		return nil
+	}
+	newer, notes := t.fromGit(t.resolved(t.Run))
+	if len(newer) == 0 {
+		return notes
+	}
+	var said []string
+	for _, one := range newer {
+		said = append(said, "`"+one.name+"` in "+quoted(one.files))
+	}
+	e := fail.New("git.behind", "Git has another value than the binding for %s. The add-on is connected with that of Git.", strings.Join(said, ", and for "))
+	e.Next = "Run `bootwright capture`."
+	return append(notes, e)
+}
+
+func quoted(names []string) string { return "`" + strings.Join(names, "` and `") + "`" }
+
+// gitValue is a value of a run that its folders in `gitops-repos/` have, and its binding does not.
+type gitValue struct {
+	name  string
+	value any
+	files []string
+}
+
+// fromGit compares the folders of a run with its values (CAPTURE-10). For one that `capture` cannot write into the binding
+// there is only a note, and the value of the binding counts.
+func (t *try) fromGit(run *addon.Run) (newer []gitValue, notes fail.List) {
 	note := func(format string, args ...any) {
 		e := fail.New("git.behind", format, args...)
 		e.Next = "Correct it in Git or in the binding, then run `bootwright capture`."
 		notes = append(notes, e)
 	}
+	held := run.Held()
 	for _, h := range held {
 		if h.Err != nil {
 			note("The values of the step `%s` cannot be compared with those of the binding: %s", h.Step.Name, fail.All(h.Err)[0].Error())
@@ -76,10 +103,10 @@ func (t *try) inBinding(run *addon.Run) (notes fail.List, err error) {
 		var files []string
 		for _, h := range held {
 			if _, there := h.Values[name]; there {
-				files = append(files, "`"+h.File+"`")
+				files = append(files, h.File)
 			}
 		}
-		said := fmt.Sprintf("Git has another value for `%s` than the binding, in %s", name, strings.Join(files, " and "))
+		said := fmt.Sprintf("Git has another value than the binding for `%s` in %s", name, quoted(files))
 		_, unknown := t.model.Known(s, found[0])
 		switch {
 		case len(found) > 1:
@@ -87,10 +114,10 @@ func (t *try) inBinding(run *addon.Run) (notes fail.List, err error) {
 		case len(s.Check("", found[0]))+len(unknown) > 0:
 			note("%s. `capture` does not take it, because it is no value for this input.", said)
 		default:
-			err = cmp.Or(err, captureFirst("%s.", said))
+			newer = append(newer, gitValue{name, found[0], files})
 		}
 	}
-	return notes, err
+	return newer, notes
 }
 
 func (t *try) readAddon(ctx context.Context) (*call.Result, error) {
@@ -166,6 +193,12 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 	run := t.resolved(t.Run)
 	run.Build, run.Mark, run.Tools = t.Files, t.mark(t.ID), t.Render
 	run.Last, _ = t.record(t.ID)
+	if run.Last.State == store.Done { // its binding is locked since, so only Git can have changed them (BUILD-22)
+		newer, _ := t.fromGit(run)
+		for _, one := range newer {
+			run.Values[one.name] = one.value
+		}
+	}
 	if target != nil {
 		run.Cluster = target.api
 	}

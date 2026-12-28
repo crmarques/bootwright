@@ -36,6 +36,13 @@ func (w *world) theTip(project string) string {
 	return buildtest.Git(w, w.path("git", project+".git"), "rev-parse", "main")
 }
 
+func (w *world) dropCopy(name string) {
+	w.Helper()
+	about, err := w.store().Open(string(w.core))
+	w.Must(err)
+	buildtest.Git(w, w.path(), strings.Fields(strings.TrimPrefix(about.OnCopies("tag -d "+name), "sudo git "))...)
+}
+
 func (w *world) loseStorage() {
 	w.Lose("storage/store")
 	w.forget("StorageCluster/store")
@@ -65,9 +72,20 @@ func (w *world) has(version string) {
 	}
 }
 
-// The input has the commit of the people, and its binding lacks their value. Nothing gives the add-on the old one.
+// about gives the messages that name a unit and hold a text.
+func about(notes fail.List, unit, text string) (all []string) {
+	for _, n := range notes {
+		if n.Object == unit && strings.Contains(n.Message, text) {
+			all = append(all, n.Message+" "+n.Next)
+		}
+	}
+	return all
+}
+
+// The input has the commit of the people, and its binding lacks their value. The add-on is connected with theirs, and
+// `capture` takes it afterwards.
 //
-// Proves: GIT-89, CAPTURE-10
+// Proves: BUILD-22, GIT-89, CAPTURE-10
 func TestAValueThatTheBindingLacks(t *testing.T) {
 	t.Parallel()
 	const file = "gitops-repos/base/cache/clusters/west/operator/inputs.yaml"
@@ -88,7 +106,6 @@ func TestAValueThatTheBindingLacks(t *testing.T) {
 			if len(found.Values) > 0 || len(found.Branches) == 0 {
 				t.Fatal("it takes a value that nothing proves, or no commit:", changed(found))
 			}
-			w.answers()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -96,30 +113,28 @@ func TestAValueThatTheBindingLacks(t *testing.T) {
 			w := needsStorage(t)
 			w.upgrade("west", "4.20", "4.21")
 			capture(t, w)
-			if notes := w.notes("git.behind"); len(notes) != 1 || notes[0].Object != cacheOnWest || !strings.Contains(notes[0].Message, file) {
-				t.Errorf("`plan` says %v", notes)
+			says := func(who string, notes fail.List) {
+				if said := about(notes, cacheOnWest, file); len(notes) != 1 || len(said) != 1 || !strings.Contains(said[0], "`version`") || !strings.HasSuffix(said[0], " Run `bootwright capture`.") {
+					t.Errorf("%s says %v", who, notes)
+				}
 			}
-			_, err := w.apply(t.Context())
-			all := fail.All(err)
-			if len(all) != 1 || all[0].Code != "git.behind" || !strings.Contains(all[0].Message, file) || !strings.HasPrefix(all[0].Next, "Run `bootwright capture`, then") {
-				t.Fatal(everything(err))
+			says("`plan`", w.notes("git.behind"))
+			built, notes, err := w.applyAndTell(t.Context())
+			w.Must(err)
+			if says("`apply`", notes); !slices.Contains(built, cacheOnWest) {
+				t.Error("it is not connected:", built)
 			}
 			w.has("4.21")
-			if r := w.records(); r["StorageCluster/store"].State != store.Done || r[cacheOnWest].State != store.Done {
-				t.Error("the rest is not built")
+			if got := w.records()[cacheOnWest].Facts["installed"]; got != "4.21" {
+				t.Errorf("it gives others the version %v", got)
 			}
 
+			w.answers() // some add-ons answer only after they are connected
 			found, err := w.capture(t.Context(), yes)
 			w.Must(err)
 			if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) {
 				t.Error(got)
 			}
-			built, err := w.apply(t.Context())
-			w.Must(err)
-			if !slices.Contains(built, cacheOnWest) {
-				t.Error("it is not connected:", built)
-			}
-			w.has("4.21")
 			if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
 				t.Errorf("a second apply builds %q: %v", again, err)
 			}
@@ -399,4 +414,26 @@ func TestWhatTheFirstPushTakesAway(t *testing.T) {
 	if changes := buildtest.Git(w, w.path("git/platform/base.git"), "log", "--format=", "--name-status", "--diff-filter=a", before+"..main"); changes != "" {
 		t.Error("nobody said this before:", changes)
 	}
+}
+
+// The files of the engines are made again, so the add-on is handed over once more. It is checked with the value of Git.
+//
+// Proves: BUILD-22, ENGINE-69
+func TestAHandOverOfAValueThatTheBindingLacks(t *testing.T) {
+	t.Parallel()
+	w := needsStorage(t)
+	w.upgrade("west", "4.20", "4.21")
+	_, err := w.capture(t.Context(), yes, baseRepository)
+	w.Must(err)
+	buildtest.Git(w, w.path("git/platform/engines.git"), "update-ref", "-d", "refs/heads/main")
+	w.forget("GitRepository/engines")
+	w.dropCopy("engines")
+	before := w.records()[cacheOnWest].HandedOver
+	time.Sleep(1100 * time.Millisecond) // a record knows only seconds
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	if after := w.records()[cacheOnWest].HandedOver; !after.After(before) {
+		t.Fatal("it is not handed over once more:", before, after)
+	}
+	w.has("4.21")
 }

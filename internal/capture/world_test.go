@@ -102,7 +102,9 @@ func (c core) store() store.Store {
 type work struct {
 	*store.Writer
 	*build.Builder
-	in Input
+	in    Input
+	mu    sync.Mutex
+	notes fail.List // of the build
 }
 
 // do runs a command as the CLI does it: under the lock, with the input that is checked out.
@@ -136,6 +138,11 @@ func (c core) do(ctx context.Context, command string, use func(*work) error) err
 			return tools, nil
 		},
 		Render: addon.Tools{Kustomize: kustomize, Helm: helm}, Services: c.path("services"),
+		Show: build.Show{Note: func(note *fail.Error) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.notes = append(w.notes, note)
+		}},
 	}
 	if command != "capture" {
 		settings.Writer = w.Writer
@@ -162,6 +169,12 @@ func (c core) do(ctx context.Context, command string, use func(*work) error) err
 
 // apply gives the units that it built.
 func (c core) apply(ctx context.Context, only ...string) (built []string, err error) {
+	built, _, err = c.applyAndTell(ctx, only...)
+	return built, err
+}
+
+// applyAndTell also gives the notes that come while it builds.
+func (c core) applyAndTell(ctx context.Context, only ...string) (built []string, notes fail.List, err error) {
 	err = c.do(ctx, "apply", func(w *work) error {
 		todo, err := w.Look(ctx, w.in.Commit, w.in.Files, w.in.Model, only)
 		if err != nil {
@@ -172,10 +185,12 @@ func (c core) apply(ctx context.Context, only ...string) (built []string, err er
 				built = append(built, u.ID)
 			}
 		}
+		w.notes = nil
 		outcomes, err := w.Apply(ctx, todo)
+		notes = w.notes
 		return failures(outcomes, err)
 	})
-	return built, err
+	return built, notes, err
 }
 
 func (c core) destroy(ctx context.Context, units ...string) error {
