@@ -3,6 +3,7 @@ package addon
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"io/fs"
 	"reflect"
 	"slices"
@@ -127,7 +128,8 @@ func text(n *yamltext.Node, path string) string {
 }
 
 // typed gives the value of a node. Everything in a ConfigMap is a text. In the values of a chart, a number and its text
-// are mixed up easily, and a template writes the same for both. What is no value of the type stays as it is.
+// are mixed up easily, and a template writes the same for both: `4.21` is "4.21", and `4.20` is "4.2". What is no value of
+// the type stays as it is.
 func typed(n *yamltext.Node, kind string, isChart bool) any {
 	if n == nil {
 		return nil
@@ -137,7 +139,8 @@ func typed(n *yamltext.Node, kind string, isChart bool) any {
 		return value
 	}
 	number, err := strconv.ParseInt(n.Raw(), 10, 64)
-	_, isNumber := value.(int64)
+	_, isInteger := value.(int64)
+	_, isFloat := value.(float64)
 	switch {
 	case kind == "integer":
 		if err == nil {
@@ -147,8 +150,10 @@ func typed(n *yamltext.Node, kind string, isChart bool) any {
 		if raw := n.Raw(); !isChart && (raw == "true" || raw == "false") {
 			return raw == "true"
 		}
-	case !isChart, kind == "string" && isNumber:
+	case !isChart, kind == "string" && isInteger:
 		return n.Raw()
+	case kind == "string" && isFloat:
+		return fmt.Sprint(value) // as Helm does
 	}
 	return value
 }
