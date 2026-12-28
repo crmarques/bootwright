@@ -9,10 +9,18 @@ host measures each start, as on hardware.
  private network of the lab, 192.0.2.0/24
  ├── controller .10     RHEL 9.8 with SELinux; Bootwright runs here
  ├── ceph-01..03 .11-13 hosts, off at first; Bootwright installs them
- ├── bmc-ceph-0N .101-3 Redfish of each host: power, `Once Cd`, a virtual CD over HTTPS
+ ├── bmc-…  .101-3 .121 Redfish of each host: power, `Once Cd`, a virtual CD over HTTPS
  ├── satellite .6       registration, and the packages out of the DVD
+ ├── git .7             a Git server with two empty projects
+ ├── registry .8        copies of the images of OpenShift, each fetched once
  └── names .2, time .5
+
+ its second network, 203.0.113.0/24, behind the router
+ └── node-01 .21        a host with 18 GB of memory, for a cluster of OpenShift
 ```
+
+OpenShift refuses the first network for its machines, but only in the middle of the
+install.
 
 Everything runs in one user and network namespace of its own. A way out exists only for
 HTTPS to the public servers in `OUTSIDE` of `place.py`.
@@ -43,6 +51,26 @@ HTTPS to the public servers in `OUTSIDE` of `place.py`.
 `lab.py` alone shows all commands. Start it with `python3 -B`, not with `-I`: it loads the
 files beside it. Over `lab.py ssh`, `ausearch` needs `--input-logs`, or it waits for input.
 
+## OpenShift on one host
+
+It runs `examples/single-node-openshift`, and needs 23 GB of free memory for both machines,
+`oc`, and your [pull secret](https://console.redhat.com/openshift/install/pull-secret) in
+`~/.config/bootwright-lab/pull-secret.json`, or in the file that
+`BOOTWRIGHT_LAB_PULL_SECRET` names. Its entry `cloud.openshift.com` does not go into the
+cluster, so the cluster reports nothing to Red Hat.
+
+| Step | Command |
+| --- | --- |
+| Fetch the images ahead of time: 11 GB, once | `lab.py cache <release image>`, for example `quay.io/openshift-release-dev/ocp-release:4.22.22-x86_64` |
+| Input and secrets, up to `plan` | `lab.py prepare openshift` |
+
+Without the first step, the images come during the install. When that takes longer than
+the installer waits, the next install finds them in the cache. The images of operators
+come through it too. Only the catalogs do not, because they have no digest.
+
+The disks of `node-01` and `controller` hold your pull secret afterwards, so give nobody
+the folder of the lab.
+
 ## Look in
 
 All files are in `/var/tmp/bootwright-lab`. `BOOTWRIGHT_LAB` names another folder.
@@ -54,6 +82,7 @@ All files are in `/var/tmp/bootwright-lab`. `BOOTWRIGHT_LAB` names another folde
 | `machines/<name>/qemu.log` | Each start and end |
 | `machines/<name>/cd-0.log` | Each read of the virtual CD |
 | `logs/bmc.log`, `logs/satellite.log` | What Bootwright and the installer asked for |
+| `logs/git.log`, `logs/cache.log` | Each request for a project or an image |
 
 To change a machine, or to make it wrong, edit its `machine.json` while it is off: MAC
 addresses, cables, serial numbers, disks (`scsi` or `nvme`). An `nvme` disk of QEMU has

@@ -5,8 +5,9 @@
     lab.py controller install|start|stop   the machine on which Bootwright runs
     lab.py build [commit [file]...]        makes `bootwright` from the last commit, and puts it on the controller; the
                                            files are taken from the worktree
-    lab.py prepare [1|2|3]                 brings the input for so many hosts to the controller, and does there everything
-                                           before `apply`; three hosts have Ceph
+    lab.py prepare [1|2|3|openshift]       brings the input for so many hosts to the controller, and does there everything
+                                           before `apply`; three hosts have Ceph; `openshift` is a cluster of one node
+    lab.py cache <image>...                fetches images ahead of time: a release of OpenShift, or others by digest
     lab.py status                          what runs, and how much memory it takes
     lab.py ssh <machine> [command]...      a shell or a command on the controller, or on a host with `--key <file>`
     lab.py copy <file>... <folder>         copies files to the controller
@@ -29,14 +30,14 @@ import sys
 import time
 
 import authority
-from place import BMC_LOGIN, BOOT, CONTROLLER, DVD, FAULTS, HOME, HOSTS, IMAGES, LABEL, NAMES
-from prepare import everything
+from place import BMC_LOGIN, BOOT, CONTROLLER, DVD, FAULTS, HOME, HOSTS, IMAGES, LABEL, NAMES, PULL_SECRET
+from prepare import everything, openshift
 from vm import FIRMWARE, Machine
 
 HERE = pathlib.Path(__file__).resolve().parent
 RUN, KEY = HOME / "run", HOME / "controller-key"
 HOLDER, WAY_OUT = RUN / "lab.pid", RUN / "pasta.pid"
-PROGRAMS = ("chronyd", "curl", "dnsmasq", "ip", "make", "nbdkit", "nft", "nsenter", "openssl", "pasta",
+PROGRAMS = ("chronyd", "curl", "dnsmasq", "git", "ip", "make", "nbdkit", "nft", "nsenter", "openssl", "pasta",
             "qemu-system-x86_64", "ssh", "swtpm", "unshare", "xorriso")
 # Without the settings of this host: in the lab, its files do not seem to belong to root.
 SSH = ["-F", "none", "-i", str(KEY), "-o", "StrictHostKeyChecking=accept-new", "-o", "IdentitiesOnly=yes",
@@ -80,12 +81,13 @@ def ready():
 
 
 def up():
+    RUN.mkdir(parents=True, exist_ok=True)
+    HOME.chmod(0o700)  # the disks of the machines hold secrets
     if running(HOLDER, "inside.py"):
         return print("The lab runs already.")
     ready()
-    RUN.mkdir(parents=True, exist_ok=True)
     (RUN / "inside").unlink(missing_ok=True)
-    for name in ("bmc", "satellite"):
+    for name in ("bmc", "git", "registry", "satellite"):
         authority.authority(name)
     for name in ["controller", *HOSTS]:
         Machine(name)
@@ -178,8 +180,18 @@ def build(commit="HEAD", *files):
 
 
 def prepare(hosts="1"):
-    folder, commands = everything(int(hosts))
-    subprocess.run(inside("scp", "-q", "-r", *SSH, folder, BOOT, "admin@%s:." % CONTROLLER), check=True)
+    if hosts == "openshift":
+        if not PULL_SECRET.exists():
+            sys.exit("The pull secret of Red Hat is not in %s. See README.md." % PULL_SECRET)
+        folder, commands = openshift()
+        files = [folder]
+    else:
+        folder, commands = everything(int(hosts))
+        files = [folder, BOOT]
+    try:
+        subprocess.run(inside("scp", "-q", "-r", *SSH, *files, "admin@%s:." % CONTROLLER), check=True)
+    finally:
+        (folder / "secrets/pull-secret.json").unlink(missing_ok=True)
     subprocess.run(inside("ssh", *SSH, "admin@" + CONTROLLER, commands), check=True)
 
 
@@ -247,7 +259,8 @@ def status():
 
 def main(what, *words):
     # The programs inside start in another folder.
-    os.environ.update(BOOTWRIGHT_LAB=str(HOME), BOOTWRIGHT_LAB_IMAGES=str(IMAGES))
+    os.environ.update(BOOTWRIGHT_LAB=str(HOME), BOOTWRIGHT_LAB_IMAGES=str(IMAGES),
+                      BOOTWRIGHT_LAB_PULL_SECRET=str(PULL_SECRET))
     if what == "ssh":
         key, name = SSH, Machine(words[0]).name
         if words[1:2] == ("--key",):
@@ -258,6 +271,8 @@ def main(what, *words):
         os.execvp("nsenter", inside("scp", "-q", "-r", *SSH, *words[:-1], "admin@%s:%s" % (CONTROLLER, words[-1])))
     if what == "run":
         os.execvp("nsenter", inside(*words))
+    if what == "cache":
+        os.execvp("nsenter", inside(sys.executable, "-B", HERE / "cache.py", "fill", *words))
     if what in ("screen", "type", "key"):
         return console(what, *words)
     {"up": up, "down": down, "status": status, "controller": controller, "build": build, "prepare": prepare,
@@ -265,7 +280,7 @@ def main(what, *words):
 
 
 if __name__ == "__main__":
-    least = {"controller": 1, "ssh": 1, "screen": 1, "run": 1, "copy": 2, "type": 2, "key": 2, "power": 2}
+    least = {"controller": 1, "ssh": 1, "screen": 1, "run": 1, "cache": 1, "copy": 2, "type": 2, "key": 2, "power": 2}
     if len(sys.argv) < 2 or "lab.py %s " % sys.argv[1] not in __doc__ or len(sys.argv) - 2 < least.get(sys.argv[1], 0):
         sys.exit(__doc__)
     main(*sys.argv[1:])

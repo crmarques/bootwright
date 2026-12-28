@@ -170,7 +170,9 @@ class Machine:
             "-chardev", "file,id=serial,append=on,path=%s" % (folder / "serial.log"), "-serial", "chardev:serial",
             "-qmp", "unix:%s,server=on,wait=off" % (folder / "events.qmp"),
             "-qmp", "unix:%s,server=on,wait=off" % (folder / "people.qmp"),
-            "-no-reboot", "-rtc", "base=utc", "-device", "virtio-rng-pci", "-device", "virtio-scsi-pci,id=hba",
+            "-no-reboot", "-rtc", "base=utc", "-device", "virtio-rng-pci",
+            # Memory that the machine no longer uses goes back to this host.
+            "-device", "virtio-balloon-pci,free-page-reporting=on", "-device", "virtio-scsi-pci,id=hba",
             "-device", "qemu-xhci,id=usb"]
         if spec["tpm"]:
             words += ["-chardev", "socket,id=tpm,path=%s" % (folder / "tpm.sock"), "-tpmdev", "emulator,id=tpm0,chardev=tpm",

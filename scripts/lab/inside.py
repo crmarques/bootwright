@@ -1,5 +1,5 @@
-"""The first process of the lab, in namespaces of its own: the network, the names, the time, the Satellite and the hardware
-controllers. When it ends, the kernel ends every process of the lab."""
+"""The first process of the lab, in namespaces of its own: the network, the names, the time, the Satellite, the Git server
+and the hardware controllers. When it ends, the kernel ends every process of the lab."""
 
 import os
 import signal
@@ -7,7 +7,8 @@ import subprocess
 import sys
 import time
 
-from place import CONTROLLER, DNS, DOMAIN, GATEWAY, HOME, HOSTS, MACHINES, NAMES, OUTSIDE, SATELLITE, TIME
+from place import (APPS, DNS, DOMAIN, GATEWAY, GATEWAY_OF_NODE, GIT, HOME, HOSTS, MACHINES, NAMES, NODE, OUTSIDE,
+                   PULL_SECRET, REGISTRY, SATELLITE, TIME)
 from vm import tap
 
 LOGS = HOME / "logs"
@@ -39,14 +40,16 @@ def do(*words, **more):
 def network():
     do("ip", "link", "set", "lo", "up")
     do("ip", "link", "add", "lab", "type", "bridge")
-    for address in [GATEWAY, DNS, TIME, SATELLITE] + [NAMES["bmc-" + name] for name in HOSTS]:
+    for address in [GATEWAY, GATEWAY_OF_NODE, DNS, TIME, SATELLITE, GIT, REGISTRY] + [NAMES["bmc-" + name] for name in HOSTS]:
         do("ip", "address", "add", address + "/24", "dev", "lab")
     do("ip", "link", "set", "lab", "up")
     for name, machine in MACHINES.items():
         for number in range(1, len(machine["nics"]) + 1):
             do("ip", "tuntap", "add", tap(name, number), "mode", "tap")
-    with open("/proc/sys/net/ipv4/ip_forward", "w") as file:
-        file.write("1")
+    # Both networks are on one bridge. Without redirects, their machines really go through the router.
+    for name, value in (("ip_forward", "1"), ("conf/all/send_redirects", "0"), ("conf/lab/send_redirects", "0")):
+        with open("/proc/sys/net/ipv4/" + name, "w") as file:
+            file.write(value)
     do("nft", "-f", "-", input=RULES, text=True)
 
 
@@ -70,11 +73,15 @@ def main():
     begin("dns", "dnsmasq", "--no-daemon", "--log-queries", "--conf-file=/dev/null", "--no-resolv", "--no-hosts",
           "--bind-interfaces", "--listen-address=" + DNS, "--local=/%s/" % DOMAIN,
           *["--host-record=%s.%s,%s" % (name, DOMAIN, address) for name, address in NAMES.items()],
+          "--address=/%s.%s/%s" % (APPS, DOMAIN, NODE),
           *["--server=/%s/%s" % (name, FORWARDER) for name in OUTSIDE])
-    (HOME / "run/chrony.conf").write_text("local stratum 5\nallow 192.0.2.0/24\nbindaddress %s\ncmdport 0\nuser root\n"
+    (HOME / "run/chrony.conf").write_text("local stratum 5\nallow 192.0.2.0/24\nallow 203.0.113.0/24\nbindaddress %s\ncmdport 0\nuser root\n"
                                           "pidfile /\n" % TIME)
     begin("time", "chronyd", "-d", "-x", "-f", HOME / "run/chrony.conf")
     begin("satellite", sys.executable, "-B", HERE + "/satellite.py")
+    begin("git", sys.executable, "-B", HERE + "/gitserver.py")
+    if PULL_SECRET.exists():
+        begin("cache", sys.executable, "-B", HERE + "/cache.py")
     begin("bmc", sys.executable, "-B", HERE + "/bmc.py")
     (HOME / "run/inside").write_text("ready\n")
     signal.signal(signal.SIGCHLD, signal.SIG_IGN)  # nobody has to collect the processes that end
