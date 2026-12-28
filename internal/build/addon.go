@@ -247,8 +247,10 @@ func (t *try) remade(ctx context.Context, run *addon.Run) error {
 	}
 	e.Object, e.Next = t.ID, "Run `bootwright apply`. It connects the workload again, and the record gets these objects. Then repeat this command."
 	return errors.Join(e, t.change(t.ID, func(r *store.Record) {
-		r.Uses = maps.Clone(r.Uses)
-		r.Uses[primary] = ""
+		if r.State == store.Done { // else the next `apply` starts it again
+			r.Uses = maps.Clone(r.Uses)
+			r.Uses[primary] = ""
+		}
 	}))
 }
 

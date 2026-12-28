@@ -2,6 +2,7 @@ package build
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -277,6 +278,45 @@ func TestAWorkloadThatCameBackIsDestroyed(t *testing.T) {
 	w.build()
 	w.inGit("hub", "west")
 	if r := w.run(t.Context(), "destroy", moving, engineOnHub); r.Error+r.failures() != "" || w.runs() != nil || w.member(moving) != nil || w.record(moving).Unit != "" {
+		t.Errorf("it ends with %s %s, and the content is on %q", r.Error, r.failures(), w.runs())
+	}
+}
+
+// anew gives an object another UID, as when an engine or a person makes it again.
+func (w *world) anew(cluster string, ref kube.Ref) {
+	w.Helper()
+	live := w.APIs[cluster].Get(ref)
+	delete(live["metadata"].(in), "uid")
+	w.APIs[cluster].Remove(ref)
+	w.APIs[cluster].Put(live)
+}
+
+// `apply` started the workload again after a `destroy` that was cut, and this try failed too. Then the engine made the content
+// again. `destroy` is refused, and the next `apply` builds the workload, so the record needs no note for it.
+//
+// Proves: GROUPS-12, BUILD-15
+func TestAnUnfinishedWorkloadHasOtherContent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, map[string]string{"input-files/addons/joined.yaml": ""})
+	w.build()
+	w.disturb(rule{Unit: west, Operation: "remove", At: "begin", Do: "fail", Always: true})
+	w.run(t.Context(), "destroy", hub, west)
+	w.disturb(rule{Unit: moving, Operation: "program", At: "begin", Do: "fail", Always: true})
+	w.Lose("member/" + moving)
+	w.run(t.Context(), "apply")
+	w.disturb()
+	w.anew("hub", space)
+	before := w.record(moving)
+	if before.State != store.Failed || !owned(before) {
+		t.Fatalf("the record is %+v", before)
+	}
+	if r := w.run(t.Context(), "destroy", moving, engineOnHub); r.Code != "groups.primary" || !reflect.DeepEqual(w.record(moving), before) {
+		t.Errorf("it ends with %s, and the record is %+v", r.Error, w.record(moving))
+	}
+	w.build()
+	w.inGit("hub", "west")
+	if r := w.run(t.Context(), "destroy", moving, engineOnHub); r.Error+r.failures() != "" || w.runs() != nil {
 		t.Errorf("it ends with %s %s, and the content is on %q", r.Error, r.failures(), w.runs())
 	}
 }
