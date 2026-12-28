@@ -55,6 +55,7 @@ func (s *session) worker(place *call.Place, model *input.Model) (*worker, error)
 	}
 	place.Proxy = proxy
 	k := &worker{s: s, model: model, programs: &controller.Programs{Host: s.Host, Proxy: proxy, Authority: authority}}
+	k.programs.Show = func(program string) func() { return k.display.downloads(program) }
 	tools := k.programs.Kept
 	if s.name == "apply" || s.name == "context take" {
 		tools = k.programs.Get

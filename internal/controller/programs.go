@@ -29,6 +29,9 @@ type Programs struct {
 	Proxy     call.Proxy // of the controller
 	Authority []byte     // of a proxy that opens TLS, as PEM
 
+	// Show hears of a download, and gives what to call at its end. Nil: nobody hears of it.
+	Show func(program string) (ended func())
+
 	checked sync.Map // by download: the function that brings and checks it once in this command (CONTROLLER-89)
 }
 
@@ -150,6 +153,9 @@ func (p *Programs) bring(ctx context.Context, d download) error {
 		return err
 	}
 	defer os.RemoveAll(unfinished)
+	if p.Show != nil {
+		defer p.Show(d.tool + " " + d.version)()
+	}
 	for _, one := range []struct {
 		name  string
 		limit int64

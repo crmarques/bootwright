@@ -45,6 +45,31 @@ Interrupted. The running work ends now. This can take 30 seconds.
 	})
 }
 
+// Proves: OUTPUT-32
+func TestProgressOfADownload(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var out bytes.Buffer
+		s := &session{ctx: t.Context(), err: &cleaner{to: &out}}
+		d := s.display(2)
+		ended := d.downloads("oc 4.22.22")
+		time.Sleep(61 * time.Second)
+		ended()
+		d.started("Machine/store-01")
+		time.Sleep(time.Minute)
+		d.close()
+		times := regexp.MustCompile(`(?m)^[0-9]{2}:[0-9]{2}:[0-9]{2} `)
+		if got, want := times.ReplaceAllString(out.String(), ""), `downloads oc 4.22.22
+still working. 0 done, 0 running, 2 waiting, 0 failed; downloads oc 4.22.22 1m0s
+Machine/store-01: started
+still working. 0 done, 1 running, 1 waiting, 0 failed; Machine/store-01 59s
+`; got != want {
+			t.Errorf("got\n%s\nwant\n%s", got, want)
+		}
+		var none *display // a command that only reads shows nothing
+		none.downloads("oc 4.22.22")()
+	})
+}
+
 // paint gives the lines on a screen after some output, as far as the display uses a terminal.
 func paint(t *testing.T, output string, width int) []string {
 	t.Helper()

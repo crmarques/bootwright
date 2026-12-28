@@ -28,6 +28,7 @@ type display struct {
 
 	total, done, failed int
 	running             []*work
+	fetched             []*work // downloads, which are no units
 }
 
 type work struct {
@@ -103,6 +104,24 @@ func (d *display) ended(unit string, err error) {
 	})
 }
 
+// downloads shows a program that comes from its vendor, until the caller calls the function that it gives.
+func (d *display) downloads(program string) func() {
+	one := &work{unit: "downloads " + program, since: time.Now()}
+	d.locked(func() {
+		d.fetched = append(d.fetched, one)
+		if d.terminal != nil {
+			d.draw("")
+		} else {
+			d.stays(one.unit)
+		}
+	})
+	return func() {
+		d.locked(func() {
+			d.fetched = slices.DeleteFunc(d.fetched, func(w *work) bool { return w == one })
+		})
+	}
+}
+
 // change shows what a running unit does now.
 func (d *display) change(unit, what string) {
 	if d.terminal != nil {
@@ -130,10 +149,13 @@ func (d *display) tick() {
 	d.stays("still working. " + strings.Join(d.lines(), "; "))
 }
 
-// lines gives the numbers, and then one line per running unit.
+// lines gives the numbers, and then one line per download and running unit.
 func (d *display) lines() []string {
 	waiting := d.total - d.done - d.failed - len(d.running)
 	all := []string{fmt.Sprintf("%d done, %d running, %d waiting, %d failed", d.done, len(d.running), waiting, d.failed)}
+	for _, w := range d.fetched {
+		all = append(all, w.unit+" "+since(w.since))
+	}
 	for _, w := range d.running {
 		all = append(all, strings.TrimSuffix(short(w.unit)+" "+since(w.since)+": "+line(w.step), ": "))
 	}

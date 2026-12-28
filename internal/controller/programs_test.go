@@ -172,6 +172,13 @@ func TestAProgramIsDownloadedOnceAndCheckedAgain(t *testing.T) {
 	if err != nil || paths["demo-install"] != "" || paths["iso"] != s.Host.Root+"/usr/bin/iso" || s.vendor.count != 0 {
 		t.Fatal(paths, err, s.vendor.count)
 	}
+	var heard atomic.Int32 // the operator sees a download once, from its begin to its end (OUTPUT-32)
+	s.Show = func(program string) func() {
+		if program != "demo-install 4.2.1" || heard.Add(1) != 1 {
+			t.Error("shown again, or as", program)
+		}
+		return func() { heard.Add(1) }
+	}
 	var group sync.WaitGroup
 	for range 4 {
 		group.Go(func() {
@@ -184,12 +191,12 @@ func TestAProgramIsDownloadedOnceAndCheckedAgain(t *testing.T) {
 	program, err := s.get(t.Context())
 	ok(t, err)
 	wantFile(t, program, "the program 4.2.1")
-	if s.vendor.count != 2 {
-		t.Fatal(s.vendor.count, "requests")
+	if s.vendor.count != 2 || heard.Load() != 2 {
+		t.Fatal(s.vendor.count, "requests, shown", heard.Load())
 	}
 
 	// The next command needs no network, and takes the program from the verified file again.
-	next := &Programs{Host: s.Host}
+	next := &Programs{Host: s.Host, Show: s.Show}
 	s.vendor.Close()
 	ok(t, os.WriteFile(program, []byte("changed"), 0o700))
 	paths, err = next.Kept(t.Context(), s.object, s.implementation)

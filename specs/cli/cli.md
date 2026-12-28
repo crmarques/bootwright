@@ -82,7 +82,8 @@ A `<unit>` is `<Kind>/<name>`, or `<binding>@<cluster>` for an add-on.
 - **OUTPUT-32** While units run, `apply` and `destroy` MUST show each running unit
   with its present step and time, and how many are done, wait and failed. On a
   terminal the lines refresh. Elsewhere each change is one line, and a sign of life
-  comes each minute.
+  comes each minute. A program of a vendor that it downloads MUST be shown too,
+  because no unit runs before that.
 - **OUTPUT-46** An error MUST give the code, the object, one sentence with the
   cause, and the next command. This advice never costs more than the problem: it first
   names the way that keeps everything, and what removes something only with the
