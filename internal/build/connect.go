@@ -28,6 +28,9 @@ func (t *try) connect(ctx context.Context) error {
 
 func (t *try) links(ctx context.Context) error {
 	if t.Run != nil {
+		if err := t.captured(ctx); err != nil {
+			return err
+		}
 		return t.through(ctx, (*addon.Run).Connect)
 	}
 	if _, err := t.left(ctx); err != nil { // SAFETY-1

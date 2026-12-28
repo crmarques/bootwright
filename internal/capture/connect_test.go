@@ -12,6 +12,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 )
 
@@ -436,4 +437,121 @@ func TestAHandOverOfAValueThatTheBindingLacks(t *testing.T) {
 		t.Fatal("it is not handed over once more:", before, after)
 	}
 	w.has("4.21")
+}
+
+// The last try did not end well, or only its end is missing. Neither goes on with the value of the binding.
+//
+// Proves: GIT-89
+func TestATryWithAnotherValueThanGit(t *testing.T) {
+	t.Parallel()
+	for real, action := range map[string]plan.Action{"4.21": plan.Restart, "4.20": plan.Complete} { // that the platform has
+		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
+			w := needsStorage(t)
+			w.upgrade("west", "4.20", "4.21")
+			w.Change("cache/west", in{"values": merged(w.Thing("cache/west")["values"].(in), in{"version": real})})
+			_, err := w.capture(t.Context(), yes, baseRepository)
+			w.Must(err)
+			r := w.records()[cacheOnWest]
+			if r.State, r.Error = store.Failed, (&store.Failure{Code: "demo.failed", Message: "It failed."}); action == plan.Restart {
+				r.HandedOver = time.Time{}
+			}
+			w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+			w.Must(w.do(t.Context(), "plan", func(o *work) error {
+				todo, err := o.Look(t.Context(), o.in.Commit, o.in.Files, o.in.Model, nil)
+				if err == nil && (len(about(todo.Notes, cacheOnWest, "`version`")) != 1 || !slices.ContainsFunc(todo.Units, func(u *plan.Unit) bool { return u.ID == cacheOnWest && u.Action == action })) {
+					t.Errorf("`plan` says %v", todo.Notes)
+				}
+				return err
+			}))
+			_, err = w.apply(t.Context())
+			if now := w.records()[cacheOnWest]; !strings.Contains(everything(err), "(git.behind)") || now.State != store.Failed || now.Error.Code != "git.behind" {
+				t.Errorf("the record is %+v: %s", now, everything(err))
+			}
+			if version := w.Thing("cache/west")["values"].(in)["version"]; version != real {
+				t.Errorf("a refused run gets the version %v", version)
+			}
+			_, err = w.capture(t.Context(), yes)
+			w.Must(err)
+			_, err = w.apply(t.Context())
+			w.Must(err)
+			w.has("4.21")
+		})
+	}
+}
+
+// Only the content of the repository was captured, and then the cluster is lost. The programs would install the version of
+// the binding, and Git has another one. Both ways that the message shows end well.
+//
+// Proves: GIT-89, CAPTURE-10, COPIES-10
+func TestABuildWithAnotherValueThanGit(t *testing.T) {
+	t.Parallel()
+	const file, chart = "cache/clusters/west/operator/inputs.yaml", "cache/clusters/west/instance/values.yaml"
+	for name, c := range map[string]struct {
+		lost    bool // the repository too, and only its copy is left
+		way     string
+		version string
+	}{
+		"Git is right":                         {false, "Run `bootwright capture`, then `apply` again.", "4.21"},
+		"the binding is right":                 {false, "When the binding is right, correct Git before that.", "4.20"},
+		"a copy is right":                      {true, "Run `bootwright capture`, then `apply` again.", "4.21"},
+		"the binding is right, and Git a copy": {true, "When the binding is right, correct Git before that.", "4.20"},
+		"the binding is right, and nothing was pushed": {true, "When the binding is right, delete `gitops-repos/base/cache/clusters/west/instance/` and " +
+			"`gitops-repos/base/cache/clusters/west/operator/` and commit that. Then run `apply` again.", "4.20"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := needsStorage(t)
+			w.upgrade("west", "4.20", "4.21")
+			_, err := w.capture(t.Context(), yes, baseRepository)
+			w.Must(err)
+			w.Lose("cluster/west")
+			for _, machine := range []string{"machine/west-01", "machine/west-02"} { // others for them
+				w.Change(machine, in{"power": "off", "disk": nil})
+			}
+			w.forget("KubernetesCluster/west")
+			if c.lost {
+				buildtest.Git(w, w.path("git/platform/base.git"), "update-ref", "-d", "refs/heads/main")
+				w.forget(baseRepository)
+			}
+
+			said := about(w.notes("git.behind"), cacheOnWest, "`version` in `gitops-repos/base/"+file+"` and `gitops-repos/base/"+chart+"`")
+			if len(said) != 1 {
+				t.Fatalf("`plan` says %q", said)
+			}
+			if deletes := strings.Contains(c.way, "delete"); !deletes {
+				if _, err = w.apply(t.Context()); strings.Count(everything(err), "(git.behind)") != 1 || w.Thing("cache/west") != nil {
+					t.Fatal(everything(err))
+				}
+				if _, begun := w.records()[cacheOnWest]; begun {
+					t.Error("the refused run has a record")
+				}
+				said[0] = everything(err)
+			}
+			if !strings.Contains(said[0], c.way) {
+				t.Fatalf("it does not show the way %q: %s", c.way, said[0])
+			}
+			switch {
+			case strings.Contains(c.way, "delete"):
+				w.Must(os.RemoveAll(w.path("input/gitops-repos/base/cache/clusters/west/instance")))
+				w.Must(os.RemoveAll(w.path("input/gitops-repos/base/cache/clusters/west/operator")))
+				w.Commit()
+			case strings.Contains(c.way, "correct"):
+				w.inBranch([3]string{file, "4.21", "4.20"}, [3]string{chart, "4.21", "4.20"})
+				fallthrough
+			default:
+				_, err = w.capture(t.Context(), yes)
+				w.Must(err)
+			}
+			if said := w.notes("git.behind"); len(said) > 0 {
+				t.Error("`plan` still says", said)
+			}
+			_, err = w.apply(t.Context())
+			w.Must(err)
+			w.has(c.version)
+			if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
+				t.Errorf("a second apply builds %q: %v", again, err)
+			}
+		})
+	}
 }

@@ -121,6 +121,11 @@ func (t *try) failed(ctx context.Context, err error) error {
 func now() time.Time { return time.Now().UTC().Truncate(time.Second) }
 
 func (t *try) work(ctx context.Context) error {
+	if t.Run != nil {
+		if err := t.captured(ctx); err != nil {
+			return err
+		}
+	}
 	switch t.Action {
 	case plan.Build:
 		if err := t.free(ctx); err != nil {

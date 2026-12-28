@@ -26,16 +26,24 @@ func (t *try) addon(ctx context.Context) error {
 	return t.through(ctx, (*addon.Run).Apply)
 }
 
+// captured refuses to build or to connect a run whose input no longer says what Git has (GIT-89).
+func (t *try) captured(ctx context.Context) error {
+	repository := plan.Repository(t.model, t.Run)
+	if repository == nil {
+		return nil
+	}
+	if err := t.behind(ctx, repository); err != nil {
+		return err
+	}
+	notes, err := t.inBinding(true) // the push of this command has the folder, or an earlier one
+	for _, note := range notes {
+		t.note(note)
+	}
+	return err
+}
+
 // through goes through the steps of an add-on, to apply it or to connect it again, and saves what it gives.
 func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, addon.Keeper) (map[string]any, error)) error {
-	if repository := plan.Repository(t.model, t.Run); repository != nil {
-		if err := t.behind(ctx, repository); err != nil {
-			return err
-		}
-		for _, note := range t.inBinding() {
-			t.note(note)
-		}
-	}
 	run, keeper, err := t.prepared(ctx)
 	if err == nil && run.Cluster != nil {
 		err = run.Cluster.Administrator(ctx) // CLUSTERS-29
@@ -51,22 +59,33 @@ func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, 
 }
 
 // inBinding tells which values the binding of a run lacks, because nobody captured them yet. A run that is only connected
-// gets them already (BUILD-22).
-func (t *try) inBinding() fail.List {
-	if t.Action != plan.Connect {
-		return nil
-	}
+// gets them already (BUILD-22). One that is built is refused: its programs would install the old ones. pushed says that the
+// branch has the folders too. Until then, the first push makes one again that the input lacks (COPIES-10).
+func (t *try) inBinding(pushed bool) (notes fail.List, err error) {
 	newer, notes := t.fromGit(t.resolved(t.Run))
 	if len(newer) == 0 {
-		return notes
+		return notes, nil
 	}
-	var said []string
+	var said, folders []string
 	for _, one := range newer {
 		said = append(said, "`"+one.name+"` in "+quoted(one.files))
+		for _, file := range one.files {
+			folders = append(folders, filepath.Dir(file)+"/")
+		}
 	}
-	e := fail.New("git.behind", "Git has another value than the binding for %s. The add-on is connected with that of Git.", strings.Join(said, ", and for "))
-	e.Next = "Run `bootwright capture`."
-	return append(notes, e)
+	e := fail.New("git.behind", "Git has another value than the binding for %s.", strings.Join(said, ", and for "))
+	if t.Action == plan.Connect {
+		e.Message += " The add-on is connected with that of Git."
+		e.Next = "Run `bootwright capture`."
+		return append(notes, e), nil
+	}
+	e.Next = "Run `bootwright capture`, then `apply` again. When the binding is right, correct Git before that."
+	if !pushed {
+		slices.Sort(folders)
+		e.Next = "When Git is right, run `bootwright capture`. When the binding is right, delete " + quoted(slices.Compact(folders)) +
+			" and commit that. Then run `apply` again."
+	}
+	return notes, e
 }
 
 func quoted(names []string) string { return "`" + strings.Join(names, "` and `") + "`" }

@@ -146,7 +146,8 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 			}
 		}
 		for _, user := range users {
-			noted[i] = append(noted[i], about(user.ID, b.try(w.source, user).inBinding().Err())...)
+			notes, err := b.try(w.source, user).inBinding(r.Outputs["commit"] != nil)
+			noted[i] = append(noted[i], about(user.ID, errors.Join(notes.Err(), err))...)
 		}
 		return nil
 	})
