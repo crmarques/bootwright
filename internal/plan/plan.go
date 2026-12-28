@@ -230,7 +230,7 @@ func usedByGit(records map[string]Record) map[string]bool {
 			_, on, _ := strings.Cut(id, " on ")
 			// The needs of a workload name the members of its time.
 			member := strings.HasPrefix(target, "ClusterGroup/") && slices.Contains(r.Needs, on)
-			if !r.HandedOver || !strings.HasPrefix(id, "GitOpsEngine/") || on != target && !member {
+			if !r.HandedOver || r.Offered || !strings.HasPrefix(id, "GitOpsEngine/") || on != target && !member {
 				continue
 			}
 			used[id] = true
@@ -313,7 +313,7 @@ func (p *Plan) extend(m *input.Model, records map[string]Record) {
 		for _, u := range p.Units {
 			engine := u.Object.Kind.Name == "GitOpsEngine" && run.On(u.Target)
 			anew := u.Action != Skip && u.Action != Extend || engine && run.Target != u.Target && records[u.ID].Uses[repository.ID()] == ""
-			if u.Object != repository && !engine || r.Done && r.HandedOver && !anew {
+			if u.Object != repository && !engine || r.Done && r.HandedOver && !r.Offered && !anew {
 				continue
 			}
 			if u.Action == Skip {

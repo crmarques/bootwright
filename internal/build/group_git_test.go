@@ -1,6 +1,7 @@
 package build
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -103,8 +104,8 @@ spec:
 `})
 			back = w.silent(silent)
 			r = w.run(t.Context(), "apply")
-			if silent == "west" && (r.code(engineOnHub) != "" || !w.handedOver(content)) {
-				t.Errorf("the hub waits for the other member: %s", r.failures())
+			if silent == "west" && (r.code(engineOnHub) != "" || !w.handedOver(content) || !strings.Contains(fmt.Sprint(r.Notes), "whether it has the root of ClusterGroup/pair")) {
+				t.Errorf("the hub waits for the other member, or nobody names that one: %s %v", r.failures(), r.notes())
 			}
 			if silent == "hub" && (r.code(engineOnWest) != "safety.unknown" || w.record("AddonBinding/content on "+west).State != store.Done) {
 				t.Errorf("nobody knows where the root is: %s", r.failures())
@@ -187,7 +188,7 @@ func TestTheGitServerOfAGroupIsLost(t *testing.T) {
 			if now := w.branch(engines); !maps.Equal(now, files) {
 				t.Errorf("the engines had %q and have %q", slices.Sorted(maps.Keys(files)), slices.Sorted(maps.Keys(now)))
 			}
-			if now := w.record(moving).HandedOver; now.Equal(since) != copies {
+			if now := w.record(moving).HandedOver; !now.Equal(since) {
 				t.Errorf("Git owned it since %s, and now since %s", since, now)
 			}
 			w.joins(moving, "west", "[hub west]", "hub", "west")
@@ -230,11 +231,10 @@ func TestTheGroupChangesAfterTheHandOver(t *testing.T) {
 	w.capture("engines", engines)
 	w.grouped(alone, more, engine)
 	w.removed(engineOnHub)
-	if r := w.record(moving); !r.HandedOver.IsZero() || r.Offered || r.State != store.Done {
+	if r := w.record(moving); !r.HandedOver.Equal(since) || !r.Offered || r.State != store.Done {
 		t.Errorf("without its engine, the record is %+v", r)
 	}
-	w.build()
-	w.inGit("hub", "west")
+	stays("[hub]", "hub", "west", "other")
 	if one := asMap(asMap(w.Thing("engine/hub")["applications"])["added"]); one["group"] != "pair" || one["automatic"] != true || one["path"] != "operator" {
 		t.Errorf("the application that only Git has is %v", one)
 	}

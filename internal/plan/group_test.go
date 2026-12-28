@@ -237,3 +237,34 @@ func TestAFailedWorkloadWithAnotherPrimary(t *testing.T) {
 		t.Error("another difference than the primary counts also when Git owns it")
 	}
 }
+
+// The engine of a workload is lost, or its Git server. Git owns it on, but it goes through the hand-over once more. So its
+// repository and its engine run again, and an engine that failed there can still be corrected.
+//
+// Proves: GROUPS-10, ENGINE-72, GIT-95, BUILD-6
+func TestAWorkloadIsHandedOverOnceMore(t *testing.T) {
+	m := grouped(t)
+	records, old := built(t, m)
+	change(records, moving, func(r *Record) { r.Offered = true })
+	p, err := Make(m, records, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]Action{engine + hub: Extend, "GitRepository/shared": Extend, engine + west: Extend, "GitRepository/base": Skip, moving: Skip} {
+		if u := unit(t, p, id); u.Action != want {
+			t.Errorf("%s: the plan has `%s`", id, u.Action)
+		}
+	}
+	if !usedByGit(records)[engine+hub] { // it has the other workload
+		t.Error("an engine with a workload can change")
+	}
+	change(records, forge, func(r *Record) { r.Offered = true })
+	for id := range records {
+		if strings.HasSuffix(id, hub) {
+			change(records, id, func(r *Record) { r.HandedOver = false })
+		}
+	}
+	if usedByGit(records)[engine+hub] {
+		t.Error("nobody can correct the engine that failed")
+	}
+}

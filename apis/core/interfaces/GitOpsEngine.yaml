@@ -823,8 +823,8 @@ spec:
         group:
           type: object
           description: >-
-            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
-            a workload of the group is in Git, or goes there now (GROUPS-9).
+            The `ClusterGroup` whose root this engine has, or can have: Bootwright looks
+            for it on every member (GROUPS-11).
           x-optional: true
           additionalProperties: false
 
@@ -970,8 +970,9 @@ spec:
         group:
           type: object
           description: >-
-            The `ClusterGroup` whose root this engine has: its cluster is the primary, and
-            a workload of the group is in Git, or goes there now (GROUPS-9).
+            The `ClusterGroup` whose root this engine can have, also when its cluster is not
+            the primary. The root and its applications go too when they are here
+            (ENGINE-77).
           x-optional: true
           additionalProperties: false
 

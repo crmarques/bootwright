@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
@@ -85,7 +84,11 @@ func (b *Builder) away(ctx context.Context, g *plan.Removal) (*try, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.try(s, g.Unit), nil
+	t := b.try(s, g.Unit)
+	if g.Unit.Object.Kind.Name == "GitOpsEngine" {
+		t.group = b.groupOn(g.Target.ID()) // ENGINE-77
+	}
+	return t, nil
 }
 
 // Destroy removes the units that LookAway gave, each one after those that need it (DESTROY-82).
@@ -154,7 +157,7 @@ func (r *removing) remove(ctx context.Context, g *plan.Removal) error {
 	for _, one := range with { // it is not `done` any more, and the next engine must get what this one has
 		err := r.change(one.ID, func(r *store.Record) {
 			r.State, r.Destroying, r.Error = store.Working, true, nil
-			r.Offered, r.HandedOver = r.Offered || !r.HandedOver.IsZero(), time.Time{}
+			takeBack(r, r.Offered || !r.HandedOver.IsZero())
 		})
 		if err != nil {
 			return err

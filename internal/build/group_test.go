@@ -498,9 +498,8 @@ func TestAFormerMemberIsGone(t *testing.T) {
 }
 
 // The group gets another primary. A workload that failed is first taken away from the old one. One that is done stays there.
-// Once Git owns it, a person can have moved it. Nobody has, so the group stops, and everything else goes on.
 //
-// Proves: GROUPS-6, GROUPS-11, BUILD-2, BUILD-6, BUILD-15
+// Proves: GROUPS-6, BUILD-2, BUILD-6, BUILD-15
 func TestThePrimaryChanges(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -525,53 +524,6 @@ func TestThePrimaryChanges(t *testing.T) {
 	w.grouped(pair, nil)
 	if r := w.run(t.Context(), "apply", moving); r.Code != "build.locked" {
 		t.Errorf("a workload that nobody has moved ends with `%s`: %s", r.Code, r.failures())
-	}
-
-	w.grouped(ofWest, nil)
-	w.build()
-	w.inGit("west", "hub")
-	stops := func(about string, units ...string) {
-		t.Helper()
-		before := w.record(moving)
-		w.fresh("effects")
-		for _, command := range []string{"plan", "apply"} {
-			r := w.run(t.Context(), command)
-			if command == "plan" {
-				r.Outcomes = nil
-				for _, n := range r.Notes {
-					r.Outcomes = append(r.Outcomes, Outcome{Unit: n.Object, Err: n})
-				}
-			}
-			for _, unit := range units {
-				if r.code(unit) != "groups.primary" {
-					t.Errorf("`%s` of %s ends with `%s`: %s", command, unit, r.code(unit), r.failures())
-				}
-			}
-			at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == moving })
-			if e := r.Outcomes[at].Err; e != nil && !strings.Contains(e.Message, about) {
-				t.Errorf("it says: %s", e.Message)
-			}
-		}
-		for _, effect := range w.lines("effects") {
-			if slices.ContainsFunc(units, func(unit string) bool { return strings.HasPrefix(effect, unit) }) {
-				t.Errorf("it works on the group: %s", effect)
-			}
-		}
-		if now := w.record(moving); !reflect.DeepEqual(now, before) {
-			t.Errorf("the record was %+v\nand is %+v", before, now)
-		}
-	}
-	w.grouped(pair, nil)
-	stops("was handed over to Git on KubernetesCluster/west, and `primaryRef` of ClusterGroup/pair names `hub` now", moving, joined, engineOnHub, engineOnWest)
-
-	// The input is right, and the root is gone. The engine of a former member goes on.
-	w.grouped(ofWest, nil)
-	w.build()
-	w.grouped(strings.Replace(ofWest, "    - hub\n", "", 1), nil)
-	w.Change("engine/west", in{"groups": in{}, "applications": in{}})
-	stops("The engine of KubernetesCluster/west does not have the root of ClusterGroup/pair", moving, joined, engineOnWest)
-	if uses := w.record(engineOnHub).Uses; uses["ClusterGroup/pair"] != "" {
-		t.Errorf("the engine of the former member uses %v", uses)
 	}
 }
 

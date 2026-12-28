@@ -145,6 +145,8 @@ def read(call):
 
 def remove(call):
     world, name = open_world(call)
+    if set((world.thing(name) or {}).get("groups") or {}) - set(groups(call)):
+        world.broken("it leaves the root of a group")
     if world.thing(name):
         world.effect("no engine", name, None)
     return world.result()

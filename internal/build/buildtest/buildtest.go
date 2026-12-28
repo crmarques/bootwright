@@ -400,7 +400,8 @@ func (w *World) Arrive(name string) *kubetest.Refusal {
 		}
 		api.Put(kube.Object{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": "kube-system"}})
 	}
-	if name == "hub" { // the Git server and its projects stand in the namespace of its add-on
+	// The Git server and its projects stand in the namespace of its add-on, unless a person moved them to another cluster.
+	if on := w.Thing("git/forge")["on"]; name == "hub" && (on == nil || on == "cluster/hub") {
 		there := slices.Contains(api.Names(), "Namespace/forge-system")
 		if w.forge && !there {
 			things, err := filepath.Glob(w.path("things/project_platform_*"))

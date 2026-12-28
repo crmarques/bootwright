@@ -182,17 +182,25 @@ class World:
             self.broken("nothing says that somebody works on it")
 
     def connects(self, record):
-        """Whether a finished add-on or engine uses something that was built again since. Then the core makes its links once
-        more, and never says that somebody works on it (BUILD-23)."""
+        """Whether a finished add-on or engine uses something that was built again since, or its cluster is new in a group. Then
+        the core makes its links once more, and never says that somebody works on it (BUILD-21, BUILD-23)."""
         return (record.get("state") == "done" and self.call.unit.startswith(("AddonBinding/", "GitOpsEngine/")) and self.call.operation != "remove"
-                and any((self.record(need) or {}).get("made") != made for need, made in record.get("uses", {}).items()))
+                and (any((self.record(need) or {}).get("made") != made for need, made in record.get("uses", {}).items()) or self.in_a_group()))
 
     def in_a_cluster(self):
         """Whether somebody works on a cluster whose record names this machine. A real provider does not know either which
         cluster may do that."""
+        return any(one.get("state") == "working" and self.call.unit in one.get("needs", []) for one in self.records())
+
+    def in_a_group(self):
+        """Whether the record of a workload has the cluster of this engine as a member."""
+        engine, _, cluster = self.call.unit.partition(" on KubernetesCluster/")
+        return engine.startswith("GitOpsEngine/") and any(cluster in members.partition(" of ")[2].split(", ") for one in self.records()
+                                                          for group, members in one.get("uses", {}).items() if group.startswith("ClusterGroup/"))
+
+    def records(self):
         folder = self.about["records"]
-        records = [load(os.path.join(folder, name)) or {} for name in os.listdir(folder) if name.endswith(".json")]
-        return any(one.get("state") == "working" and self.call.unit in one.get("needs", []) for one in records)
+        return [load(os.path.join(folder, name)) or {} for name in os.listdir(folder) if name.endswith(".json")]
 
     def broken(self, text):
         text = "%s %s: %s" % (self.call.unit, self.call.operation, text)

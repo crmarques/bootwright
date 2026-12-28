@@ -575,6 +575,18 @@ func (r *Run) get(ctx context.Context, o store.Object) (live kube.Object, err er
 	return live, refusal(o.Title(), err)
 }
 
+// Follow gives an object of a workload on the primary of now, with its UID there, because a person moved the workload
+// (GROUPS-12). Without a UID it is not there, and Read says so.
+func Follow(ctx context.Context, o store.Object, primary string, on *kube.Cluster) (store.Object, error) {
+	o.Cluster = primary
+	err := kube.Retry(ctx, func() error {
+		live, err := on.Get(ctx, refOf(o))
+		o.UID = kube.Text(live, "metadata.uid")
+		return err
+	})
+	return o, refusal(o.Title(), err)
+}
+
 const theCluster = "The cluster"
 
 // refusal makes an error for the operator from an answer of the API about a thing. Any other error stays as it is.

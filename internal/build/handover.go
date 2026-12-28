@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/addon"
@@ -185,7 +186,7 @@ func (t *try) undefined(stands []string) error {
 func (t *try) finished(ctx context.Context, wanted func(run *input.Run, inGit bool) bool) (tries []*try, runs []*addon.Run, err error) {
 	for _, run := range t.model.Runs {
 		r, _ := t.record(run.ID())
-		if r.State != store.Done || plan.Repository(t.model, run) == nil || !wanted(run, !r.HandedOver.IsZero()) {
+		if r.State != store.Done || plan.Repository(t.model, run) == nil || !wanted(run, inGit(r)) {
 			continue
 		}
 		one := t.try(t.source, plan.Find(t.model, run.ID()))
@@ -417,8 +418,11 @@ func (t *try) engine(ctx context.Context) error {
 	return t.own().do(ctx, "activate", inputs, c)
 }
 
-// takes says whether the engine still has to take a run over. That of the primary takes a workload (GROUPS-9).
-func (t *try) takes(run *input.Run, inGit bool) bool { return run.Primary() == t.Target && !inGit }
+// takes says whether the engine still has to take a run over. That of the primary takes a workload (GROUPS-9), once more when
+// its root is lost (GROUPS-11).
+func (t *try) takes(run *input.Run, inGit bool) bool {
+	return run.Primary() == t.Target && (!inGit || t.roots[run.Target.ID()].again)
+}
 
 // offers gives the applications of runs as the engine of their cluster gets them, those that only Git has, and the commit
 // on the branch of its repository. others are those of its group on another member.
@@ -495,7 +499,12 @@ func (t *try) takenOver(ctx context.Context) error {
 		}
 	}
 	for _, run := range runs {
-		if err := t.change(run.ID, func(r *store.Record) { r.HandedOver, r.Offered = now(), false }); err != nil {
+		err := t.change(run.ID, func(r *store.Record) {
+			if r.Offered = false; r.HandedOver.IsZero() { // a workload that went through it once more was one of Git all the time
+				r.HandedOver = now()
+			}
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -504,13 +513,16 @@ func (t *try) takenOver(ctx context.Context) error {
 
 // standing are the inputs of `read` and `remove`. Only at the end of a flow is it known which applications must be there.
 func (t *try) standing(c *cluster) in {
-	inputs := in{"cluster": c.input(), "namespace": t.namespace(t.Target), "applications": append([]any{}, t.applications...)}
+	inputs, group := in{"cluster": c.input(), "namespace": t.namespace(t.Target), "applications": append([]any{}, t.applications...)}, t.group
 	for _, run := range t.model.Runs { // the root of a group comes with its first workload
 		r, _ := t.record(run.ID())
 		now := func(one any) bool { return asMap(one)["group"] == run.Target.Name }
-		if run.Target != t.Target && run.Primary() == t.Target && (r.Offered || !r.HandedOver.IsZero() || slices.ContainsFunc(t.applications, now)) {
-			inputs["group"] = in{"name": run.Target.Name, "mark": t.mark(run.Target.ID())}
+		if group == "" && run.Target != t.Target && run.Primary() == t.Target && (r.Offered || !r.HandedOver.IsZero() || slices.ContainsFunc(t.applications, now)) {
+			group = run.Target.ID()
 		}
+	}
+	if group != "" {
+		inputs["group"] = in{"name": strings.TrimPrefix(group, "ClusterGroup/"), "mark": t.mark(group)}
 	}
 	return inputs
 }
@@ -553,5 +565,24 @@ func (t *try) takenBack(offered bool) error {
 }
 
 func (t *try) back(run string, offered bool) error {
-	return t.change(run, func(r *store.Record) { r.HandedOver, r.Offered = time.Time{}, offered })
+	return t.change(run, func(r *store.Record) { takeBack(r, offered) })
+}
+
+// inGit says whether Git owns a run and has its content.
+func inGit(r store.Record) bool { return !r.HandedOver.IsZero() && !r.Offered }
+
+// owned says whether Git owns a workload.
+func owned(r store.Record) bool {
+	return strings.Contains(r.Unit, " on ClusterGroup/") && !r.HandedOver.IsZero()
+}
+
+// takeBack notes that a run has to be handed over again. offered says that an engine can have it already. A workload stays one
+// of Git until it goes itself (GROUPS-10): it only goes through the hand-over once more, where the look finds its root.
+func takeBack(r *store.Record, offered bool) {
+	if owned(*r) {
+		offered = true
+	} else {
+		r.HandedOver = time.Time{}
+	}
+	r.Offered = offered
 }

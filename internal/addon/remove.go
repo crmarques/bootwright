@@ -46,6 +46,30 @@ func (r *Run) Applied(ctx context.Context, s *definition.Step) ([]kube.Object, e
 	return applied, nil
 }
 
+// Missing names each object that the folders of the run in Git give, and that its cluster does not have (GROUPS-11).
+func (r *Run) Missing(ctx context.Context) (names []string, err error) {
+	for _, s := range r.InGit() {
+		err := within(ctx, s, func(ctx context.Context) error {
+			objects, err := r.content(ctx, s, nil)
+			for _, o := range objects {
+				one := recorded(s, "", kube.RefOf(o), nil)
+				live, err := r.get(ctx, one)
+				if err != nil {
+					return err
+				}
+				if live == nil {
+					names = append(names, one.Title())
+				}
+			}
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return names, nil
+}
+
 // Read looks whether everything of the last try stands (ADDONS-40). The answer is absent, present, partial or unknown,
 // or that of a program.
 func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {

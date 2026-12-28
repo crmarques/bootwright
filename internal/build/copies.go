@@ -328,7 +328,7 @@ func (t *try) replaced(ctx context.Context, copied store.Copy, late bool) (fail.
 	}
 	push := handover.Push{Base: t.repositoryFolder(t.Object), Stands: t.fromCopy(files, late)}
 	for _, run := range t.model.Runs { // nobody knows yet what is made again. Only an engine that stands removes it meanwhile
-		if r, _ := t.record(run.ID()); r.State == store.Done || !t.Builder.done(run.Target.ID()) {
+		if r, _ := t.record(run.ID()); r.State == store.Done || !t.Builder.done(run.Primary().ID()) {
 			push.Stands = append(push.Stands, slices.DeleteFunc(t.paths(run), func(path string) bool { return exists(push.Base, path) })...)
 		}
 	}

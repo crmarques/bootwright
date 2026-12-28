@@ -96,7 +96,7 @@ class Whole(Primary):
             self.argo.health = {}
         self.do("activate")
 
-    # Proves: GROUPS-9, ARGOCD-34, ARGOCD-35
+    # Proves: GROUPS-9, GROUPS-11, ARGOCD-34, ARGOCD-35, ENGINE-77
     def test_a_member_takes_over(self):
         """The backup of a hub leaves out what has the first label, and brings the rest to the other member. There, the
         engine knows the root as ours, and finds everything that it needs."""
@@ -121,6 +121,13 @@ class Whole(Primary):
         found = self.do("read")
         self.assertEqual("partial", found.name)
         self.assertNotIn("root-pair", found.outputs["group"])
+        # Now the root is not on the primary of the input. The engine of each member goes with what it has of the group.
+        self.do("remove")
+        self.client.stop()  # now `run` is the one of the other cluster
+        self.do_on(other, "remove")
+        self.client.start()
+        for one in self, other:
+            self.assertEqual([], [name for name, o in one.api.objects.items() if o["kind"] in ("Application", "AppProject")])
 
     def do_on(self, other, *operations):
         for operation in operations:

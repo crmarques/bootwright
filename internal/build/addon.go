@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/addon"
 	"github.com/crmarques/bootwright/internal/call"
@@ -197,6 +198,9 @@ func (t *try) readAddon(ctx context.Context) (*call.Result, error) {
 
 func (t *try) removeAddon(ctx context.Context) error {
 	run, keeper, err := t.prepared(ctx)
+	if err == nil && !t.cleans { // no engine has it any more, so Git does not own it from now on (GROUPS-10)
+		err = t.change(t.ID, func(r *store.Record) { r.Objects, r.HandedOver, r.Offered = run.Last.Objects, time.Time{}, false })
+	}
 	if err != nil {
 		return err
 	}
@@ -313,18 +317,33 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 	}, nil
 }
 
-// last gives the last record of a run. What a workload had on a cluster that was lost, or built again since, went with it. For
-// what it still has on a cluster that is no member any more, the run gets this cluster too. What is on a cluster that was left
-// out does not count.
+// last gives the last record of a run. What a workload had on a cluster that was lost, or built again since, went with it. The
+// content that Git owns is on the primary of now, with the UIDs that it has there (GROUPS-12). For what the run still has on a
+// cluster that is no member any more, it gets this cluster too. What is on a cluster that was left out does not count.
 func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (store.Record, error) {
 	last, _ := t.record(t.ID)
-	last.Objects = slices.DeleteFunc(slices.Clone(last.Objects), func(o store.Object) bool {
+	all, primary := []store.Object{}, t.Run.Primary().ID()
+	secret := func(o store.Object) bool {
+		return slices.ContainsFunc(t.Run.Addon.Flow, func(s *definition.Step) bool { return s.Name == o.Step && s.Secrets != nil })
+	}
+	for _, o := range last.Objects {
 		member := plan.Object(t.model, o.Cluster)
 		now, known := t.record(o.Cluster)
 		made := last.Uses[o.Cluster]
 		lost := (member == nil || member.Built()) && (!known || made != "" && made != now.Made)
-		return o.Cluster != "" && (lost || t.spares && clusters[o.Cluster] == nil)
-	})
+		switch {
+		case o.Cluster == "":
+		case owned(last) && !secret(o):
+			var err error
+			if o, err = addon.Follow(ctx, o, primary, clusters[primary]); err != nil {
+				return last, err
+			}
+		case lost || t.spares && clusters[o.Cluster] == nil:
+			continue
+		}
+		all = append(all, o)
+	}
+	last.Objects = all
 	for _, o := range last.Objects {
 		if o.Cluster == "" || clusters[o.Cluster] != nil || t.Action == plan.Connect { // this one takes nothing away
 			continue

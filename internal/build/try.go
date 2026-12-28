@@ -33,6 +33,7 @@ type try struct {
 	repeated     bool            // and the next one has the same input
 	spares       bool            // of a workload, only the primary counts now: another member that does not answer is left out
 	held         fail.List       // notes that only count when this try does not end well
+	group        string          // of an engine: the group for whose root `read` and `remove` look, also on another member than the primary
 }
 
 func (b *Builder) try(s *source, u *plan.Unit) *try {
@@ -96,7 +97,7 @@ func (t *try) logged(name string, failed bool) {
 
 // build brings the unit to `done`, or leaves a record that says why it is not.
 func (t *try) build(ctx context.Context) error {
-	if err := t.moved(ctx); err != nil {
+	if err := t.stopped(); err != nil {
 		return err
 	}
 	if t.Action == plan.Connect {
@@ -153,7 +154,7 @@ func (t *try) work(ctx context.Context) error {
 		r.State, r.Removing, r.Destroying, r.Error, r.Owner, r.Needs = store.Working, false, false, nil, t.mark(t.ID), t.Needs
 		r.Built, r.Known = store.Source{Commit: t.commit, Digest: t.Digest}, store.Source{}
 		r.Steps, r.Started, r.Ended, r.Log = nil, now(), time.Time{}, ""
-		r.Offered, r.HandedOver = false, time.Time{} // what is built again is handed over again
+		takeBack(r, false) // what is built again is handed over again
 		if t.Action != plan.Extend {
 			r.Made, r.Uses = made(), nil
 		}

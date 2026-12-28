@@ -401,7 +401,7 @@ func TestACaptureMovesNoWorkload(t *testing.T) {
 // People change a value in the folder of the group. It comes back into the binding, also when another member is silent, and
 // the next `apply` has nothing to build.
 //
-// Proves: GROUPS-7, GROUPS-8, CAPTURE-10
+// Proves: GROUPS-7, GROUPS-8, GROUPS-12, CAPTURE-10
 func TestWhatGitHasForAWorkload(t *testing.T) {
 	t.Parallel()
 	const moving, file = "AddonBinding/moving on ClusterGroup/pair", "input-files/addons/moving.yaml"
@@ -429,6 +429,36 @@ func TestWhatGitHasForAWorkload(t *testing.T) {
 		t.Errorf("apply builds %q: %s", again, everything(err))
 	}
 	if r := w.records()[moving]; !r.HandedOver.Equal(since) || r.Known.Commit != w.Head() {
+		t.Errorf("the record is %+v", r)
+	}
+
+	// A person has moved it, and names the new primary. It is found there, also before the next `apply`.
+	for _, o := range w.records()[moving].Objects {
+		if ref := (kube.Ref{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}); o.Step == "agent" {
+			live := w.APIs["hub"].Get(ref)
+			w.APIs["hub"].Remove(ref)
+			delete(live["metadata"].(map[string]any), "uid")
+			w.APIs["west"].Put(live)
+		}
+	}
+	hub, west := w.Thing("engine/hub"), w.Thing("engine/west")
+	apps, theirs := hub["applications"].(map[string]any), west["applications"].(map[string]any)
+	theirs["member-moving-agent"] = apps["member-moving-agent"]
+	delete(apps, "member-moving-agent")
+	w.Change("engine/west", map[string]any{"groups": hub["groups"], "applications": theirs})
+	w.Change("engine/hub", map[string]any{"groups": nil, "applications": apps})
+	w.Change("member/"+moving, map[string]any{"on": "cluster/west"})
+	w.edit("input-files/pair.yaml", "primaryRef: hub", "primaryRef: west")
+	w.Commit()
+	w.inBranch([3]string{"member-moving/clusters/pair/agent/inputs.yaml", "fast", "slow"})
+	found, err = w.capture(t.Context(), yes)
+	w.Must(err)
+	if got := changed(found); !slices.Equal(got, []string{moving + ` spec.inputs.class="slow"`}) || len(found.NoAnswer)+len(found.Left) > 0 {
+		t.Errorf("there is %q, and %+v", got, found)
+	}
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	if r := w.records()[moving]; !r.HandedOver.Equal(since) || r.Uses["ClusterGroup/pair"] != "west of hub, west" {
 		t.Errorf("the record is %+v", r)
 	}
 }

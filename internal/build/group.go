@@ -2,57 +2,228 @@ package build
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/store"
 )
 
-// moved refuses the work on a group when a workload that Git owns may not be on the primary any more, before the first
-// effect: a second one beside it could destroy its data (GROUPS-11). So the runs that name the group and the engines of its
-// members do not start, and everything else goes on. It looks only on the primary, so it cannot follow a workload yet.
-func (t *try) moved(ctx context.Context) error {
-	groups := t.Groups(t.model)
-	for _, run := range t.model.Runs {
-		r, _ := t.record(run.ID())
-		primary := run.Primary()
-		if groups[run.Target.ID()] == "" || r.HandedOver.IsZero() {
+// This file finds the root of a group, whose workloads people can move without Bootwright (GROUPS-11).
+
+// root is what the look for the root of a group decides.
+type root struct {
+	stops error // why nothing that names the group starts
+	again bool  // nobody has it, and the engine of the primary gets it once more
+}
+
+// groups looks once for the root of each group that a unit with work names and that has a workload of Git. Everything after it
+// uses what it finds: a second workload beside the first one could destroy its data. The notes name each member that is silent.
+func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err error) {
+	m := w.source.model
+	for _, group := range m.Objects("ClusterGroup") {
+		workloads := slices.DeleteFunc(slices.Clone(m.Runs), func(run *input.Run) bool {
+			r, _ := b.record(run.ID())
+			return run.Target != group || !owned(r)
+		})
+		named := func(u *plan.Unit) bool { return u.Action != plan.Skip && u.Groups(m)[group.ID()] != "" }
+		if len(workloads) == 0 || !slices.ContainsFunc(w.Units, named) {
 			continue
 		}
-		was, _, _ := strings.Cut(r.Uses[run.Target.ID()], " of ")
-		e := fail.New("groups.primary", "%s was handed over to Git on KubernetesCluster/%s, and `primaryRef` of %s names `%s` now.", run.ID(), was, run.Target.ID(), primary.Name)
-		e.Next = "Find the member on which it is. Bootwright only goes on when this is the primary, and has been since the hand-over."
-		if was == primary.Name {
-			engine := engineOn(t.model, primary)
-			if _, there := t.record(engine.ID); there { // or it went away with the cluster
-				found, err := t.try(t.source, engine).readEngine(ctx)
-				if err == nil && found.Answer == "unknown" {
-					err = notPresent(found)
-				}
-				if err != nil {
-					return err
-				}
-				if has, _ := found.Outputs["group"].([]any); len(has) > 0 {
-					continue
-				}
-			}
-			e.Message = "The engine of " + primary.ID() + " does not have the root of " + run.Target.ID() + ", and " + run.ID() + " was handed over to Git there."
+		on, silent, err := b.rootOf(ctx, w.source, group)
+		if err != nil {
+			return nil, err
 		}
-		return e
+		found, primary := root{}, group.StandsFor()[0]
+		switch {
+		case len(on) == 1 && on[0] == primary.ID():
+			notes = append(notes, silent...)
+		case on != nil:
+			e := fail.New("groups.primary", "The root of %s, or an application of it, is on %s, and `primaryRef` names `%s`.", group.ID(), strings.Join(on, " and on "), primary.Name)
+			if e.Next = "Name in `primaryRef` the member that has the root."; len(on) > 1 {
+				e.Next = "Delete the root and its applications on the wrong member, and name the other one in `primaryRef`."
+			}
+			found.stops = e
+		case silent != nil:
+			e := reason("", silent)
+			e.Message, e.Object = e.Object+": "+e.Message, ""
+			found.stops = e
+		default:
+			found.stops = b.whole(ctx, w.source, primary, workloads)
+			found.again = found.stops == nil
+		}
+		if err := caused(ctx, nil); err != nil {
+			return nil, err
+		}
+		b.roots[group.ID()] = found
+		for _, u := range w.Units {
+			if !found.again || u.Object.Kind.Name != "GitOpsEngine" || u.Target != primary {
+				continue
+			}
+			if u.Action == plan.Skip {
+				u.Action = plan.Extend
+			}
+			u.Gets = append(u.Gets, slices.DeleteFunc(workloads, func(run *input.Run) bool { return slices.Contains(u.Gets, run) })...)
+		}
+	}
+	return notes, nil
+}
+
+// stopped says why a unit does not start because of a group that it names.
+func (t *try) stopped() error {
+	for name := range t.Groups(t.model) {
+		if err := t.roots[name].stops; err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// asks gives what moved calls for a unit: the primary of each group, and its engine.
-func asks(m *input.Model, u *plan.Unit) (called []*input.Object) {
-	groups := u.Groups(m)
-	for _, run := range m.Runs {
-		if groups[run.Target.ID()] != "" {
-			called = append(called, run.Primary(), engineOn(m, run.Primary()).Object)
+// whole proves that the primary has each object of the workloads, and names what it lacks.
+func (b *Builder) whole(ctx context.Context, s *source, primary *input.Object, workloads []*input.Run) error {
+	var lacks, names []string
+	for _, run := range workloads {
+		if !b.done(primary.ID()) {
+			lacks, names = append(lacks, run.ID()+": the cluster is not built"), append(names, input.Short(run.ID()))
+			continue
+		}
+		t := b.try(s, plan.Find(s.model, run.ID()))
+		t.spares = true
+		prepared, _, err := t.prepared(ctx)
+		if err != nil {
+			return err
+		}
+		missing, err := prepared.Missing(ctx)
+		if err != nil {
+			return err
+		}
+		for _, one := range missing {
+			lacks = append(lacks, run.ID()+": "+one+" is not there")
+		}
+		if missing != nil {
+			names = append(names, input.Short(run.ID()))
 		}
 	}
-	return called
+	if lacks == nil {
+		return nil
+	}
+	e := fail.New("groups.primary", "No member has the root of %s, and %s does not have everything of its workloads.", workloads[0].Target.ID(), primary.ID())
+	e.Detail = lacks
+	e.Next = "Finish the change to the primary with the tools of the vendor. When a workload is lost together with its data, run `bootwright forget --name " +
+		strings.Join(names, ",") + "`: the next `apply` builds it on the primary."
+	return e
+}
+
+// rootOf gives the clusters that have the root of a group or an application of it. It asks each member, and each cluster that
+// was one, when it is `done`. silent says which ones gave no answer, and why.
+func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (on []string, silent fail.List, err error) {
+	var clusters []string
+	for _, member := range group.StandsFor() {
+		clusters = append(clusters, member.ID())
+	}
+	for _, r := range b.workloads() {
+		if strings.HasSuffix(r.Unit, " on "+group.ID()) {
+			clusters = append(clusters, around(r)...)
+		}
+	}
+	slices.Sort(clusters)
+	clusters = slices.DeleteFunc(slices.Compact(clusters), func(cluster string) bool { return !b.done(cluster) })
+	has, notes := make([]bool, len(clusters)), make([]*fail.Error, len(clusters))
+	err = parallel.Each(ctx, len(clusters), func(ctx context.Context, i int) error {
+		found, err := b.rootOn(ctx, s, group.ID(), clusters[i])
+		if err == nil && found != nil && found.Answer == "unknown" {
+			err = notPresent(found)
+		}
+		switch {
+		case ctx.Err() != nil:
+			return context.Cause(ctx)
+		case err != nil:
+			why := reason(clusters[i], err)
+			notes[i] = fail.New("safety.unknown", "It gives no answer, so nobody knows whether it has the root of %s: %s", group.ID(), why.Message)
+			notes[i].Object, notes[i].Detail = clusters[i], why.Detail
+			notes[i].Next = "Bring it back. When it is lost for good, run `bootwright forget` with everything that is lost, such as its machines."
+		case found != nil:
+			there, _ := found.Outputs["group"].([]any)
+			has[i] = len(there) > 0
+		}
+		return nil
+	})
+	for i, cluster := range clusters {
+		if has[i] {
+			on = append(on, cluster)
+		} else if notes[i] != nil {
+			silent = append(silent, notes[i])
+		}
+	}
+	return on, silent, err
+}
+
+// rootOn asks the engine of a cluster for the root of a group. It gives nil when no engine can be there.
+func (b *Builder) rootOn(ctx context.Context, s *source, group, cluster string) (*call.Result, error) {
+	var engine *plan.Unit
+	if o := plan.Object(s.model, cluster); o != nil {
+		engine = engineOn(s.model, o)
+	}
+	if engine == nil { // the input of now does not give it one any more
+		for id, r := range b.known() {
+			if strings.HasPrefix(id, "GitOpsEngine/") && strings.HasSuffix(id, " on "+cluster) {
+				var err error
+				if s, err = b.former(ctx, r.Commit); err != nil {
+					return nil, err
+				}
+				engine = plan.Find(s.model, id)
+			}
+		}
+	}
+	if engine == nil {
+		return nil, nil
+	}
+	t := b.try(s, engine)
+	if t.group = group; t.namespace(t.Target) == nil { // what installs it is not there
+		return nil, nil
+	}
+	return t.readEngine(ctx)
+}
+
+// workloads gives the records of the workloads that an engine can have, in the order of their names.
+func (b *Builder) workloads() (all []store.Record) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, id := range slices.Sorted(maps.Keys(b.records)) {
+		if r := b.records[id]; strings.Contains(id, " on ClusterGroup/") && (r.Offered || !r.HandedOver.IsZero()) {
+			all = append(all, r)
+		}
+	}
+	return all
+}
+
+// groupOn gives the group whose root the engine of a cluster can have, or an empty text (ENGINE-77).
+func (b *Builder) groupOn(cluster string) string {
+	for _, r := range b.workloads() {
+		if slices.Contains(around(r), cluster) {
+			_, group, _ := strings.Cut(r.Unit, " on ")
+			return group
+		}
+	}
+	return ""
+}
+
+// around gives the clusters that a workload knows: the members of its last `apply`, and those on which it has something.
+func around(r store.Record) (clusters []string) {
+	_, group, _ := strings.Cut(r.Unit, " on ")
+	_, members, _ := strings.Cut(r.Uses[group], " of ")
+	for name := range strings.SplitSeq(members, ", ") {
+		clusters = append(clusters, "KubernetesCluster/"+name)
+	}
+	for _, o := range r.Objects {
+		clusters = append(clusters, o.Cluster)
+	}
+	return clusters
 }
 
 // engineOn gives the engine of a cluster, or nil.

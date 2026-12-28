@@ -60,7 +60,8 @@ type Builder struct {
 	records  map[string]store.Record
 	ring     keyring.Ring
 	clusters map[string]*cluster
-	begun    bool // the operator has agreed, and the commit has a state
+	begun    bool            // the operator has agreed, and the commit has a state
+	roots    map[string]root // by group, as the look of `apply` found them
 
 	reading    sync.Mutex
 	inputs     map[string]*source // by commit
@@ -78,7 +79,7 @@ type source struct {
 // New reads what the context knows. With a Writer it removes what a command left that was killed, first of all its
 // publications: a machine could still start from one.
 func New(s Settings) (*Builder, error) {
-	b := &Builder{Settings: s, logs: s.Context.Logs(s.Command), inputs: map[string]*source{}, clusters: map[string]*cluster{}}
+	b := &Builder{Settings: s, logs: s.Context.Logs(s.Command), inputs: map[string]*source{}, clusters: map[string]*cluster{}, roots: map[string]root{}}
 	var err error
 	if s.Writer != nil {
 		err = b.servers(withdrawn)
@@ -204,6 +205,10 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 		e.Object, e.Next = id, "Declare it again. Run `bootwright destroy --name "+input.Short(id)+"` only when nobody needs it."
 		w.Notes = append(w.Notes, e)
 	}
+	rooted, err := b.groups(ctx, w)
+	if err != nil {
+		return nil, err
+	}
 	older, moved := b.stale(ctx, w)
 	taken, kept := b.overwrites(w)
 	problems := slices.Concat(b.values(w), taken, b.images(ctx, w), b.duplicates(w), older)
@@ -214,14 +219,14 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	if err := caused(ctx, problems.Err()); err != nil {
 		return nil, err
 	}
-	w.Notes = slices.Concat(w.Notes, kept, services, moved)
+	w.Notes = slices.Concat(w.Notes, rooted, kept, services, moved)
 	notes := make([]fail.List, len(p.Units))
 	err = parallel.Each(ctx, len(p.Units), func(ctx context.Context, i int) error {
 		u := p.Units[i]
 		if u.Action == plan.Skip {
 			return nil
 		}
-		err := b.try(w.source, u).moved(ctx)
+		err := b.try(w.source, u).stopped()
 		if err == nil && u.Action != plan.Connect && b.answers(u) {
 			err = b.try(w.source, u).look(ctx)
 		}
@@ -534,7 +539,7 @@ func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
 func (b *Builder) marks(ctx context.Context, w *Work) error {
 	digests := maps.Clone(w.Digests)
 	for _, run := range w.source.model.Runs {
-		if r, _ := b.record(run.ID()); plan.Repository(w.source.model, run) != nil && r.HandedOver.IsZero() {
+		if r, _ := b.record(run.ID()); plan.Repository(w.source.model, run) != nil && !inGit(r) {
 			digests[run.ID()] = ""
 		}
 	}
@@ -549,8 +554,8 @@ type User struct {
 }
 
 // Users gives everything whose programs the units can call: that of the unit, of its target and of what it needs, of the
-// target of a run that it needs, of the clusters of a run that it gets, of those that its last try used, of the primary of
-// its group, and of the cluster in which a virtual machine runs.
+// target of a run that it needs, of the clusters of a run that it gets, of those that its last try used, and of the cluster in
+// which a virtual machine runs.
 func (w *Work) Users() []User {
 	var users []User
 	add := func(o *input.Object) {
@@ -577,7 +582,6 @@ func (w *Work) Users() []User {
 		for _, run := range u.Gets {
 			called = append(called, clustersOf(run)...)
 		}
-		called = append(called, asks(m, u)...)
 		for _, o := range called {
 			add(o)
 			if o != nil && o.Kind.Name == "Machine" {
