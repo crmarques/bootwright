@@ -142,7 +142,8 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   unless all members go: the workload stays only when the root is on a member that stays.
   When nobody has the root, the workload stands in the primary of its record. `destroy` of a
   workload is refused when its root is on another member than this one (`groups.primary`),
-  or when nobody has it and a member does not answer (`safety.unknown`).
+  or when nobody has it and a member does not answer (`safety.unknown`). It looks again
+  after its question was answered, as `apply` does (GROUPS-11).
 - **GROUPS-11** Once a workload was handed over, `plan` and `apply` MUST look for the root
   of the group and the applications of its folder, when something that names the group has
   work. They look once for each group, before the first effect, on each member that is
