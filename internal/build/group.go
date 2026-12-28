@@ -1,6 +1,7 @@
 package build
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/store"
 )
 
 // This file finds the root of a group, whose workloads people can move without Bootwright (GROUPS-11).
@@ -131,7 +133,7 @@ func (b *Builder) whole(ctx context.Context, s *source, primary *input.Object, w
 			t.spares = true
 			prepared, _, err := t.prepared(ctx)
 			if err == nil {
-				found, err = prepared.Misplaced(ctx)
+				found, err = prepared.Misplaced(ctx, b.besides(run.ID()))
 			}
 			if err != nil {
 				return inside(run.ID(), err)
@@ -152,6 +154,21 @@ func (b *Builder) whole(ctx context.Context, s *source, primary *input.Object, w
 	e.Next = "Finish the change to the primary with the tools of the vendor. Only when no member runs a workload any more, and its data is lost too, " +
 		"run `bootwright forget --name " + strings.Join(names, ",") + "`: the next `apply` builds it on the primary."
 	return e
+}
+
+// besides gives the objects in the records of all other units, each with its cluster.
+func (b *Builder) besides(unit string) (all []store.Object) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for id, r := range b.records {
+		_, target, _ := strings.Cut(id, " on ")
+		for _, o := range r.Objects {
+			if o.Cluster = cmp.Or(o.Cluster, target); id != unit {
+				all = append(all, o)
+			}
+		}
+	}
+	return all
 }
 
 // rootOf gives the clusters that have the root of a group or an application of it. It asks each member, and each cluster that

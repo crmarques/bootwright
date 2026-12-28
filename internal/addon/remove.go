@@ -48,8 +48,10 @@ func (r *Run) Applied(ctx context.Context, s *definition.Step) ([]kube.Object, e
 }
 
 // Misplaced names each object that the folders of a workload in Git give and that is not on the primary, or that is on another
-// member, where the record does not name it (GROUPS-11).
-func (r *Run) Misplaced(ctx context.Context) (found []string, err error) {
+// member. There, an `existing` object does not count, nor what a `secrets` step wrote, nor what the other records name
+// (GROUPS-11).
+func (r *Run) Misplaced(ctx context.Context, others []store.Object) (found []string, err error) {
+	known := slices.Concat(others, r.Last.Objects)
 	for _, s := range r.InGit() {
 		err := within(ctx, s, func(ctx context.Context) error {
 			objects, err := r.content(ctx, s, nil)
@@ -62,7 +64,7 @@ func (r *Run) Misplaced(ctx context.Context) (found []string, err error) {
 						return err
 					case primary && live == nil:
 						found = append(found, one.Title()+" is not there")
-					case !primary && live != nil && !has(r.Last.Objects, one):
+					case !primary && live != nil && !one.Existing && !has(known, one):
 						found = append(found, one.Title()+" is there")
 					}
 				}

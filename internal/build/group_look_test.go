@@ -359,3 +359,30 @@ func TestAProductMakesItsObjectAgain(t *testing.T) {
 		t.Errorf("the cluster has %q", w.APIs["hub"].Names())
 	}
 }
+
+// Nobody has the root, and the primary has everything. On the other member, a product, the `secrets` step of another workload
+// or an add-on of this cluster made an object with the same name. That is no second copy, so the root comes back.
+//
+// Proves: GROUPS-11
+func TestAnotherUnitHasTheSameObject(t *testing.T) {
+	t.Parallel()
+	const file, place = "input-files/addons/settings.yaml", "addons/settings/k8s/place/place.yaml"
+	namespace := func(name string) string { return "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: " + name + "\n" }
+	secrets, ofWest := settingsOn("pair"), settingsOn("west")
+	secrets[place] = namespace("member-keys")
+	ofWest[place], ofWest[file] = namespace("member"), strings.Replace(ofWest[file], "kind: ClusterGroup", "kind: KubernetesCluster", 1)
+	for name, more := range map[string]map[string]string{"a product": onProduct(), "a `secrets` step": secrets, "an add-on of the member": ofWest} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.grouped(pair, more)
+			w.products()
+			w.build()
+			w.Change("engine/hub", in{"groups": nil, "applications": in{}})
+			w.leaves(joined, "other")
+			if w.build(); !slices.Equal(w.roots(), []string{"hub"}) {
+				t.Errorf("the root is on %q", w.roots())
+			}
+		})
+	}
+}
