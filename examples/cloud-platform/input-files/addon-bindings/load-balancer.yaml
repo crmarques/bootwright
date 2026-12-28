@@ -36,13 +36,13 @@ spec:
               autoAssign: false
 
               addresses:
-                - 192.0.2.100-192.0.2.109
+                - 203.0.113.100-203.0.113.109
 
             - name: partners
               networkRef: machine-east
 
               addresses:
-                - 192.0.2.110/32
+                - 203.0.113.110/32
 
               serviceAllocation:
                 serviceSelectors:
@@ -60,13 +60,13 @@ spec:
               autoAssign: false
 
               addresses:
-                - 192.0.2.230-192.0.2.239
+                - 203.0.113.230-203.0.113.239
 
             - name: partners
               networkRef: machine-west
 
               addresses:
-                - 192.0.2.240/32
+                - 203.0.113.240/32
 
               serviceAllocation:
                 serviceSelectors:

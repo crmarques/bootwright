@@ -28,5 +28,5 @@ spec:
     routes:
       config:
         - destination: 0.0.0.0/0
-          next-hop-address: 192.0.2.193
+          next-hop-address: 203.0.113.193
           next-hop-interface: eth0

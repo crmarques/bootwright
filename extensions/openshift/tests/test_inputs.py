@@ -38,9 +38,9 @@ class Documents(unittest.TestCase):
         self.assertEqual({
             "apiVersion": "v1", "metadata": {"name": "east"}, "baseDomain": "clusters.example.com",
             "controlPlane": {"name": "master", "replicas": 3}, "compute": [{"name": "worker", "replicas": 0}],
-            "platform": {"baremetal": {"apiVIPs": ["192.0.2.100"], "ingressVIPs": ["192.0.2.101"],
+            "platform": {"baremetal": {"apiVIPs": ["203.0.113.100"], "ingressVIPs": ["203.0.113.101"],
                                        "provisioningNetwork": "Disabled"}},
-            "networking": {"networkType": "OVNKubernetes", "machineNetwork": [{"cidr": "192.0.2.64/26"}],
+            "networking": {"networkType": "OVNKubernetes", "machineNetwork": [{"cidr": "203.0.113.64/26"}],
                            "clusterNetwork": [{"cidr": "198.18.0.0/17", "hostPrefix": 23}],
                            "serviceNetwork": ["198.19.0.0/20"]},
             "fips": False, "sshKey": given.KEY,
@@ -50,13 +50,13 @@ class Documents(unittest.TestCase):
             "imageDigestSources": [{"source": "quay.io/openshift-release-dev",
                                     "mirrors": ["mirror.example.com:8443/copies"]}],
             "proxy": {"httpProxy": proxy, "httpsProxy": proxy,
-                      "noProxy": ".example.com,198.51.100.0/24,.east.clusters.example.com,192.0.2.64/26"}},
+                      "noProxy": ".example.com,198.51.100.0/24,.east.clusters.example.com,203.0.113.64/26"}},
                       found)
 
     # Proves: OPENSHIFT-70, OPENSHIFT-86
     def test_virtual_machines(self):
         alone = documents.install_config(call(given.virtual()))
-        self.assertEqual(({"none": {}}, [{"cidr": "192.0.2.64/26"}]),
+        self.assertEqual(({"none": {}}, [{"cidr": "203.0.113.64/26"}]),
                          (alone["platform"], alone["networking"]["machineNetwork"]))
         self.assertFalse({"proxy", "additionalTrustBundle", "additionalTrustBundlePolicy", "imageDigestSources"}
                          & set(alone))
@@ -67,7 +67,7 @@ class Documents(unittest.TestCase):
     # Proves: OPENSHIFT-86, NETWORKS-9, NETWORKS-16, NETWORKS-20, NETWORKS-24, NETWORKS-26
     def test_agent_config(self):
         found = documents.agent_config(call(given.physical()))
-        self.assertEqual("192.0.2.71", found["rendezvousIP"])
+        self.assertEqual("203.0.113.71", found["rendezvousIP"])
         self.assertEqual(["192.0.2.5", "ntp.example.com"], found["additionalNTPSources"])
         first, second, third = found["hosts"]
         self.assertEqual(("master-1.east.clusters.example.com", "master"), (first["hostname"], first["role"]))
@@ -81,7 +81,7 @@ class Documents(unittest.TestCase):
                          state["dns-resolver"]["config"])
         by_name = {one["name"]: one for one in state["interfaces"]}
         self.assertEqual({"enabled": True, "dhcp": False,
-                          "address": [{"ip": "192.0.2.71", "prefix-length": 26}]}, by_name["bond0.101"]["ipv4"])
+                          "address": [{"ip": "203.0.113.71", "prefix-length": 26}]}, by_name["bond0.101"]["ipv4"])
         self.assertEqual([{"ip": "198.51.100.11", "prefix-length": 24}],
                          by_name["br-storage"]["ipv4"]["address"])
         self.assertEqual({"mode": "active-backup", "options": {"miimon": "100"}, "port": ["eno1", "eno2"]},
@@ -195,6 +195,14 @@ class Validate(unittest.TestCase):
 
     def short(self, change, spec=None):
         return [path[len("spec."):] for path in self.paths(change, spec)]
+
+    # Proves: OPENSHIFT-156
+    def test_a_network_that_only_the_first_member_refuses(self):
+        for cidr, paths in (("192.0.2.128/26", ["networks"]), ("198.51.100.0/24", []), ("192.0.0.0/16", [])):
+            def change(spec, objects):
+                spec["networks"]["machineRefs"] = ["other-site"]
+                objects["Network/other-site"]["ipv4"]["cidr"] = cidr
+            self.assertEqual(paths, self.short(change), cidr)
 
     # Proves: OPENSHIFT-7, OPENSHIFT-59, OPENSHIFT-63, OPENSHIFT-71
     def test_networks(self):

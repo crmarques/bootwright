@@ -25,7 +25,7 @@ spec:
 
     addresses:
       - name: machine
-        address: 192.0.2.93
+        address: 203.0.113.93
         interface: eth0
 
       - name: ceph-public

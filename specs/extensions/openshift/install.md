@@ -81,6 +81,9 @@ Each of these is refused by `validate` with `input.invalid`.
   machine. The installer proves the TPM 2.0 of each member before it writes a disk.
 - **OPENSHIFT-7** The networks of the members, the pods and the services, and the
   endpoints MUST be of one address family.
+- **OPENSHIFT-156** The network of a member MUST NOT begin with `192.0.2.` or `2001:db8:`.
+  The installer takes these examples of documents, and then the first member refuses them
+  without an end.
 - **OPENSHIFT-59** When a source of `registries` with `mirrors` covers
   `openshift-release-dev/ocp-release` of `quay.io`, the same or another one MUST cover
   `openshift-release-dev/ocp-v4.0-art-dev` there.

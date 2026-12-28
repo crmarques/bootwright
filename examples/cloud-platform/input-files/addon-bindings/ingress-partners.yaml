@@ -34,7 +34,7 @@ spec:
       inputs:
         values:
           domain: partners.ocp-east.clusters.example.test
-          address: 192.0.2.110
+          address: 203.0.113.110
 
         secrets:
           tls: partners-east-tls
@@ -45,7 +45,7 @@ spec:
       inputs:
         values:
           domain: partners.ocp-west.clusters.example.test
-          address: 192.0.2.240
+          address: 203.0.113.240
 
         secrets:
           tls: partners-west-tls

@@ -1,7 +1,7 @@
 # An agent install input does not do what its name suggests
 
 - **Rules:** OPENSHIFT-8, OPENSHIFT-57, OPENSHIFT-71, OPENSHIFT-138, OPENSHIFT-139,
-  OPENSHIFT-140
+  OPENSHIFT-140, OPENSHIFT-156
 - **Source:** read in the sources of the installer and assisted-service (`main`, not per
   release); the table of values was tried with the YAML reader of the 4.21 installer;
   "seen" was seen in an install
@@ -19,6 +19,14 @@
 - Without the section `compute`, the installer waits for three workers for ever. Write
   `replicas`, also when it is 0.
 - A password in the pull secret with a line end gives HTTP 400 at the registry (seen).
+
+## The network of the members
+
+`192.0.2.0/24` and `2001:db8::/32` are made for examples. The installer and its service
+take them. Then `bootkube` on the first member ends again and again with `machineNetwork
+CIDR is reserved and unsupported`, and the installer says only `Waiting for bootkube`
+(seen with 4.22.22; `getMachineCIDR` in cluster-etcd-operator). `198.51.100.0/24` and
+`203.0.113.0/24` are not in that comparison.
 
 ## Disk encryption
 

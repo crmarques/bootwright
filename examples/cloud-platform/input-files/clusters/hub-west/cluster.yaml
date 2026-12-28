@@ -38,10 +38,10 @@ spec:
 
   endpoints:
     api:
-      address: 192.0.2.204
+      address: 203.0.113.204
 
     ingress:
-      address: 192.0.2.205
+      address: 203.0.113.205
 
   placement:
     spread:

@@ -22,7 +22,7 @@ spec:
 
     addresses:
       - name: machine
-        address: 192.0.2.87
+        address: 203.0.113.87
         interface: bond0.101
 
       - name: ceph-public

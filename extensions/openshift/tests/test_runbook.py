@@ -81,7 +81,7 @@ class Follow(unittest.TestCase):
             (self.folder / name).write_text(text.replace("HERE", str(self.folder)))
             (self.folder / name).chmod(0o755)
         (self.folder / "key.asc").write_bytes(self.public)
-        self.names("192.0.2.100", "192.0.2.101")
+        self.names("203.0.113.100", "203.0.113.101")
         self.api = OpenShift(str(self.folder), self.key, self.cert, NAMES)
         self.addCleanup(self.api.server.stop)
         config = json.loads(pathlib.Path(self.api.kubeconfig).read_text())
@@ -168,16 +168,16 @@ class Follow(unittest.TestCase):
     # Proves: RUNBOOK-40, OPENSHIFT-16, CLUSTERS-5
     def test_pasted_again_after_the_start(self):
         """A new image would have new logins, and nobody could reach the members that run with the old one."""
-        (self.folder / "taken").write_text("192.0.2.72\n")
+        (self.folder / "taken").write_text("203.0.113.72\n")
         failed = self.book(operations=["media"]).follow(times=2)
         self.assertEqual([BUILD] * 2, [title for title, _ in failed])
-        self.assertIn("Something answers at 192.0.2.72", failed[0][1])
+        self.assertIn("Something answers at 203.0.113.72", failed[0][1])
         self.assertEqual([], self.tools.runs())
 
     # Proves: CLUSTERS-5
     def test_names_that_lead_elsewhere(self):
-        for names, said in ((("192.0.2.9", "192.0.2.101"), "The name api.east.clusters.example.com must give only 192.0.2.100"),
-                            (("192.0.2.100", "192.0.2.9"), "console-openshift-console.apps.east.clusters.example.com must give only")):
+        for names, said in ((("203.0.113.9", "203.0.113.101"), "The name api.east.clusters.example.com must give only 203.0.113.100"),
+                            (("203.0.113.100", "203.0.113.9"), "console-openshift-console.apps.east.clusters.example.com must give only")):
             self.names(*names)
             self.assertIn(said, self.failure(self.book(operations=["media"]), BUILD))
         (self.folder / "names").write_text("")
@@ -285,7 +285,7 @@ class Follow(unittest.TestCase):
             self.api.drop(self.api.find("v1", "Node", name))
         self.api.make("v1", "Node", "node-1.east.clusters.example.com", labels={"node-role.kubernetes.io/master": ""},
                       status={"conditions": [{"type": "Ready", "status": "True"}]})
-        self.names("192.0.2.81", "192.0.2.81")
+        self.names("203.0.113.81", "203.0.113.81")
         spec = given.virtual()
         self.followed(self.book(spec))
         self.assertEqual(self.wanted(spec), self.input())
@@ -305,7 +305,7 @@ class Follow(unittest.TestCase):
     def test_values_are_only_in_the_variables(self):
         def other(value):
             text = json.dumps(value)
-            for old, new in (("192.0.2.", "203.0.113."), ("example.com", "example.org"), ("4.22", "4.23"), ("bond0.101", "bond0.102"),
+            for old, new in (("192.0.2.", "198.18.1."), ("203.0.113.", "198.18.2."), ("example.com", "example.org"), ("4.22", "4.23"), ("bond0.101", "bond0.102"),
                              ("0x5000", "0x5001"), ("00:00:5e", "00:00:5f"), ('"S', '"T'), ("9000", "8000"), ("1400", "1300")):
                 text = text.replace(old, new)
             return json.loads(text)

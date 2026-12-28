@@ -104,5 +104,5 @@ spec:
     routes:
       config:
         - destination: 0.0.0.0/0
-          next-hop-address: 192.0.2.65
+          next-hop-address: 203.0.113.65
           next-hop-interface: bond0.101

@@ -35,7 +35,7 @@ class OpenShift(Api):
         self.make("v1", "Namespace", "kube-system")
         self.make("v1", "ConfigMap", "bootwright-owner", "kube-system", data={"owner": MARK})
         self.make(CONFIG, "Infrastructure", "cluster", status={"platformStatus": {"baremetal": {
-            "apiServerInternalIPs": ["192.0.2.100"], "ingressIPs": ["192.0.2.101"]}}})
+            "apiServerInternalIPs": ["203.0.113.100"], "ingressIPs": ["203.0.113.101"]}}})
         self.make(CONFIG, "Network", "cluster",
                   status={"clusterNetwork": [{"cidr": "198.18.0.0/17", "hostPrefix": 23}],
                           "serviceNetwork": ["198.19.0.0/20"]})

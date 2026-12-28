@@ -55,8 +55,8 @@ class Case(unittest.TestCase):
         self.tools, self.record = Tools(str(self.folder / "tools")), {}
         self.api = OpenShift(str(self.folder), self.key, self.cert, NAMES)
         self.addCleanup(self.api.server.stop)
-        self.names = dict.fromkeys(("api", "api-int"), ["192.0.2.100"])
-        self.names["console-openshift-console.apps"] = ["192.0.2.101"]
+        self.names = dict.fromkeys(("api", "api-int"), ["203.0.113.100"])
+        self.names["console-openshift-console.apps"] = ["203.0.113.101"]
         for patch in (mock.patch.object(installer, "AGAIN", 0.05), mock.patch.object(main, "SETTLE", 0.5),
                       mock.patch.object(main, "EVERY", 0.05),
                       mock.patch.object(installer, "PORT", self.closed_port()),
@@ -179,11 +179,11 @@ class Media(Case):
 
     # Proves: CLUSTERS-5, OPENSHIFT-22
     def test_surroundings_are_not_ready(self):
-        self.names.update({"api-int": ["192.0.2.100", "192.0.2.99"]})
+        self.names.update({"api-int": ["203.0.113.100", "203.0.113.99"]})
         del self.names["api"]
-        message = self.fails("clusters.not-ready", self.media, taken=("192.0.2.101",))
-        for text in ("`api.east.clusters.example.com` does not resolve", "gives 192.0.2.100, 192.0.2.99",
-                     "answers already on 192.0.2.101"):
+        message = self.fails("clusters.not-ready", self.media, taken=("203.0.113.101",))
+        for text in ("`api.east.clusters.example.com` does not resolve", "gives 203.0.113.100, 203.0.113.99",
+                     "answers already on 203.0.113.101"):
             self.assertIn(text, message)
         self.setUp()
         self.tools.script(unreadable=True)
@@ -236,8 +236,8 @@ class Media(Case):
 
     # Proves: CLUSTERS-5, CLUSTERS-35
     def test_somebody_has_the_address_of_a_member(self):
-        for spec, address, name in ((given.physical(), "192.0.2.72", "Machine/metal-2"),
-                                    (given.virtual(), "192.0.2.81", "Machine/guest-1")):
+        for spec, address, name in ((given.physical(), "203.0.113.72", "Machine/metal-2"),
+                                    (given.virtual(), "203.0.113.81", "Machine/guest-1")):
             if len(spec["nodes"]) == 1:
                 self.names = dict.fromkeys(self.names, [address])
             self.tools.script()
@@ -410,7 +410,7 @@ class Proof(Case):
                                                            if name != "declared"})
         spec = given.physical()
         wanted = {"version": spec["version"], "config.channel": "stable-4.22",
-                  "endpoints.api.address": "192.0.2.100", "endpoints.ingress.address": "192.0.2.101",
+                  "endpoints.api.address": "203.0.113.100", "endpoints.ingress.address": "203.0.113.101",
                   "networks.pods": spec["networks"]["pods"], "networks.services": spec["networks"]["services"],
                   "config.ovnKubernetesConfig": spec["config"]["ovnKubernetesConfig"],
                   "config.kubelet.autoSizingReserved": True}
@@ -428,7 +428,7 @@ class Proof(Case):
         self.api.make("v1", "Node", "node-1.east.clusters.example.com", labels={"node-role.kubernetes.io/master": ""},
                       status={"conditions": [{"type": "Ready", "status": "True"}],
                               "addresses": [{"type": "Hostname", "address": "node-1"},
-                                            {"type": "InternalIP", "address": "192.0.2.81"}]})
+                                            {"type": "InternalIP", "address": "203.0.113.81"}]})
         spec = given.virtual()
 
         def endpoints():
@@ -436,8 +436,8 @@ class Proof(Case):
                     if ".endpoints." in name}
 
         self.assertEqual({}, endpoints())
-        spec["endpoints"] = {name: {"address": "192.0.2.81"} for name in ("api", "ingress")}
-        self.assertEqual({"api.address": "192.0.2.81", "ingress.address": "192.0.2.81"}, endpoints())
+        spec["endpoints"] = {name: {"address": "203.0.113.81"} for name in ("api", "ingress")}
+        self.assertEqual({"api.address": "203.0.113.81", "ingress.address": "203.0.113.81"}, endpoints())
 
     # Proves: CALLS-4
     def test_what_the_input_leaves_out(self):
@@ -587,7 +587,7 @@ class Proof(Case):
 
     # Proves: OPENSHIFT-155
     def test_remove_goes_on_without_a_node_that_does_not_answer(self):
-        for answer in ("Error from server: error dialing backend: dial tcp 192.0.2.71:10250: connect: no route to host",
+        for answer in ("Error from server: error dialing backend: dial tcp 203.0.113.71:10250: connect: no route to host",
                        "chroot: failed to run command", Failure("calls.time-limit", "`oc` did not end in time.")):
             got, said = self.remove(broken={NAMES[0]: answer})
             self.assertEqual([NAMES[1], NAMES[2]], sorted(node for words, node in got if "shutdown" in words))

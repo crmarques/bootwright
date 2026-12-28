@@ -33,7 +33,7 @@ def objects():
     found = {
         "Environment/lab": {"domains": {"base": "example.com", "clusters": "clusters.example.com"}},
         "Network/machine": {"vlan": 101, "mtu": 1500, "siteRefs": ["dc1"],
-                            "ipv4": {"cidr": "192.0.2.64/26", "gateway": "192.0.2.65"}},
+                            "ipv4": {"cidr": "203.0.113.64/26", "gateway": "203.0.113.65"}},
         "Network/other-site": {"siteRefs": ["dc2"], "ipv4": {"cidr": "192.0.2.0/24"}},
         "Network/storage": {"mtu": 9000, "ipv4": {"cidr": "198.51.100.0/24"}},
         "DNSServer/one": {"address": "192.0.2.2"}, "DNSServer/two": {"address": "192.0.2.3"},
@@ -61,11 +61,11 @@ def objects():
                 {"name": "br-storage", "type": "linux-bridge", "state": "up",
                  "bridge": {"options": {"stp": {"enabled": False}}, "port": [{"name": "bond0.200"}]}}],
             "dns-resolver": {"config": {"search": ["example.com"]}},
-            "routes": {"config": [{"destination": "0.0.0.0/0", "next-hop-address": "192.0.2.65",
+            "routes": {"config": [{"destination": "0.0.0.0/0", "next-hop-address": "203.0.113.65",
                                    "next-hop-interface": "bond0.101", "table-id": 254}]}}},
         "MachineNetworkConfig/plain": {"dns": [{"serverRef": "one"}], "nmstate": {
             "interfaces": [{"name": "eth0", "type": "ethernet", "state": "up"}],
-            "routes": {"config": [{"destination": "0.0.0.0/0", "next-hop-address": "192.0.2.65",
+            "routes": {"config": [{"destination": "0.0.0.0/0", "next-hop-address": "203.0.113.65",
                                    "next-hop-interface": "eth0"}]}}}}
     for number in (1, 2, 3):
         name = "metal-%d" % number
@@ -80,12 +80,12 @@ def objects():
                                                        "onInstall": "overwrite"}},
             "network": {"configRef": "bond", "addresses": [
                 {"name": "storage", "address": "198.51.100.1%d" % number, "interface": "br-storage"},
-                {"name": "main", "address": "192.0.2.7%d" % number, "interface": "bond0.101"}]}}
+                {"name": "main", "address": "203.0.113.7%d" % number, "interface": "bond0.101"}]}}
         found["Machine/guest-%d" % number] = {
             "siteRef": "dc1", "os": {"clusterInstalled": {}},
             "hardware": {"providerRef": "kubevirt", "profileRef": "master", "nics": [{"name": "eth0"}]},
             "network": {"configRef": "plain",
-                        "addresses": [{"name": "main", "address": "192.0.2.8%d" % number,
+                        "addresses": [{"name": "main", "address": "203.0.113.8%d" % number,
                                        "interface": "eth0"}]}}
     # An NVMe disk, and a volume of a RAID controller.
     found["Machine/metal-2"]["hardware"]["rootDisk"]["wwn"] = "eui.00000000000000010000000000000002"
@@ -99,7 +99,7 @@ def physical():
         "managed": True, "extension": "openshift", "version": VERSION,
         "nodes": [{"name": "master-%d" % number, "role": "controlPlane", "machineRef": "metal-%d" % number}
                   for number in (3, 1, 2)],
-        "endpoints": {"api": {"address": "192.0.2.100"}, "ingress": {"address": "192.0.2.101"}},
+        "endpoints": {"api": {"address": "203.0.113.100"}, "ingress": {"address": "203.0.113.101"}},
         "networks": {"machineRefs": ["machine"], "pods": [{"cidr": "198.18.0.0/17"}],
                      "services": ["198.19.0.0/20"]},
         "security": {"fips": {"enabled": False}, "diskEncryption": {"unlock": {"tpm2": {}}}},

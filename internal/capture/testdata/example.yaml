@@ -51,7 +51,7 @@
       value: false
     - units: [KubernetesCluster/hub-east]
       at: KubernetesCluster.spec.endpoints.ingress.address
-      value: 192.0.2.78
+      value: 203.0.113.78
     - units: [StorageCluster/ceph-stretch]
       at: StorageCluster.spec.nodes
       list:
@@ -130,8 +130,8 @@
     clusters/hub-east/cluster.yaml: |
       -  version: 4.22.22
       +  version: 4.22.30
-      -      address: 192.0.2.77
-      +      address: 192.0.2.78
+      -      address: 203.0.113.77
+      +      address: 203.0.113.78
       -      autoSizingReserved: true
       +      autoSizingReserved: false
       +
@@ -441,9 +441,9 @@
 
 - name: an entry of a list goes, and another one changes
   git:
-    - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: 192.0.2.110/32, now: 192.0.2.111/32}
+    - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: 203.0.113.110/32, now: 203.0.113.111/32}
     - file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml
-      old: "    - addresses:\n        - 192.0.2.100-192.0.2.109\n      autoAssign: false\n      name: services\n      networkRef: machine-east\n\n"
+      old: "    - addresses:\n        - 203.0.113.100-203.0.113.109\n      autoAssign: false\n      name: services\n      networkRef: machine-east\n\n"
       now: ""
   changes:
     addon-bindings/load-balancer.yaml: |
@@ -452,15 +452,15 @@
       -              autoAssign: false
       -
       -              addresses:
-      -                - 192.0.2.100-192.0.2.109
+      -                - 203.0.113.100-203.0.113.109
       -
       -            - name: partners
       +            - addresses:
-      +                - 192.0.2.111/32
+      +                - 203.0.113.111/32
       +              name: partners
       -
       -              addresses:
-      -                - 192.0.2.110/32
+      -                - 203.0.113.110/32
       -
 
 - name: a default of the add-on on every cluster
@@ -516,7 +516,7 @@
 
 - name: a value that breaks a rule of the input
   git:
-    - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: 192.0.2.110/32, now: 198.51.100.1/32}
+    - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: 203.0.113.110/32, now: 198.51.100.1/32}
   refused: spec.overrides[0].inputs.values.pools
 
 - name: the override that gives the value stands behind the one of the target

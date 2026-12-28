@@ -11,6 +11,8 @@ from lib import documents
 FIELDS = {"managed", "extension", "version", "nodes", "endpoints", "networks", "placement", "security", "ssh",
           "artifactServer", "registries", "trustBundleRefs", "egressProfileRef", "ntp", "config"}
 RELEASE, CONTENT = "quay.io/openshift-release-dev/ocp-release", "quay.io/openshift-release-dev/ocp-v4.0-art-dev"
+# As cluster-etcd-operator compares them, on the first member.
+RESERVED = "192.0.2.", "2001:db8:"
 # What OVN-Kubernetes needs for its own headers.
 OVERHEAD = 100
 
@@ -56,6 +58,10 @@ def families(call, refuse):
     found = (documents.member_networks(call) + [one["cidr"] for one in ranges.get("pods", [])]
              + ranges.get("services", []))
     found += [one["address"] for one in call.spec.get("endpoints", {}).values()]
+    for cidr in documents.member_networks(call):
+        if cidr.startswith(RESERVED):
+            refuse("networks", "The first member refuses the machine network %s in the middle of the install, because it is "
+                   "an example of documents. Use another one." % cidr)
     if len({ipaddress.ip_interface(one).version for one in found}) > 1:
         refuse("networks", "The networks of the members, `pods`, `services` and `endpoints` must all be IPv4 or all "
                "be IPv6.")
