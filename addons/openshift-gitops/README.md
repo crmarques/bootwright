@@ -13,6 +13,11 @@ extension `argocd`.
 
 Nothing of it goes to Git: an engine that manages itself can lock itself out.
 
+The `ArgoCD` also gets a health check for the operators of the other add-ons. They wait
+for an approval before they take a newer version, and Argo CD before 3.5 calls that
+`Progressing` for ever. With this check, an installed operator is `Healthy`, and the
+message names the version that waits.
+
 ## `grantClusterAdmin`
 
 Without it, Argo CD may not create operators, node networks, storage or CRDs, and most
@@ -57,6 +62,8 @@ stays. An application of your own that has the finalizer
 
 ## Not proved yet
 
-- Channel and CSV come from vendor documents. This package never ran on a cluster.
-- Whether the operator accepts that Bootwright sets fields of its `ArgoCD` object with a
-  server-side apply and force.
+It ran with `openshift-gitops-operator.v1.20.0` on OpenShift 4.22.22 with one node, in a
+virtual machine (December 2026). These were not tried:
+
+- Another version of the operator, and an upgrade.
+- A cluster with several nodes.

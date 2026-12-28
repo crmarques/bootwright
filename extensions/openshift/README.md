@@ -45,6 +45,9 @@ has one program for add-ons that install an operator. The rules are in
   `ErrImagePull`.
 - In `trustBundleRefs`, each private authority that pods will need, for example that of
   an object gateway. A later change restarts every node.
+- With mirrors in `registries`: the signatures of the images too, as the tag
+  `sha256-<digest>.sig` beside each image of the release. Without them, a member refuses
+  the images and tries again without an end.
 - For storage from an external Ceph cluster: `config.ovnKubernetesConfig.gatewayConfig`
   with `routingViaHost: true` and `ipForwarding: Global`. Without them pods do not reach
   the storage network over an interface of the node.
@@ -64,6 +67,8 @@ hour and run `apply` then. It finds the finished cluster and goes on.
 | --- | --- |
 | `Waiting for all hosts to be ready` | One member did not start from the image, or has another network than declared. |
 | A member in `error` after an hour in `Joined` | It gets the images too slowly. |
+| `Waiting for bootkube` for more than 10 minutes | The first member cannot start its bootstrap. `journalctl -u bootkube.service` on it names the cause. |
+| `Writing image to disk: 100%`, and then nothing for 10 minutes | It started from its disk and gets no images. Read `journalctl -u machine-config-daemon-pull.service` on it. |
 | The installer refuses the TPM | It is off, or holds old keys. A person clears it in the firmware. |
 
 To look into a member: `ssh core@<address>` with the key of `ssh.keyPairRef`, then
@@ -129,15 +134,18 @@ external Ceph cluster.
   first, before all others.
 - Disk encryption on three physical members. It ran with one member and an emulated TPM.
 - The boot image with Secure Boot on virtual machines.
-- The whole install by this extension on real machines. Its input was read by the real
-  `openshift-install` and `nmstatectl`, everything else ran against stand-ins.
+- An install on physical hosts, and one with more than one member. In December 2026
+  OpenShift 4.22.22 was installed several times on one host, a virtual machine behind a
+  stand-in for its hardware controller, through a mirror. It took 32 to 41 minutes. It was
+  also interrupted and started again, removed, and built again after its disk was lost.
 - The question to the service on the first control plane member which check a member did
   not pass. The path, the token and the answer come from the sources of the installer.
-- The shutdown of the members by `destroy`, and whether each one is off within the
-  5 minutes that Bootwright waits.
-- The runbook followed by a person on a real cluster. The tests paste it into a real
-  `bash` with the real `kubectl`, `jq` and `gpgv`, and with stand-ins for the installer
-  and the API of the cluster.
+- The shutdown of several members by `destroy`. One member alone was off 3 minutes after
+  its notice of 2 minutes. Bootwright waits 5.
+- The runbook for a cluster with several members, with FIPS or with disk encryption. For
+  one virtual machine, an agent that only knew the pages followed it to the end (December
+  2026). It needed help twice, and those pages are corrected. `capture --check` then found
+  no difference to the input.
 - One boot image under several names in the artifact server.
 - The approval program with an operator that needs several CSVs in one plan.
 - `ovnKubernetesConfig` and `kubelet` as manifests of the install together with FIPS.

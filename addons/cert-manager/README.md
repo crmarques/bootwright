@@ -45,5 +45,8 @@ in other namespaces stay. Delete them by hand when nothing uses them.
 
 ## Not proved yet
 
-- Channel and CSV come from vendor documents. This package never ran on a cluster.
-- That the operator works in a namespace `cert-manager` that is there before it.
+It ran with `cert-manager-operator.v1.19.0` on OpenShift 4.22.22 with one node, in a
+virtual machine (December 2026), and issued a certificate from a self-signed issuer. These
+were not tried:
+
+- Another version of the operator, and an upgrade.

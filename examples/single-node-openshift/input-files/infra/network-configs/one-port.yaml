@@ -12,5 +12,5 @@ spec:
     routes:
       config:
         - destination: 0.0.0.0/0
-          next-hop-address: 192.0.2.1
+          next-hop-address: 203.0.113.1
           next-hop-interface: eno1

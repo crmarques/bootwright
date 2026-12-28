@@ -4,8 +4,8 @@ Bootwright builds a platform from files that say what should exist: machines, st
 Kubernetes clusters, and what is installed on them. When everything stands, it hands the
 clusters over to Git, and they live on without it.
 
-**It is not released yet.** Whole builds with community Ceph ran on virtual machines.
-Physical hosts and OpenShift are tested only against made-up ones.
+**It is not released yet.** Whole builds with community Ceph, and with OpenShift on one
+host, ran on virtual machines. Physical hosts are tested only against made-up ones.
 [PLAN.md](PLAN.md) says what is proved, and each extension says it for its product.
 
 ## Build the program

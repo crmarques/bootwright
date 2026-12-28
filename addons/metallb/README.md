@@ -74,10 +74,12 @@ Service of the type `LoadBalancer` has no address any more. The CRDs stay.
 
 ## Not proved yet
 
-Read in documents of the vendor, and shown only by a render of the chart. This package
-never ran on a cluster. Look at these first:
+It ran with `metallb-operator.v4.22.0-202611031655` on OpenShift 4.22.22 with one node,
+in a virtual machine (December 2026): a Service got an address and answered there, also
+one from a range that was added through Git. The rest was only read in documents of the
+vendor and rendered:
 
-- Channel and CSV
+- Another version of the operator, and an upgrade
 - `interfaces` and `serviceAllocation`, and how the fields of `serviceAllocation` work
   together
 - What MetalLB does with `namespaceSelectors` that fit no namespace yet. Perhaps the pool

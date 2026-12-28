@@ -154,12 +154,12 @@ pages of `bootwright runbook` reached the same end there with 3.3.2, pasted by a
 and not by a person, also after a wrong login and after a shell that was killed. These
 need the products themselves:
 
-- **OpenShift GitOps**, and not only the Argo CD in it: its labels
-  `app.kubernetes.io/component` (`application-controller` and `repo-server`), its
-  rights, its trust in an authority, and `installationID`. An Argo CD that does not know
+- Another OpenShift GitOps than 1.20.0, which has Argo CD 3.3.2. With that one the whole
+  hand-over ran on OpenShift 4.22.22 in a virtual machine, by `apply` and by the pages of
+  the runbook. An Argo CD that does not know
   `retry.refresh` refuses the engine file.
 - That objects of operators that fill in fields stay `Synced`: `HyperConverged`,
-  `MultiClusterHub`, `StorageCluster`, `GitLab`, `MetalLB`.
+  `MultiClusterHub`, `StorageCluster`, `GitLab`. `MetalLB` does.
 - GitLab as the Git server. The local cluster had Gitea.
 - The root of a group, and a backup that brings it to another hub. Only a fake of two
   clusters had it so far.

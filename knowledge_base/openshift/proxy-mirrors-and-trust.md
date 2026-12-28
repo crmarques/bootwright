@@ -33,6 +33,11 @@
 - The installer refuses a pull secret without an entry in `auths`, or an entry without
   `auth` and `credsStore`.
 - A missing login shows only much later, as `ErrImagePull` (seen with `cp.icr.io`).
+- The mirror must also give the signature of each image of the release, under the tag
+  `sha256-<hex>.sig`. With 404 for it, `machine-config-daemon-pull` on the first start
+  from the disk says `A signature was required, but no signature exists`, once each
+  second and without an end. The installer shows nothing of it (seen with 4.22.22).
+- When the mirror does not answer, a member takes the image from its source (seen).
 
 ## The image build trusts more than the nodes
 

@@ -26,4 +26,4 @@ spec:
           networkRef: machines
 
           addresses:
-            - 192.0.2.30-192.0.2.39
+            - 203.0.113.30-203.0.113.39
