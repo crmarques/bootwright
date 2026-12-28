@@ -129,18 +129,20 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   in place of that of the cluster: `<add-on>/clusters/<group>/<step>/` and
   `clusters/<group>/<application>.yaml`.
 - **GROUPS-9** At the hand-over, the engine of every member MUST wait for the workload and
-  get the limits and the read login of its repositories: after a loss it may be too late.
-  The engine of the primary also gets the root of the group. It handles the folder of the
-  group like that of its cluster (ENGINE-78), and it alone hands the workload over. An
-  application MUST NOT be in both folders (`engine.invalid`).
+  get the limits and the read login of its repositories, and of each one that a file in the
+  folder of the group names: after a loss it may be too late. The engine of the primary also
+  gets the root of the group. It handles the folder of the group like that of its cluster
+  (ENGINE-78), and it alone hands the workload over. An application MUST NOT be in the
+  folder of the group and in that of any member (`engine.invalid`).
 - **GROUPS-10** A workload stands in the primary until its hand-over, and then in all members
-  together. So `forget` of the lost primary MUST keep its record: its data can still be
-  there, and nobody builds a second one beside it. `forget` names it, for the case that it
-  is lost too. `destroy` MUST first look where the root is: the workload stays only when
-  the root is on a member that stays.
+  together. Git owns it until the workload itself is destroyed or forgotten, also when an
+  engine, a repository or a whole member goes. So `forget` of the lost primary MUST keep its
+  record: its data can still be there, and nobody builds a second one beside it. `forget`
+  names it, for the case that it is lost too. `destroy` MUST first look where the root is:
+  the workload stays only when the root is on a member that stays.
 - **GROUPS-11** Once a workload was handed over, `plan` and `apply` MUST look for the root
-  of the group and the applications of its folder, before the first effect. They look on
-  each member that is `done`, also on one that has left the group since.
+  of the group and the applications of its folder, once for each group and before the first
+  effect. They look on each member that is `done`, also on one that has left the group since.
 
   | They are on | Then the group |
   | --- | --- |

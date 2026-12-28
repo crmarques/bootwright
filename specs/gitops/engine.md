@@ -168,7 +168,8 @@ when it is in that folder.
 
 - **ENGINE-77** `remove` MUST delete the root first, then applications, limits and
   logins. What the applications applied stays. After that, the runs of the cluster no
-  longer have `handedOver`.
+  longer have `handedOver`. On a member of a group, the root of the group and its
+  applications go too when they are there. A workload keeps `handedOver` (GROUPS-10).
 
 ## Diagnostics
 

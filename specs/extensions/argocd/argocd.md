@@ -97,6 +97,7 @@ spec:
 - **ARGOCD-34** Each object MUST have the label `velero.io/exclude-from-backup: "true"`,
   also in an engine file. A backup of the cluster that is restored on another one would
   replace the root there, and Argo CD would then apply the content of the wrong cluster.
+  An add-on that installs Argo CD gives its objects of `argoproj.io` this label too.
   Only the root of a group and its project have, in place of it,
   `cluster.open-cluster-management.io/backup: cluster-activation`: they belong to the
   member that takes over.

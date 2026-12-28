@@ -90,7 +90,8 @@ again](build.md#connecting-again).
   that the removal has begun. A unit that `destroy` had not begun with is still `done`.
 - **DESTROY-90** `destroy` MUST refuse a machine that is a member of a cluster which stays
   (`destroy.member`): only the tools of the cluster can take a member out without harm.
-  `forget` takes it.
+  `forget` takes it. It MUST also refuse a cluster while it is a member of a group with a
+  workload that stays.
 
 ## Diagnostics
 
@@ -98,5 +99,5 @@ again](build.md#connecting-again).
 | --- | --- | --- |
 | `destroy.in-git` | DESTROY-84 | Remove the engine file in Git, then run `bootwright forget --name <unit>`. When the engine is not finished, run `apply` first. |
 | `destroy.not-removable` | DESTROY-84: a program of the add-on has no `remove` | Remove the content by hand, then run `bootwright forget --name <unit>`. With its whole cluster, it goes without this. |
-| `destroy.member` | DESTROY-90 | Take the machine out of the cluster with the tools of its vendor, then run `bootwright forget --name <unit>`. Or name the cluster too, when it shall go. |
+| `destroy.member` | DESTROY-90 | A machine: take it out of the cluster with the tools of its vendor, then run `bootwright forget --name <unit>`. Or name the cluster too, when it shall go. A cluster: move the workloads to another member when they are on this one, and name that in `primaryRef`. Then take the cluster out of the group, run `apply`, and repeat `destroy`. |
 | `destroy.not-cleared` | DESTROY-88: a note | Clear the named disk before the machine is used elsewhere. |
