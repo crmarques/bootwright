@@ -104,8 +104,9 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
     server. A person decides which of both is right.
   - The run is built, and its folder in `gitops-repos/` has another value than its binding
     (CAPTURE-10). The message names both ways: `capture` takes the value of the folder, or
-    the operator deletes the folder, and it is made again with that of the binding. A value
-    that `capture` cannot write is a note.
+    the operator corrects Git before that. Before the first push to the repository, the
+    operator deletes the folder instead, and it is made again with the value of the binding.
+    A value that `capture` cannot write is a note.
 
   When the server does not answer or has no branch, the copy takes the place of the branch,
   with a note.
