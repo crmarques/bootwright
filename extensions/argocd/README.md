@@ -110,6 +110,22 @@ second hub gets them with the part of the backup that makes it the active one, a
 applies the content of the group. Every member has the projects and the Secrets of the
 content repositories already.
 
+An engine file that you write yourself needs `velero.io/exclude-from-backup: "true"` too,
+also in the folder of a group: there the root brings it to the second hub.
+
+When the first hub comes back after the second one has taken over, it still has the
+root, and would apply the content a second time. So keep it away from the network of the
+other clusters until these are gone, the root first, because it makes the others again:
+
+| Task | How |
+| --- | --- |
+| Delete the root of the group | `oc delete application root-<group> -n <ns>`, then `oc delete appproject root-<group> -n <ns>` |
+| Delete its Applications | One for each file in `clusters/<group>/` of the engine repository: `oc delete application <name> -n <ns>` |
+
+What they applied stays, because no Application has a finalizer: take that away with the
+tools of its vendor. As long as both hubs have something of the group, `apply` stops it
+and names both (`groups.primary`).
+
 ## What `destroy` leaves
 
 All objects that the Applications applied, the repositories, and Argo CD itself, which

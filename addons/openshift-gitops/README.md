@@ -36,7 +36,7 @@ cluster**. So that repository is separate, and only administrators may push to i
 | Log in | The link *Cluster Argo CD* of the console, as a member of `cluster-admins` |
 | Renew | When the authority of the Git server changes, change its entry in `argocd-tls-certs-cm`. Until then no repository can be read. |
 | Upgrade | `oc patch subscription openshift-gitops-operator -n openshift-gitops-operator --type merge -p '{"spec":{"channel":"<new>"}}'`, then approve the plan with `oc patch installplan <name> -n openshift-gitops-operator --type merge -p '{"spec":{"approved":true}}'`. The applications go on. |
-| Restore | It holds no data. Install it again and create the root application again. |
+| Restore | It holds no data. Install it again and create the root application again. A backup of the cluster with Velero leaves the `ArgoCD` and the project `default` out, so another hub that gets the backup keeps its own. |
 
 After an upgrade, a cluster that is built again gets the version of the binding first.
 

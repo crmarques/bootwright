@@ -4,6 +4,10 @@ metadata:
   name: openshift-gitops
   namespace: openshift-gitops
 
+  # Another hub that restores a backup of this cluster keeps its own Argo CD.
+  labels:
+    velero.io/exclude-from-backup: "true"
+
 spec:
   # The local admin account of Argo CD is off. Login is through OpenShift.
   disableAdmin: true

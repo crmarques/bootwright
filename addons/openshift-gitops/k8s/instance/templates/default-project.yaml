@@ -4,6 +4,9 @@ metadata:
   name: default
   namespace: openshift-gitops
 
+  labels:
+    velero.io/exclude-from-backup: "true"
+
 spec:
   description: Allows nothing. Each repository has its own project.
   sourceRepos: []

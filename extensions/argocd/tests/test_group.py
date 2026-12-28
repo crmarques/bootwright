@@ -127,6 +127,16 @@ class Whole(Primary):
             found = other.do(operation)
         return found
 
+    # Proves: ARGOCD-34
+    def test_what_installs_it_stays_too(self):
+        """Else the other hub would get the instance of this one with the backup, and its limits for everybody."""
+        templates = pathlib.Path(__file__).resolve().parents[3] / "addons/openshift-gitops/k8s/instance/templates"
+        texts = {file.name: file.read_text() for file in templates.glob("*.yaml")}
+        found = {name: text for name, text in texts.items() if text.startswith("apiVersion: argoproj.io/")}
+        self.assertEqual({"argocd.yaml", "default-project.yaml"}, set(found))
+        for name, text in found.items():
+            self.assertIn('\n  labels:\n    velero.io/exclude-from-backup: "true"\n', text.split("\nspec:")[0], name)
+
     # Proves: ARGOCD-7, ARGOCD-35, SAFETY-2
     def test_a_root_of_others(self):
         """Another group, or the mark of the cluster alone, is not enough."""
