@@ -62,9 +62,7 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 			}
 			found.stops = e
 		case silent != nil:
-			e := reason("", silent)
-			e.Message, e.Object = e.Object+": "+e.Message, ""
-			found.stops = e
+			found.stops = inside("", silent)
 		default:
 			found.stops = b.whole(ctx, w.source, primary, workloads)
 			found.again = found.stops == nil
@@ -84,6 +82,13 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 		}
 	}
 	return notes, nil
+}
+
+// inside puts what an error is about into its message. The unit or the group that stops for it takes the place.
+func inside(about string, err error) *fail.Error {
+	e := reason(about, err)
+	e.Message, e.Object = e.Object+": "+e.Message, ""
+	return e
 }
 
 // unmoved looks once more, after the question of the command: a person can move a root while it waits (GROUPS-11).
@@ -123,38 +128,37 @@ func (t *try) stopped() error {
 	return nil
 }
 
-// whole proves that the primary has each object of the workloads, and names what it lacks.
+// whole proves that the primary has each object of the workloads, and that no other member has one. It names those that are
+// not as they must be.
 func (b *Builder) whole(ctx context.Context, s *source, primary *input.Object, workloads []*input.Run) error {
-	var lacks, names []string
+	var wrong, names []string
 	for _, run := range workloads {
-		if !b.done(primary.ID()) {
-			lacks, names = append(lacks, run.ID()+": the cluster is not built"), append(names, input.Short(run.ID()))
-			continue
+		found := []string{"the cluster is not built"}
+		if b.done(primary.ID()) {
+			t := b.try(s, plan.Find(s.model, run.ID()))
+			t.spares = true
+			prepared, _, err := t.prepared(ctx)
+			if err == nil {
+				found, err = prepared.Misplaced(ctx)
+			}
+			if err != nil {
+				return inside(run.ID(), err)
+			}
 		}
-		t := b.try(s, plan.Find(s.model, run.ID()))
-		t.spares = true
-		prepared, _, err := t.prepared(ctx)
-		if err != nil {
-			return err
+		for _, one := range found {
+			wrong = append(wrong, run.ID()+": "+one)
 		}
-		missing, err := prepared.Missing(ctx)
-		if err != nil {
-			return err
-		}
-		for _, one := range missing {
-			lacks = append(lacks, run.ID()+": "+one+" is not there")
-		}
-		if missing != nil {
+		if found != nil {
 			names = append(names, input.Short(run.ID()))
 		}
 	}
-	if lacks == nil {
+	if wrong == nil {
 		return nil
 	}
-	e := fail.New("groups.primary", "No member has the root of %s, and %s does not have everything of its workloads.", workloads[0].Target.ID(), primary.ID())
-	e.Detail = lacks
-	e.Next = "Finish the change to the primary with the tools of the vendor. When a workload is lost together with its data, run `bootwright forget --name " +
-		strings.Join(names, ",") + "`: the next `apply` builds it on the primary."
+	e := fail.New("groups.primary", "No member has the root of %s, and %s does not have everything of its workloads, or another member has something too.", workloads[0].Target.ID(), primary.ID())
+	e.Detail = wrong
+	e.Next = "Finish the change to the primary with the tools of the vendor. Only when no member runs a workload any more, and its data is lost too, " +
+		"run `bootwright forget --name " + strings.Join(names, ",") + "`: the next `apply` builds it on the primary."
 	return e
 }
 
@@ -175,7 +179,7 @@ func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (o
 	has, notes := make([]bool, len(clusters)), make([]*fail.Error, len(clusters))
 	err = parallel.Each(ctx, len(clusters), func(ctx context.Context, i int) error {
 		found, err := b.rootOn(ctx, s, group.ID(), clusters[i])
-		if err == nil && found != nil && found.Answer == "unknown" {
+		if err == nil && found != nil && (found.Answer == "unknown" || found.Answer == "foreign") {
 			err = notPresent(found)
 		}
 		switch {

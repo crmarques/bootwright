@@ -59,9 +59,7 @@ func (w *world) carried(from string) (puts func(to string), leaves func()) {
 		for _, o := range objects {
 			w.APIs[from].Remove(kube.RefOf(o))
 		}
-		there := asMap(w.Thing("engine/" + from)["applications"])
-		delete(there, app)
-		w.Change("engine/"+from, in{"groups": nil, "applications": there})
+		w.uproot(from)
 	}
 }
 
@@ -176,7 +174,7 @@ func TestAPersonMovesTheWorkload(t *testing.T) {
 	w.disturb(rule{Unit: west, Operation: "create", At: "begin", Do: "fail", Always: true})
 	w.held("groups.primary", "the cluster is not built", moving, joined)
 	w.grouped(pair, nil)
-	w.held("groups.primary", "Namespace/member is not there", moving, joined, engineOnHub)
+	w.held("groups.primary", "Namespace/member on KubernetesCluster/hub is not there", moving, joined, engineOnHub)
 
 	puts("hub")
 	if got := w.answers(); got != "present" {
@@ -231,7 +229,7 @@ func TestThePrimaryIsBuiltAgainAndRestored(t *testing.T) {
 	if w.record(west).State != store.Done || w.record(storageOnWest).State != store.Done || w.record(engineOnWest).State != "" {
 		t.Errorf("the cluster waits for its group, or the engine does not: %+v", w.record(engineOnWest))
 	}
-	w.held("groups.primary", "Namespace/member is not there", moving, joined, engineOnWest)
+	w.held("groups.primary", "Namespace/member on KubernetesCluster/west is not there", moving, joined, engineOnWest)
 	puts("west")
 	w.build()
 	w.inGit("west", "hub")
@@ -244,7 +242,7 @@ func TestThePrimaryIsBuiltAgainAndRestored(t *testing.T) {
 // Proves: GROUPS-6, GROUPS-10, GROUPS-11, GROUPS-12
 func TestWhereTheRootIs(t *testing.T) {
 	t.Parallel()
-	const none = "No member has the root of ClusterGroup/pair, and KubernetesCluster/hub does not have everything of its workloads."
+	const none = "No member has the root of ClusterGroup/pair, and KubernetesCluster/hub does not have everything of its workloads"
 	all := []string{moving, joined, engineOnHub, engineOnWest}
 	w := newWorld(t)
 	w.grouped(ofWest, nil)
@@ -282,21 +280,18 @@ func TestWhereTheRootIs(t *testing.T) {
 	w.held("groups.primary", "is on KubernetesCluster/west, and `primaryRef` names `hub`.", moving, joined, engineOnHub)
 
 	// Nobody has the root, and the content is not on the primary, or only a part of it.
-	west := asMap(w.Thing("engine/west")["applications"])
-	delete(west, app)
-	w.Change("engine/west", in{"groups": nil, "applications": west})
+	w.uproot("west")
 	w.held("groups.primary", none, moving, joined, engineOnHub)
 	r := w.run(t.Context(), "plan")
-	if e := r.noted("groups.primary")[moving]; !slices.Equal(e.Detail, []string{moving + ": Namespace/member is not there"}) || !strings.Contains(e.Next, "forget --name AddonBinding/moving@pair`") {
+	if e := r.noted("groups.primary")[moving]; !slices.Equal(e.Detail, []string{moving + ": Namespace/member on KubernetesCluster/hub is not there"}) || !strings.Contains(e.Next, "forget --name AddonBinding/moving@pair`") {
 		t.Errorf("%q %s", e.Detail, e.Next)
 	}
 
 	// The content is back, and nobody has the root. The engine of the primary gets it, and Git has everything as before.
 	base, engines := w.branch(w.path("git/platform/base.git")), w.branch(w.path("git/platform/engines.git"))
 	puts("hub")
-	hub := asMap(w.Thing("engine/hub")["applications"])
-	delete(hub, app)
-	w.Change("engine/hub", in{"groups": nil, "applications": hub})
+	w.uproot("hub")
+	w.APIs["west"].Remove(space)
 	w.build()
 	w.inGit("hub", "west")
 	w.moved(before, "hub")
@@ -309,9 +304,7 @@ func TestWhereTheRootIs(t *testing.T) {
 	}
 
 	// The same when the engine has nothing else to do.
-	hub = asMap(w.Thing("engine/hub")["applications"])
-	delete(hub, app)
-	w.Change("engine/hub", in{"groups": nil, "applications": hub})
+	w.uproot("hub")
 	w.leaves(joined, "other")
 	if r := w.run(t.Context(), "plan"); r.action(engineOnHub) != "extend" {
 		t.Errorf("`plan` calls the engine `%s`", r.action(engineOnHub))
@@ -341,6 +334,18 @@ func TestTheRootIsOnANewMember(t *testing.T) {
 	w.joins(moving, "west", "[hub west]", "hub", "west")
 }
 
+// everything gives the platform and what the context knows, also what state leaves out.
+func (w *world) everything() []string {
+	w.Helper()
+	records, err := w.Store().Records()
+	w.must(err)
+	states, err := w.Store().States(w.Context())
+	w.must(err)
+	data, err := json.Marshal([]any{records, states})
+	w.must(err)
+	return append(w.state(), string(data))
+}
+
 // The command waits for an answer, and meanwhile the root changes its place, or a member gives no answer any more. When the
 // result is another one, `apply` ends before its first effect.
 //
@@ -349,12 +354,7 @@ func TestTheRootMovesDuringTheQuestion(t *testing.T) {
 	t.Parallel()
 	const goes, stops = ", and the group goes on", ", and the group stops"
 	none := func(*world) {}
-	noRoot := func(w *world) (during func()) {
-		apps := asMap(w.Thing("engine/hub")["applications"])
-		delete(apps, app)
-		w.Change("engine/hub", in{"groups": nil, "applications": apps})
-		return nil
-	}
+	noRoot := func(w *world) (during func()) { w.uproot("hub"); return nil }
 	silent := func(w *world) (back func()) { return w.silent("west") }
 	both := func(w *world) { puts, _ := w.carried("hub"); puts("west") }
 	for name, c := range map[string]struct {
@@ -370,7 +370,7 @@ func TestTheRootMovesDuringTheQuestion(t *testing.T) {
 		"another was silent and has it too": {silent, both, "on " + hub + goes, "on " + hub + " and on " + west + stops},
 		"the primary is silent":             {nil, func(w *world) { w.silent("hub") }, "on " + hub + goes, "on no member" + stops},
 		"the root comes":                    {noRoot, func(w *world) { w.Change("engine/hub", in{"groups": in{"pair": w.Store().ID + "/ClusterGroup/pair"}}) }, "on no member" + goes, "on " + hub + goes},
-		"the content is gone":               {noRoot, func(w *world) { w.APIs["hub"].Remove(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "member"}) }, "on no member" + goes, "on no member" + stops},
+		"the content is gone":               {noRoot, func(w *world) { w.APIs["hub"].Remove(space) }, "on no member" + goes, "on no member" + stops},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -394,16 +394,7 @@ func TestTheRootMovesDuringTheQuestion(t *testing.T) {
 				back()
 			}
 			c.during(w)
-			everything := func() []string {
-				records, err := w.Store().Records()
-				w.must(err)
-				states, err := w.Store().States(t.Context())
-				w.must(err)
-				data, err := json.Marshal([]any{records, states})
-				w.must(err)
-				return append(w.state(), string(data))
-			}
-			before := everything()
+			before := w.everything()
 			w.fresh("calls")
 			w.fresh("effects")
 			for _, api := range w.APIs {
@@ -425,7 +416,7 @@ func TestTheRootMovesDuringTheQuestion(t *testing.T) {
 			} else if e := fail.All(err)[0]; !strings.Contains(e.Next, "again") || (e.Detail != nil) != strings.HasSuffix(c.now, stops) {
 				t.Errorf("it says %q %s", e.Detail, e.Next)
 			}
-			w.same(everything(), before)
+			w.same(w.everything(), before)
 			for _, line := range w.lines("calls") {
 				if !strings.HasSuffix(line, " read") {
 					t.Errorf("it calls %s", line)
@@ -506,10 +497,10 @@ func TestTheEnginesOfTheMembersGo(t *testing.T) {
 	w.removed(engineOnHub)
 	w.held("groups.primary", "is on KubernetesCluster/west, and `primaryRef` names `hub`.", engineOnHub)
 	w.removed(engineOnWest)
-	if on := w.roots(); on != nil || w.member(moving) == nil || w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "member"}) == nil {
+	if on := w.roots(); on != nil || w.member(moving) == nil || w.APIs["west"].Get(space) == nil {
 		t.Errorf("the root is on %q, and the workload is %v", on, w.member(moving))
 	}
-	w.held("groups.primary", "Namespace/member is not there", engineOnHub, engineOnWest)
+	w.held("groups.primary", "Namespace/member on KubernetesCluster/hub is not there", engineOnHub, engineOnWest)
 	w.grouped(ofWest, nil)
 	w.build()
 	w.inGit("west", "hub")
@@ -557,7 +548,7 @@ func TestAMemberIsDestroyedAfterTheHandOver(t *testing.T) {
 		}
 		return alive(verb, ref)
 	}
-	if r := w.run(t.Context(), "destroy", moving, engineOnWest); r.code(moving) == "" || w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "member"}) != nil {
+	if r := w.run(t.Context(), "destroy", moving, engineOnWest); r.code(moving) == "" || w.APIs["west"].Get(space) != nil {
 		t.Errorf("the removal is not cut after the content: %s", r.failures())
 	}
 	w.APIs["west"].Before = alive
@@ -625,16 +616,7 @@ func TestOnlyGitHasAValueOfAWorkload(t *testing.T) {
 	t.Parallel()
 	const settings, folder = "AddonBinding/settings on ClusterGroup/pair", "settings/clusters/pair/place/"
 	w := newWorld(t)
-	more := map[string]string{
-		"input-files/addons/settings.yaml": head + "AddonBinding\nmetadata:\n  name: settings\n\nspec:\n  addon: settings\n\n  targets:\n    kind: ClusterGroup\n\n    names:\n      - pair\n\n" +
-			"  gitOps:\n    repositoryRef: base\n\n  inputs:\n    values:\n      version: \"4.20\"\n",
-		"addons/settings/addon.yaml": head + "Addon\nmetadata:\n  name: settings\n\nspec:\n  description: Has one value.\n\n  target:\n    kind: KubernetesCluster\n\n" +
-			"  inputs:\n    values:\n      - name: version\n        type: string\n        description: The version.\n\n" +
-			"  flow:\n    - name: place\n      k8s:\n        values:\n          - version\n\n    - name: install\n      program:\n        path: cache.py\n        extension: demo\n",
-		"addons/settings/README.md":                    "# settings\n",
-		"addons/settings/k8s/place/kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\n\nresources:\n  - place.yaml\n",
-		"addons/settings/k8s/place/place.yaml":         "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: settings\n",
-	}
+	more := settingsOn("pair")
 	w.grouped(pair, more)
 	w.build()
 	version := func() any { return asMap(w.Thing("cache/pair")["values"])["version"] }
@@ -652,4 +634,18 @@ func TestOnlyGitHasAValueOfAWorkload(t *testing.T) {
 	}
 	w.forget(settings)
 	w.refused("git.behind", "apply", settings)
+}
+
+// settingsOn gives one more workload, on the group with this name.
+func settingsOn(group string) map[string]string {
+	return map[string]string{
+		"input-files/addons/settings.yaml": head + "AddonBinding\nmetadata:\n  name: settings\n\nspec:\n  addon: settings\n\n  targets:\n    kind: ClusterGroup\n\n    names:\n      - " + group + "\n\n" +
+			"  gitOps:\n    repositoryRef: base\n\n  inputs:\n    values:\n      version: \"4.20\"\n",
+		"addons/settings/addon.yaml": head + "Addon\nmetadata:\n  name: settings\n\nspec:\n  description: Has one value.\n\n  target:\n    kind: KubernetesCluster\n\n" +
+			"  inputs:\n    values:\n      - name: version\n        type: string\n        description: The version.\n\n" +
+			"  flow:\n    - name: place\n      k8s:\n        values:\n          - version\n\n    - name: install\n      program:\n        path: cache.py\n        extension: demo\n",
+		"addons/settings/README.md":                    "# settings\n",
+		"addons/settings/k8s/place/kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\n\nresources:\n  - place.yaml\n",
+		"addons/settings/k8s/place/place.yaml":         "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: settings\n",
+	}
 }

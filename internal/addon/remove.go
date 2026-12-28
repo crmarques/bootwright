@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -46,19 +47,24 @@ func (r *Run) Applied(ctx context.Context, s *definition.Step) ([]kube.Object, e
 	return applied, nil
 }
 
-// Missing names each object that the folders of the run in Git give, and that its cluster does not have (GROUPS-11).
-func (r *Run) Missing(ctx context.Context) (names []string, err error) {
+// Misplaced names each object that the folders of a workload in Git give and that is not on the primary, or that is on another
+// member, where the record does not name it (GROUPS-11).
+func (r *Run) Misplaced(ctx context.Context) (found []string, err error) {
 	for _, s := range r.InGit() {
 		err := within(ctx, s, func(ctx context.Context) error {
 			objects, err := r.content(ctx, s, nil)
 			for _, o := range objects {
-				one := recorded(s, "", kube.RefOf(o), nil)
-				live, err := r.get(ctx, one)
-				if err != nil {
-					return err
-				}
-				if live == nil {
-					names = append(names, one.Title())
+				for _, member := range slices.Sorted(maps.Keys(r.Members)) {
+					one, primary := recorded(s, member, kube.RefOf(o), nil), r.Members[member] == r.Cluster
+					live, err := r.get(ctx, one)
+					switch {
+					case err != nil:
+						return err
+					case primary && live == nil:
+						found = append(found, one.Title()+" is not there")
+					case !primary && live != nil && !has(r.Last.Objects, one):
+						found = append(found, one.Title()+" is there")
+					}
 				}
 			}
 			return err
@@ -67,7 +73,7 @@ func (r *Run) Missing(ctx context.Context) (names []string, err error) {
 			return nil, err
 		}
 	}
-	return names, nil
+	return found, nil
 }
 
 // Read looks whether everything of the last try stands (ADDONS-40). The answer is absent, present, partial or unknown,
