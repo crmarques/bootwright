@@ -138,11 +138,16 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   together. Git owns it until the workload itself is destroyed or forgotten, also when an
   engine, a repository or a whole member goes. So `forget` of the lost primary MUST keep its
   record: its data can still be there, and nobody builds a second one beside it. `forget`
-  names it, for the case that it is lost too. `destroy` MUST first look where the root is:
-  the workload stays only when the root is on a member that stays.
+  names it, for the case that it is lost too. `destroy` MUST first look where the root is,
+  unless all members go: the workload stays only when the root is on a member that stays.
+  When nobody has the root, the workload stands in the primary of its record. `destroy` of a
+  workload is refused when its root is on another member than this one (`groups.primary`),
+  or when nobody has it and a member does not answer (`safety.unknown`).
 - **GROUPS-11** Once a workload was handed over, `plan` and `apply` MUST look for the root
-  of the group and the applications of its folder, once for each group and before the first
-  effect. They look on each member that is `done`, also on one that has left the group since.
+  of the group and the applications of its folder, when something that names the group has
+  work. They look once for each group, before the first effect, on each member that is
+  `done`, also on one that has left the group since. `apply` looks again after its question
+  was answered: when the result is another one, it ends, and nothing has changed yet.
 
   | They are on | Then the group |
   | --- | --- |
@@ -154,8 +159,8 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   When a group stops, the runs that name it and the engines of its members do not start:
   also a silent primary holds up the engine of another member.
   Everything else goes on.
-- **GROUPS-12** A workload on another member than before MUST count as the same one: its
-  objects there, with their UIDs, take the place of those in the record.
+- **GROUPS-12** The content of a workload that Git owns MUST count as the same one on the
+  primary of now: its objects there, with their UIDs, take the place of those in the record.
 
 ## Diagnostics
 
@@ -163,7 +168,7 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
 | --- | --- | --- |
 | `groups.invalid` | GROUPS-1, GROUPS-3 | Correct the named field. |
 | `groups.differs` | GROUPS-5 | Give the named members the same value, or give the input a value of its own. |
-| `groups.primary` | GROUPS-11 | Name in `primaryRef` the member that has the root. When several have it, delete the root and its applications on the wrong one. When none has it, finish the change to the primary with the tools of the vendor. When a workload is lost together with its data, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. |
+| `groups.primary` | GROUPS-10, GROUPS-11 | Name in `primaryRef` the member that has the root. When several have it, delete the root and its applications on the wrong one. When none has it, finish the change to the primary with the tools of the vendor. When a workload is lost together with its data, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. |
 
 ## Kinds
 
