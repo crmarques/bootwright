@@ -1135,12 +1135,13 @@ func TestForget(t *testing.T) {
 }
 
 // A cluster of a group is lost. What Git owns of the group can be on the other one with its data. So its record stays, and
-// `forget` names it, unless it goes too.
+// `forget` names it, unless it goes too. The question says when a second one could run.
 //
 // Proves: GROUPS-10, DESTROY-86
 func TestForgetAMemberOfAGroup(t *testing.T) {
 	b := newBench(t)
-	const hub, west, forge, says = "KubernetesCluster/hub", "KubernetesCluster/west", "AddonBinding/forge on ClusterGroup/pair", "Git owns AddonBinding/forge@pair"
+	const hub, west, volumes, forge, says = "KubernetesCluster/hub", "KubernetesCluster/west", "AddonBinding/storage on KubernetesCluster/west", "AddonBinding/forge on ClusterGroup/pair", "Git owns AddonBinding/forge@pair"
+	const off, second = "Switch off a cluster that can still run", "When AddonBinding/forge@pair still runs"
 	file := b.repo + "/input-files/addons/forge.yaml"
 	text, err := os.ReadFile(file)
 	ok(t, err)
@@ -1153,20 +1154,33 @@ func TestForgetAMemberOfAGroup(t *testing.T) {
 	b.commit()
 	c := b.context()
 	w, commit := b.begin(c, "apply", map[string]string{hub: "1"})
-	for _, r := range []store.Record{{Unit: hub}, {Unit: west}, {Unit: forge, Needs: []string{hub, west}, HandedOver: time.Now()}} {
+	for _, r := range []store.Record{{Unit: hub}, {Unit: west}, {Unit: volumes}, {Unit: forge, Needs: []string{hub, west, volumes}, HandedOver: time.Now()}} {
 		r.State, r.Built = store.Done, store.Source{Commit: commit, Digest: "1"}
 		ok(t, w.Put(r))
 	}
 	w.Unlock()
-	b.want("forget --name "+hub, 2, says, "safety.no-consent")
+	for _, c := range []struct {
+		name        string
+		says, hides []string
+	}{
+		{hub, []string{says, off}, []string{second}},
+		{"AddonBinding/storage@west", []string{says}, []string{off, second}}, // no member goes
+		{west + ",AddonBinding/forge@pair", []string{second}, []string{says, off}},
+	} {
+		b.want("forget --name "+c.name, 2, append(c.says, "safety.no-consent")...)
+		_, _, said := b.run("forget", "--name", c.name)
+		for _, text := range c.hides {
+			if strings.Contains(said, text) {
+				t.Errorf("for %s, it also says %q:\n%s", c.name, text, said)
+			}
+		}
+	}
 	b.want("forget --confirm demo --name "+hub, 0, says)
 	records, err := c.Records()
 	if ok(t, err); records[hub].Unit != "" || records[forge].HandedOver.IsZero() {
 		t.Errorf("the records are %+v", records)
 	}
-	if _, out, said := b.run("forget", "--confirm", "demo", "--name", west+",AddonBinding/forge@pair"); !strings.Contains(out, "Forgotten: AddonBinding/forge@pair") || strings.Contains(said, says) {
-		t.Error(out, said)
-	}
+	b.want("forget --confirm demo --name "+west+",AddonBinding/forge@pair", 0, "Forgotten: AddonBinding/forge@pair", second)
 }
 
 // Proves: CLI-38, NETWORKS-42, NETWORKS-44

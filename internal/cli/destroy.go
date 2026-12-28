@@ -179,12 +179,20 @@ func forget(s *session) error {
 		fmt.Fprintf(s.err, "\nBootwright cannot read the input from which these units were built, so it does not know whether they stand in one of them: %s."+
 			" Name them too when they are gone.\n", strings.Join(shortNames(unknown), ", "))
 	}
+	goes := func(id string) bool {
+		return slices.ContainsFunc(gone, func(g *plan.Removal) bool { return g.ID == id })
+	}
 	for _, unit := range slices.Sorted(maps.Keys(records)) { // GROUPS-10
-		goes := func(id string) bool {
-			return slices.ContainsFunc(gone, func(g *plan.Removal) bool { return g.ID == id })
-		}
-		if strings.Contains(unit, " on ClusterGroup/") && !records[unit].HandedOver.IsZero() && !goes(unit) && slices.ContainsFunc(records[unit].Needs, goes) {
+		r := records[unit]
+		switch {
+		case !strings.Contains(unit, " on ClusterGroup/") || r.HandedOver.IsZero():
+		case goes(unit):
+			fmt.Fprintf(s.err, "\nWhen %s still runs on any member of its group, the next `apply` can build a second one beside it.\n", short(unit))
+		case slices.ContainsFunc(r.Needs, goes):
 			fmt.Fprintf(s.err, "\nGit owns %s, so another member can still have it with its data. When it is lost too, name it as well.\n", short(unit))
+			if slices.ContainsFunc(r.Needs, func(id string) bool { return strings.HasPrefix(id, "KubernetesCluster/") && goes(id) }) {
+				fmt.Fprintf(s.err, "Switch off a cluster that can still run before you forget it: the next `apply` can start %s on another member.\n", short(unit))
+			}
 		}
 	}
 	var lost, names []string
