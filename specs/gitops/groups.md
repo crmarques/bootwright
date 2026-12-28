@@ -138,7 +138,10 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   together. Git owns it until the workload itself is destroyed or forgotten, also when an
   engine, a repository or a whole member goes. So `forget` of the lost primary MUST keep its
   record: its data can still be there, and nobody builds a second one beside it. `forget`
-  names it, for the case that it is lost too. `destroy` MUST first look where the root is,
+  names it, for the case that it is lost too. The question of `forget` also says that a
+  member which can still run has to be switched off first, because the next `apply` can
+  start the workload on another one, and that a workload which still runs anywhere gets a
+  second one beside it when its own record goes. `destroy` MUST first look where the root is,
   unless all members go: the workload stays only when the root is on a member that stays.
   When nobody has the root, the workload stands in the primary of its record. `destroy` of a
   workload is refused when its root is on another member than this one (`groups.primary`),
@@ -157,7 +160,7 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   | the primary alone | goes on. A member that does not answer is named. |
   | another member, or several | stops, and they are named (`groups.primary`). |
   | none, and one does not answer | stops (`safety.unknown`). |
-  | none, and all answered | goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give, and no other member has one of them. What a `secrets` step wrote there does not count. The engine of the primary then gets the root as at the hand-over. Else it stops (`groups.primary`). |
+  | none, and all answered | goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give, and no other member has one of them. There, these do not count: what a `secrets` step wrote, what the record of another unit names, and an `existing` object. The engine of the primary then gets the root as at the hand-over. Else it stops (`groups.primary`). |
 
   As long as Git owns no workload of the group, only the second row counts.
 
@@ -167,9 +170,9 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
 - **GROUPS-12** The content of a workload that Git owns MUST count as the same one on the
   primary of now: its objects there, with their UIDs, take the place of those in the record.
   The engine with the root applies them, so they are ours. `destroy` removes only what has
-  the UID of the record (SAFETY-1). When the primary has one of these objects with another
-  UID, `destroy` is refused (`groups.primary`), and the next `apply` connects the workload
-  again (BUILD-21).
+  the UID of the record (SAFETY-1). When the primary has one that `destroy` would
+  remove with another UID, `destroy` is refused (`groups.primary`), and the next `apply`
+  connects the workload again (BUILD-21).
 
 ## Diagnostics
 
