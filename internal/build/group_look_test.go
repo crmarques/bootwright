@@ -4,8 +4,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/kube"
+	"github.com/crmarques/bootwright/internal/store"
 )
 
 var space = kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "member"} // that Git has of the workload
@@ -68,6 +70,63 @@ func TestNobodyGetsTheRootInTheMiddleOfAMove(t *testing.T) {
 	w.build()
 	w.inGit("west", "hub")
 	w.moved(before, "west")
+}
+
+// The workload runs on the other member with its root, and the record does not say that Git owns it. Nobody builds a second one.
+//
+// Proves: GROUPS-10, GROUPS-11
+func TestTheRecordDoesNotKnowOfTheRoot(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		from  string
+		loses func(w *world)
+		unit  string
+	}{
+		"somebody forgot it": {ofWest, func(w *world) { w.grouped(pair, nil); w.forget(moving) }, moving},
+		"its cluster was destroyed, and `apply` never knew the other member": {alone, func(w *world) {
+			puts, leaves := w.carried("hub")
+			puts("west")
+			leaves()
+			w.grouped(pair, nil)
+			w.removed(hub)
+		}, moving},
+		"it is older than the hand-over": {pair, func(w *world) {
+			puts, _ := w.carried("hub")
+			puts("west")
+			w.uproot("hub")
+			r := w.record(moving)
+			r.HandedOver = time.Time{}
+			w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+		}, engineOnHub},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.grouped(c.from, nil)
+			w.build()
+			c.loses(w)
+			on := w.runs()
+			w.held("groups.primary", "is on KubernetesCluster/west, and `primaryRef` names `hub`.", c.unit)
+			if now := w.runs(); !slices.Equal(now, on) || !slices.Equal(w.roots(), []string{"west"}) {
+				t.Errorf("the content was on %q and is on %q, and the root is on %q", on, now, w.roots())
+			}
+		})
+	}
+}
+
+// A cluster leaves the group and still has the root. The workload has no Secrets there, so only its last `apply` names it.
+//
+// Proves: GROUPS-11
+func TestTheRootIsOnAFormerMember(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	more := settingsOn("pair")
+	more["input-files/addons/moving.yaml"], more["input-files/addons/joined.yaml"] = "", ""
+	w.grouped(pair, more)
+	w.build()
+	w.Change("engine/west", in{"groups": w.Thing("engine/hub")["groups"]})
+	w.grouped(alone, more)
+	w.held("groups.primary", "is on KubernetesCluster/hub and on KubernetesCluster/west", "AddonBinding/settings on ClusterGroup/pair", engineOnHub)
 }
 
 // A cluster left its group and has the workload of another one now. Its engine goes with the root of this one.

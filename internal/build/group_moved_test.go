@@ -303,6 +303,13 @@ func TestWhereTheRootIs(t *testing.T) {
 		t.Errorf("nothing is left, and it calls %q", w.lines("calls"))
 	}
 
+	// The former member gets the root, and only the objects of the record still name this one.
+	w.Change("engine/west", in{"groups": w.Thing("engine/hub")["groups"]})
+	w.leaves(joined, "other")
+	w.held("groups.primary", "is on KubernetesCluster/hub and on KubernetesCluster/west", joined)
+	w.uproot("west")
+	w.build()
+
 	// The same when the engine has nothing else to do.
 	w.uproot("hub")
 	w.leaves(joined, "other")

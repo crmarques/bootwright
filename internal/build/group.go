@@ -11,7 +11,6 @@ import (
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
-	"github.com/crmarques/bootwright/internal/store"
 )
 
 // This file finds the root of a group, whose workloads people can move without Bootwright (GROUPS-11).
@@ -34,15 +33,12 @@ func (r root) String() string {
 	return "on " + place + ", and the group " + goes
 }
 
-// groups looks once for the root of each group that a unit with work names and that has a workload of Git. Everything after it
-// uses what it finds: a second workload beside the first one could destroy its data. The notes name each member that is silent.
+// groups looks once for the root of each group that has a workload and that a unit with work names. Everything after it uses
+// what it finds: a second workload beside the first one could destroy its data. The notes name each member that is silent.
 func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err error) {
 	m := w.source.model
 	for _, group := range m.Objects("ClusterGroup") {
-		workloads := slices.DeleteFunc(slices.Clone(m.Runs), func(run *input.Run) bool {
-			r, _ := b.record(run.ID())
-			return run.Target != group || !owned(r)
-		})
+		workloads := slices.DeleteFunc(slices.Clone(m.Runs), func(run *input.Run) bool { return run.Target != group })
 		named := func(u *plan.Unit) bool { return u.Action != plan.Skip && u.Groups(m)[group.ID()] != "" }
 		if len(workloads) == 0 || !slices.ContainsFunc(w.Units, named) {
 			continue
@@ -51,16 +47,18 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 		if err != nil {
 			return nil, err
 		}
+		workloads = slices.DeleteFunc(workloads, func(run *input.Run) bool { r, _ := b.record(run.ID()); return !owned(r) })
 		found, primary := root{on: on}, group.StandsFor()[0]
-		switch {
-		case len(on) == 1 && on[0] == primary.ID():
-			notes = append(notes, silent...)
-		case on != nil:
+		switch alone := len(on) == 1 && on[0] == primary.ID(); {
+		case on != nil && !alone:
 			e := fail.New("groups.primary", "The root of %s, or an application of it, is on %s, and `primaryRef` names `%s`.", group.ID(), strings.Join(on, " and on "), primary.Name)
 			if e.Next = "Name in `primaryRef` the member that has the root."; len(on) > 1 {
 				e.Next = "Delete the root and its applications on the wrong member, and name the other one in `primaryRef`."
 			}
 			found.stops = e
+		case len(workloads) == 0: // Git owns none yet, so nothing else counts
+		case alone:
+			notes = append(notes, silent...)
 		case silent != nil:
 			found.stops = inside("", silent)
 		default:
@@ -169,9 +167,13 @@ func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (o
 	for _, member := range group.StandsFor() {
 		clusters = append(clusters, member.ID())
 	}
-	for _, r := range b.workloads() {
-		if strings.HasSuffix(r.Unit, " on "+group.ID()) {
-			clusters = append(clusters, around(r)...)
+	for id, r := range b.known() {
+		if strings.HasSuffix(id, " on "+group.ID()) { // the members of its last `apply`, and where it has something
+			_, members, _ := strings.Cut(r.Uses[group.ID()], " of ")
+			for name := range strings.SplitSeq(members, ", ") {
+				clusters = append(clusters, "KubernetesCluster/"+name)
+			}
+			clusters = append(clusters, r.On...)
 		}
 	}
 	slices.Sort(clusters)
@@ -245,31 +247,6 @@ func (b *Builder) rootOn(ctx context.Context, s *source, group, cluster string) 
 		return nil, nil
 	}
 	return t.readEngine(ctx)
-}
-
-// workloads gives the records of the workloads that an engine can have, in the order of their names.
-func (b *Builder) workloads() (all []store.Record) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for _, id := range slices.Sorted(maps.Keys(b.records)) {
-		if r := b.records[id]; strings.Contains(id, " on ClusterGroup/") && (r.Offered || !r.HandedOver.IsZero()) {
-			all = append(all, r)
-		}
-	}
-	return all
-}
-
-// around gives the clusters that a workload knows: the members of its last `apply`, and those on which it has something.
-func around(r store.Record) (clusters []string) {
-	_, group, _ := strings.Cut(r.Unit, " on ")
-	_, members, _ := strings.Cut(r.Uses[group], " of ")
-	for name := range strings.SplitSeq(members, ", ") {
-		clusters = append(clusters, "KubernetesCluster/"+name)
-	}
-	for _, o := range r.Objects {
-		clusters = append(clusters, o.Cluster)
-	}
-	return clusters
 }
 
 // engineOn gives the engine of a cluster, or nil.
