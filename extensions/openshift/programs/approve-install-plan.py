@@ -6,6 +6,7 @@ It is a step of an add-on. `config` has `namespace`, `subscription`, `csvInputs`
 
 import collections
 import json
+import re
 import time
 
 from bootwright import kube, wait
@@ -13,16 +14,17 @@ from bootwright.call import Failure
 
 API = "operators.coreos.com/v1alpha1"
 MARKET = "openshift-marketplace"
-# Seconds. A new catalog needs some minutes before it answers (OPENSHIFT-150).
+# Seconds. An error of the resolver often goes away by itself (OPENSHIFT-150).
 RESOLVE, EVERY = 900, 10
+SILENT = re.compile("error using catalogsource [^/ ]+/([^: ]+):")
 
 Wanted = collections.namedtuple("Wanted", "namespace subscription catalog csvs")
 
 
 def program(call):
-    wanted, start = declared(call), time.monotonic()
+    wanted, clear = declared(call), {"since": None}
     cluster = kube.Cluster(call, call.inputs["cluster"]["kubeconfig"])
-    wait.until(call, "the operator `%s` runs" % wanted.csvs[0], lambda: step(cluster, wanted, start),
+    wait.until(call, "the operator `%s` runs" % wanted.csvs[0], lambda: step(cluster, wanted, clear),
                every=EVERY, passes=(kube.Unavailable,))
 
 
@@ -59,8 +61,9 @@ def declared(call):
                   [values[one] for one in config["csvInputs"]])
 
 
-def step(cluster, wanted, start):
-    """Goes one step on and says how far it is. It gives true once the operator runs."""
+def step(cluster, wanted, clear):
+    """Goes one step on and says how far it is. It gives true once the operator runs. `clear` holds since when
+    OLM gives a clear error."""
     subscription = cluster.get(API, "Subscription", wanted.subscription, wanted.namespace)
     if subscription is None:
         raise wait.NotYet("%s does not exist" % name(wanted))
@@ -81,7 +84,7 @@ def step(cluster, wanted, start):
     reference = kube.field(subscription, "status.installPlanRef")
     plan = reference and cluster.get(API, "InstallPlan", reference["name"], wanted.namespace)
     if not plan:
-        raise wait.NotYet(unresolved(wanted, subscription, start))
+        raise wait.NotYet(unresolved(wanted, subscription, clear))
     if kube.field(plan, "status.phase") in (None, "", "Planning"):
         raise wait.NotYet("InstallPlan/%s is not complete yet" % reference["name"])
     check(wanted, subscription, reference, plan)
@@ -91,12 +94,19 @@ def step(cluster, wanted, start):
     raise wait.NotYet("InstallPlan/%s is `%s`" % (reference["name"], kube.field(plan, "status.phase")))
 
 
-def unresolved(wanted, subscription, start):
-    """Why there is no plan yet. An error of the resolver often goes away by itself, so it ends the wait late."""
+def unresolved(wanted, subscription, clear):
+    """Why there is no plan yet. OLM asks every catalog of the cluster, also those that nobody uses."""
     said = [one for one in kube.field(subscription, "status.conditions") or []
             if one.get("status") == "True" and one.get("message")]
     text = "; ".join("%s: %s" % (one["type"], one["message"]) for one in said) or "no install plan yet"
-    if any(one["type"] == "ResolutionFailed" for one in said) and time.monotonic() - start > RESOLVE:
+    catalogs = sorted(set(SILENT.findall(text)))
+    if catalogs or not any(one["type"] == "ResolutionFailed" for one in said):
+        clear["since"] = None
+    elif clear["since"] is None:
+        clear["since"] = time.monotonic()
+    if catalogs:
+        return "no answer yet from the catalogs %s. `oc get pods -n %s` shows why" % (", ".join(catalogs), MARKET)
+    if clear["since"] and time.monotonic() - clear["since"] > RESOLVE:
         raise Failure("openshift.not-approved", "%s gets no install plan: %s" % (name(wanted), text))
     return text
 
@@ -186,7 +196,7 @@ resolved() {
   phase=$(jq -r '.status.phase // "Planning"' "$FILES/plan")
   [[ $phase != Planning && -n $phase ]] || { echo 'The install plan is not complete yet.'; return 1; }
 }
-retry 900 resolved
+retry 1800 resolved
 installed=$(jq -r '.status.installedCSV // empty' "$FILES/subscription")
 if [ -n "$installed" ]; then
   [ "$installed" = "%(first)s" ] || stop "Another version of the operator is there: $installed"
@@ -283,6 +293,6 @@ def runbook(call):
         {"title": "Approve the first version of the operator", "run": kube_ + APPROVE % words,
          "files": {"wanted.json": asked, "check.jq": CHECK, "others.jq": OTHERS, "approve.jq": PATCH},
          "about": "The block approves the install plan only when it holds exactly the declared versions. A new catalog "
-                  "needs some minutes before there is a plan."},
+                  "can need up to half an hour before there is a plan."},
         dict(check, title="Wait until the operator runs", run=kube_ + RUNS % words + "retry 1800 runs\n",
              about="The cluster fetches the images of the operator first.")]}

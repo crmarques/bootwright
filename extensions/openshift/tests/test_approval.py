@@ -4,6 +4,8 @@ import copy
 import json
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -194,6 +196,18 @@ class Approval(unittest.TestCase):
         self.refused("no operators found in channel release-2.17", code="calls.time-limit", limit=0.3)
         with mock.patch.object(approve, "RESOLVE", 0.1):
             self.refused("no operators found in channel release-2.17")
+            # The image of a catalog can still be on its way. The text of OLM names them in a new order each time.
+            error = "error using catalogsource openshift-marketplace/%s: failed to list bundles: rpc error: code = Unavailable"
+            condition = self.olm.subscription["status"]["conditions"][0]
+            condition["message"] = "[%s, %s]" % (error % "redhat-operators", error % "certified-operators")
+            self.refused("no answer yet from the catalogs certified-operators, redhat-operators. `oc get pods", code="calls.time-limit", limit=0.3)
+            # The time begins with the first clear error, not with the program.
+            clear, long_ago = {"since": 1}, copy.deepcopy(self.olm.subscription)
+            wanted = approve.declared(self.call())
+            long_ago["status"]["conditions"] = []
+            self.assertEqual("no install plan yet", approve.unresolved(wanted, long_ago, clear))
+            long_ago["status"]["conditions"] = [dict(condition, message="no operators found")]
+            self.assertIn("no operators found", approve.unresolved(wanted, long_ago, clear))
         call = self.call()
         call._emit = lambda event: self.olm.subscription["status"].get("installPlanRef") or self.olm.plan(
             FIRST, SECOND)
@@ -222,8 +236,8 @@ class AddOns(unittest.TestCase):
         seen = 0
         for file in sorted((HERE.parents[2] / "addons").glob("*/k8s/**/*.yaml")):
             text, folder = file.read_text(), file.relative_to(HERE.parents[2] / "addons").parts
-            # Also the one that the operator of ACM makes from an annotation.
-            if not re.search("^kind: Subscription$|installPlanApproval", text, re.MULTILINE):
+            # Also the one that the operator of ACM makes from an annotation, but no comparison with `==`.
+            if not re.search(r"^kind: Subscription$|installPlanApproval[^=\w]+\w", text, re.MULTILINE):
                 continue
             with self.subTest("/".join(folder)):
                 addon = yaml.safe_load((HERE.parents[2] / "addons" / folder[0] / "addon.yaml").read_text())["spec"]
@@ -238,6 +252,45 @@ class AddOns(unittest.TestCase):
                 self.assertEqual(("approve-install-plan.py", wanted), (step["path"], step["config"]["csvInputs"]))
                 seen += 1
         self.assertGreaterEqual(seen, 8)
+
+    @unittest.skipUnless(shutil.which("rpm"), "no rpm, which has a Lua")
+    def test_how_an_operator_is(self):
+        # Proves: OPENSHIFT-157
+        text = (HERE.parents[2] / "addons/openshift-gitops/k8s/instance/templates/argocd.yaml").read_text()
+        check, = [one["check"] for one in yaml.safe_load(text)["spec"]["resourceHealthChecks"] if one["kind"] == "Subscription"]
+        waits = {"type": "InstallPlanPending", "status": "True", "reason": "RequiresApproval"}
+        fine = {"type": "CatalogSourcesUnhealthy", "status": "False", "reason": "AllCatalogSourcesHealthy"}
+
+        def lua(value):
+            if isinstance(value, dict):
+                return "{%s}" % ", ".join("[%s] = %s" % (json.dumps(name), lua(one)) for name, one in value.items())
+            return "{%s}" % ", ".join(map(lua, value)) if isinstance(value, list) else json.dumps(value)
+
+        def upgrade(*conditions, state="UpgradePending", **more):
+            return dict({"state": state, "installedCSV": "o.v1", "currentCSV": "o.v2", "conditions": list(conditions)}, **more)
+
+        for name, status, approval, wanted in (
+                ("new", None, "Manual", "Progressing"),
+                ("the first plan waits", {"state": "UpgradePending", "currentCSV": "o.v1", "conditions": [waits]}, "Manual", "Progressing"),
+                ("the newest", upgrade(fine, state="AtLatestKnown"), "Manual", "Healthy"),
+                ("a newer one waits", upgrade(fine, waits), "Manual", "Healthy"),
+                ("a newer one is approved and comes", upgrade({"type": "InstallPlanPending", "status": "True", "reason": "Installing"}), "Manual",
+                 "Progressing"),
+                ("somebody deleted the CSV", upgrade(fine, currentCSV="o.v1"), "Manual", "Progressing"),
+                ("a newer one comes by itself", upgrade({"type": "InstallPlanPending", "status": "True", "reason": "Installing"}), "Automatic",
+                 "Progressing"),
+                # One Subscription with `Manual` makes the plans of all in its namespace wait.
+                ("a neighbor makes it wait", upgrade(waits), "Automatic", "Healthy"),
+                ("the upgrade failed", upgrade(state="UpgradeFailed"), "Manual", "Degraded"),
+                ("no plan can be made", upgrade({"type": "ResolutionFailed", "status": "True"}, state="AtLatestKnown"), "Manual", "Degraded"),
+                ("the plan failed", upgrade({"type": "InstallPlanFailed", "status": "True"}), "Manual", "Degraded"),
+                ("no catalog", upgrade(waits, {"type": "CatalogSourcesUnhealthy", "status": "True"}), "Manual", "Degraded")):
+            one = dict({"spec": {"installPlanApproval": approval}}, **({"status": status} if status else {}))
+            with self.subTest(name), tempfile.NamedTemporaryFile("w", suffix=".lua") as file:
+                file.write("obj = %s\nlocal function check()\n%send\nprint(check().status)\n" % (lua(one), check))
+                file.flush()
+                said = subprocess.run(["rpm", "--eval", "%%{lua: dofile(%s)}" % json.dumps(file.name)], capture_output=True, text=True)
+                self.assertEqual(wanted, said.stdout.strip(), said.stderr)
 
     def test_a_catalog_is_named_by_digest(self):
         # Proves: OPENSHIFT-145

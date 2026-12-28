@@ -20,6 +20,36 @@ spec:
         termination: reencrypt
         insecureEdgeTerminationPolicy: Redirect
 
+  # Every operator waits for an approval before it takes a newer version. Argo CD before 3.5
+  # calls that `Progressing`, also when nobody wants the newer version.
+  resourceHealthChecks:
+    - group: operators.coreos.com
+      kind: Subscription
+      check: |
+        local failed = {CatalogSourcesUnhealthy = true, InstallPlanFailed = true, ResolutionFailed = true}
+        local status, waits = obj.status or {}, false
+        for _, one in ipairs(status.conditions or {}) do
+          if one.type == "InstallPlanPending" and one.status == "True" and one.reason == "RequiresApproval" then
+            waits = true
+          end
+          if failed[one.type] and one.status == "True" then
+            return {status = "Degraded", message = one.type .. ": " .. (one.message or "")}
+          end
+        end
+        if status.state == "UpgradeFailed" then
+          return {status = "Degraded", message = "The upgrade failed."}
+        end
+        if status.installedCSV == nil then
+          return {status = "Progressing", message = "The operator is not installed yet."}
+        end
+        if waits then
+          return {status = "Healthy", message = status.installedCSV .. " is installed. " .. (status.currentCSV or "A newer one") .. " waits for its approval."}
+        end
+        if status.state == "AtLatestKnown" then
+          return {status = "Healthy", message = status.installedCSV .. " is installed."}
+        end
+        return {status = "Progressing", message = "The state is " .. (status.state or "not known yet") .. "."}
+
   sso:
     provider: dex
 

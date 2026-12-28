@@ -22,9 +22,12 @@
 - With `prune: true`, a file that is missing deletes its object. A namespace takes
   everything in it along, also virtual machines and volumes. Use `Prune=false` and
   `Delete=false` there.
-- Health checks exist for a Subscription and a CRD, not for a CSV or an InstallPlan. A
-  Subscription with `UpgradePending`, `Manual` and an installed CSV is healthy. So sync
-  waves do not wait for the CRDs of an operator.
+- Health checks exist for a Subscription and a CRD, not for a CSV or an InstallPlan. So
+  sync waves do not wait for the CRDs of an operator.
+- Before Argo CD 3.5, a Subscription with `Manual` is `Progressing` for as long as a newer
+  version waits for its approval, so for ever, and with it each Application that has one
+  (seen with 3.3.2). From 3.5.0 on it is healthy when a CSV is installed. For older ones,
+  the add-on `openshift-gitops` gives its own check in `spec.resourceHealthChecks`.
 - Hooks (`helm.sh/hook`, `argocd.argoproj.io/hook`) are handled in another way than
   normal objects, while `helm template` prints them as normal ones.
 - `ignoreDifferences` only hides a difference. A sync still writes the field, unless

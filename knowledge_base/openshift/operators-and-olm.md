@@ -24,7 +24,8 @@
 
 | Seen | Cause | What to do |
 | --- | --- | --- |
-| `ResolutionFailed` for about 5 minutes, also because of a catalog that you do not use (seen) | OLM asks every catalog for each namespace. | Wait up to 15 minutes, show the message, and only then look for a mistake. |
+| `ResolutionFailed` with `error using catalogsource` for 5 minutes and more, also because of a catalog that you do not use (seen) | OLM asks every catalog for each namespace. The images of the three catalogs of 4.22 have 600 MB together and come straight from the registry, by tag. | Look at the pods in `openshift-marketplace`. On a slow line, wait. |
+| `ResolutionFailed` with another text | It often goes away by itself. | Wait up to 15 minutes, and only then look for a mistake. |
 | No CSV, `attenuated service account query failed` | Two OperatorGroups in one namespace | Exactly one |
 | `BundleUnpackFailed` | An image cannot be pulled. The Job is in the namespace of the CatalogSource. | Login or mirror |
 | The pod of an own `CatalogSource` is refused (seen) | Pod security | `grpcPodConfig.securityContextConfig: restricted`, then wait for `lastObservedState: READY` |

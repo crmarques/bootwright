@@ -71,6 +71,10 @@ changes `channel` and `startingCSV` in Git and then approves the new plan (READM
   exactly one of `catalog` and `catalogInput`. Each input that it names MUST be a value
   input of the add-on (`input.invalid`).
 
+- **OPENSHIFT-157** An Argo CD that an add-on installs MUST call a Subscription healthy
+  while its CSV is installed and only a newer version waits for its approval. Argo CD
+  before 3.5 calls this `Progressing` for ever, and then no hand-over ends.
+
 ### The approval
 
 - **OPENSHIFT-147** The program MUST approve only the InstallPlan that the Subscription
@@ -94,8 +98,9 @@ changes `channel` and `startingCSV` in Git and then approves the new plan (READM
   row that differs. The program never approves another plan, also not for a later
   version.
 - **OPENSHIFT-150** While no plan exists, the program MUST wait and show the message of
-  the Subscription. A catalog needs some minutes at first, so `ResolutionFailed` ends
-  the call only after 15 minutes (`openshift.not-approved`).
+  the Subscription. As long as a catalog gives no answer, it only names the catalog and
+  how to see why: a slow line can need long for its image. Else `ResolutionFailed` ends
+  the call after 15 minutes (`openshift.not-approved`).
 
 ### The end
 
