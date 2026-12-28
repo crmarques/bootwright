@@ -180,6 +180,9 @@ spec:
 - **ARGOCD-31** When the time limit passes, `activate` MUST name each Application that
   is not ready, with its conditions and the message of its last operation
   (`handover.not-ready`).
+- **ARGOCD-36** While `create` or `activate` waits and the application controller has no
+  pod that is ready, the step and the error MUST name the pod and the reason that the
+  cluster gives. Without this program Argo CD compares nothing.
 
 ### Remove
 

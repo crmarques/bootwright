@@ -54,6 +54,7 @@ class FakeCluster(Cluster):
     def __init__(self, folder, key, cert):
         super().__init__(folder, key, cert)
         self.kinds[API] = [("applications", "Application", True), ("appprojects", "AppProject", True)]
+        self.kinds["v1"].append(("pods", "Pod", True))
         self.kinds["apps/v1"] = [("statefulsets", "StatefulSet", True), ("deployments", "Deployment", True)]
         self.kinds["authorization.k8s.io/v1"] = [("subjectaccessreviews", "SubjectAccessReview", False)]
         self.owners, self.rights, self.reviews = {}, lambda attributes: True, []

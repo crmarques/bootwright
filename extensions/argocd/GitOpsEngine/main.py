@@ -255,9 +255,50 @@ def _right(attributes):
     return "%s %s in %s" % (attributes["verb"], resource, attributes["namespace"])
 
 
-def _service_account(cluster, namespace):
+def _controllers(cluster, namespace):
+    """The program of Argo CD that compares and applies."""
     label = {"app.kubernetes.io/component": "application-controller"}
-    found = [one for kind in ("StatefulSet", "Deployment") for one in cluster.list("apps/v1", kind, namespace, label)]
+    return [one for kind in ("StatefulSet", "Deployment") for one in cluster.list("apps/v1", kind, namespace, label)]
+
+
+def _halted(cluster, namespace):
+    """The end of a sentence about waiting: why no pod of this program is ready (ARGOCD-36)."""
+    found = []
+    try:
+        for controller in _controllers(cluster, namespace):
+            label = kube.field(controller, "spec.selector.matchLabels")
+            if not label or (kube.field(controller, "status.readyReplicas") or 0) >= (kube.field(controller, "spec.replicas") or 1):
+                continue
+            pods = [pod for pod in cluster.list("v1", "Pod", namespace, label)
+                    if kube.field(pod, "status.phase") not in ("Succeeded", "Failed")]
+            found += ["; `%s` is not ready: %s" % (pod["metadata"]["name"], _why(pod.get("status") or {}))
+                      for pod in pods if not _ready(pod)]
+            if not pods:
+                found.append("; `%s` has no pod" % controller["metadata"]["name"])
+    except Failure:
+        return ""  # it is only the reason of a wait that goes on
+    return "".join(found)
+
+
+def _ready(pod):
+    return any(one["type"] == "Ready" and one["status"] == "True" for one in kube.field(pod, "status.conditions") or [])
+
+
+def _why(status):
+    """What the cluster says about a pod that is not ready. The first program that does not start holds up the others."""
+    conditions = {one["type"]: one for one in status.get("conditions") or []}
+    if conditions.get("PodScheduled", {}).get("status") == "False":
+        return conditions["PodScheduled"].get("message") or "it has no node"
+    for one in (status.get("initContainerStatuses") or []) + (status.get("containerStatuses") or []):
+        state = one.get("state") or {}
+        stopped = state.get("waiting") or state.get("terminated")
+        if stopped and stopped.get("exitCode") != 0:
+            return ": ".join(text for text in (stopped.get("reason"), stopped.get("message")) if text)
+    return conditions.get("Ready", {}).get("message") or status.get("phase", "it is new")
+
+
+def _service_account(cluster, namespace):
+    found = _controllers(cluster, namespace)
     if len(found) != 1:
         raise Failure("engine.no-rights", "`%s` has %d application controllers of Argo CD, not one. So nothing proves their "
                       "rights." % (namespace, len(found)))
@@ -317,7 +358,7 @@ def _wait_until_compared(call, cluster, namespace, held):
             elif _ask(cluster, one, "hard"):
                 asked[name] = time.monotonic()
         if open_:
-            raise wait.NotYet("%d of %d are open, for example `%s`" % (len(open_), len(held), open_[0]))
+            raise wait.NotYet("%d of %d are open, for example `%s`%s" % (len(open_), len(held), open_[0], _halted(cluster, namespace)))
         return True
 
     wait.until(call, "Argo CD has compared each Application", look, every=EVERY, passes=(kube.Unavailable,),
@@ -376,7 +417,7 @@ def _wait_until_ready(call, cluster, namespace, roots, prepared, objects):
         if not open_:
             open_.extend(_not_taken_over(cluster, live, objects))
         if open_:
-            raise wait.NotYet("not ready: %s" % ", ".join(one.partition(":")[0] for one in open_))
+            raise wait.NotYet("not ready: %s%s" % (", ".join(one.partition(":")[0] for one in open_), _halted(cluster, namespace)))
         return live
 
     try:

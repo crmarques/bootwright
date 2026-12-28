@@ -113,7 +113,8 @@ class Case(unittest.TestCase):
         self.client = mock.patch.object(run, "command", self.api.client)
         self.client.start()
         self.addCleanup(self.client.stop)
-        self.api.put({"apiVersion": "apps/v1", "kind": "StatefulSet", "spec": {"template": {"spec": {"serviceAccountName": "argo"}}},
+        self.api.put({"apiVersion": "apps/v1", "kind": "StatefulSet", "spec": {"selector": {"matchLabels": {"app": "c"}},
+                                                                               "template": {"spec": {"serviceAccountName": "argo"}}},
                       "metadata": {"name": "c", "namespace": SPACE, "labels": {"app.kubernetes.io/component": "application-controller"}}})
 
         self.content = {
@@ -327,6 +328,56 @@ class Create(Case):
         self.do("create")
         self.argo.stopped = True
         self.refused("engine.cannot-read", "create", limit=1)
+
+    # Proves: ARGOCD-36
+    def test_argo_does_not_run(self):
+        self.argo.stopped = True
+
+        def says(wanted, operation="create", **status):
+            pod = thing("Pod", "c-0", version="v1", namespace=SPACE, labels={"app": "c"})
+            self.api.put(dict(pod, status=status))
+            code = {"create": "engine.cannot-read", "activate": "handover.not-ready"}[operation]
+            self.assertIn(wanted, self.refused(code, operation, limit=0.2).message + "|")
+
+        waiting = {"type": "Ready", "status": "False", "message": "containers with unready status: [c]"}
+        state = lambda **one: {"name": "c", "ready": False, "state": one}
+        self.assertIn("; `c` has no pod", self.refused("engine.cannot-read", "create", limit=0.2).message)
+        says("; `c-0` is not ready: 0/1 nodes are available: 1 Insufficient memory.", phase="Pending", conditions=[
+            {"type": "PodScheduled", "status": "False", "reason": "Unschedulable", "message": "0/1 nodes are available: 1 Insufficient memory."}])
+        says("; `c-0` is not ready: ImagePullBackOff: Back-off", phase="Pending", conditions=[waiting],
+             initContainerStatuses=[state(waiting={"reason": "ImagePullBackOff", "message": "Back-off"})],
+             containerStatuses=[state(waiting={"reason": "PodInitializing"})])
+        says("; `c-0` is not ready: OOMKilled|", phase="Running", conditions=[waiting],
+             initContainerStatuses=[state(terminated={"reason": "Completed", "exitCode": 0})],
+             containerStatuses=[state(terminated={"reason": "OOMKilled", "exitCode": 137})])
+        says("; `c-0` is not ready: containers with unready status: [c]", phase="Running", conditions=[waiting],
+             containerStatuses=[state(running={})])
+        says("; `c` has no pod", phase="Failed", reason="Evicted")
+        second = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "c-1", "namespace": SPACE, "labels": {"app": "c"}},
+                  "status": {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}]}}
+        self.api.put(second)
+        said = self.refused("engine.cannot-read", "create", limit=0.2).message
+        self.assertNotIn("c-1", said)  # this one works
+        del self.api.objects[self.api.path(second)]
+
+        self.argo.stopped = False
+        self.assertEqual([], self.hold())
+        self.push_engine_files()
+        self.argo.stopped = True
+        says("; `c-0` is not ready: Pending", "activate", phase="Pending")
+        controller = self.one("StatefulSet", "c", "apps/v1")
+        controller["status"] = {"readyReplicas": 1}
+        says("not ready: root, storage-operator, shop-web, team|", "activate", phase="Pending")
+        del controller["status"]
+        # When it cannot be read, the wait goes on without the reason.
+        real = kube.Cluster.list
+        for error in (kube.Refused("no", "Forbidden", ""), NoAnswer("no login"), Failure("calls.time-limit", "the client was silent")):
+            def no_pods(cluster, version, kind, *more, error=error, **words):
+                if kind == "Pod":
+                    raise error
+                return real(cluster, version, kind, *more, **words)
+            with mock.patch.object(kube.Cluster, "list", no_pods):
+                says("not ready: root, storage-operator, shop-web, team|", "activate", phase="Pending")
 
     # Proves: ENGINE-65
     def test_an_error_that_goes_away(self):
