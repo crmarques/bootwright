@@ -320,3 +320,42 @@ func TestAnUnfinishedWorkloadHasOtherContent(t *testing.T) {
 		t.Errorf("it ends with %s %s, and the content is on %q", r.Error, r.failures(), w.runs())
 	}
 }
+
+const settings = "AddonBinding/settings on ClusterGroup/pair"
+
+var product = kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "product"} // that a product makes on each cluster
+
+// onProduct gives a second workload, whose content also changes the Namespace of the product.
+func onProduct() map[string]string {
+	more := settingsOn("pair")
+	const file, step = "addons/settings/addon.yaml", "    - name: place\n      k8s:\n"
+	more[file] = strings.Replace(more[file], step, step+"        existing:\n          - apiVersion: v1\n            kind: Namespace\n            name: product\n\n", 1)
+	more["addons/settings/k8s/place/place.yaml"] += "\n---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: product\n  labels:\n    demo: \"yes\"\n"
+	return more
+}
+
+// products builds the clusters, and the product makes its Namespace on each.
+func (w *world) products() {
+	w.Helper()
+	w.build(hub, west)
+	for _, cluster := range []string{"hub", "west"} {
+		w.Arrive(cluster)
+		w.APIs[cluster].Put(kube.Object{"apiVersion": "v1", "kind": "Namespace", "metadata": in{"name": "product"}})
+	}
+}
+
+// A product makes its Namespace again. `destroy` never removes that one, so it goes on.
+//
+// Proves: GROUPS-12
+func TestAProductMakesItsObjectAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, onProduct())
+	w.products()
+	w.build()
+	w.anew("hub", product)
+	w.removed(settings, moving, joined, engineOnHub)
+	if w.APIs["hub"].Get(product) == nil || w.APIs["hub"].Get(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "settings"}) != nil {
+		t.Errorf("the cluster has %q", w.APIs["hub"].Names())
+	}
+}

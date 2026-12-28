@@ -234,11 +234,14 @@ func (t *try) remade(ctx context.Context, run *addon.Run) error {
 	primary := t.Run.Primary().ID()
 	e := fail.New("groups.primary", "What %s has of this workload is not what its record names.", primary)
 	for _, o := range last.Objects {
+		if o.Existing || isSecret(t.Run, o) { // it stays, or is not from Git
+			continue
+		}
 		there, err := addon.Follow(ctx, o, primary, run.Cluster)
 		if err != nil {
 			return err
 		}
-		if !isSecret(t.Run, o) && there.UID != "" && there.UID != o.UID {
+		if there.UID != "" && there.UID != o.UID {
 			e.Detail = append(e.Detail, there.Title()+" has another UID")
 		}
 	}
