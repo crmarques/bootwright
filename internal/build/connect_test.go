@@ -347,6 +347,39 @@ func TestATryThatEndedBeforeTheLoss(t *testing.T) {
 	w.connected()
 }
 
+// `destroy` of an add-on was cut before its first effect, so the add-on is complete after all. What it uses was lost meanwhile
+// and is built again, so it is connected too. Without that loss, nothing happens to it.
+//
+// Proves: BUILD-18, BUILD-19, BUILD-21, BUILD-22
+func TestACompleteRunUsesANewThing(t *testing.T) {
+	t.Parallel()
+	for name, lost := range map[string]bool{"it is new": true, "it is the same": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.build()
+			before := w.record(probeOnWest)
+			cut := before
+			cut.State, cut.Destroying = store.Working, true
+			w.Write(func(writer *store.Writer) error { return writer.Put(cut) })
+			if lost {
+				w.loseStorage()
+			}
+			w.build("ObjectUser/user", storageOnWest)
+			if says := w.run(t.Context(), "plan").action(probeOnWest); (says != "complete") != lost {
+				t.Errorf("`plan` says %s", says)
+			}
+			w.fresh("calls")
+			w.build()
+			w.connected()
+			after := w.record(probeOnWest)
+			if again := slices.Contains(w.called(probeOnWest), probeOnWest+" program"); after.State != store.Done || again != lost || (after.Made != before.Made) != lost {
+				t.Errorf("its program runs: %v, and the record was %+v\nand is %+v", again, before, after)
+			}
+		})
+	}
+}
+
 // People changed Git after the hand-over, and nobody captured it. The program of an add-on works with the values of the
 // input, so connecting it now would take the change back.
 //

@@ -105,6 +105,9 @@ func (t *try) build(ctx context.Context) error {
 		return t.connect(ctx)
 	}
 	err := t.failed(ctx, t.work(ctx))
+	if err == nil && t.Action == plan.Connect { // it was complete, and what it uses is new
+		return t.connect(ctx)
+	}
 	if err != nil {
 		for _, note := range t.held {
 			t.Show.Note(note)
@@ -169,7 +172,7 @@ func (t *try) work(ctx context.Context) error {
 	if err := t.stands(ctx); err != nil {
 		return err
 	}
-	return t.done()
+	return t.done(false)
 }
 
 // stands proves the end of a flow (BUILD-12).
@@ -190,9 +193,13 @@ func (t *try) stands(ctx context.Context) error {
 	return nil
 }
 
-func (t *try) done() error {
+// done writes the end of a try. One that was found complete keeps what it used, because that can be another one by now.
+func (t *try) done(found bool) error {
 	return t.change(t.ID, func(r *store.Record) {
-		r.State, r.Destroying, r.Error, r.Ended, r.Log, r.Uses = store.Done, false, nil, now(), t.log, t.uses()
+		r.State, r.Destroying, r.Error, r.Ended, r.Log = store.Done, false, nil, now(), t.log
+		if !found {
+			r.Uses = t.uses()
+		}
 		if t.Action == plan.Connect { // what uses this one follows
 			r.Made, r.Needs = made(), t.Needs
 		}
@@ -231,7 +238,9 @@ func (t *try) look(ctx context.Context) error {
 	}
 	why := t.unfinished(earlier, found)
 	if why == nil {
-		t.Action, t.Loses = plan.Complete, nil
+		if t.Loses = nil; t.renewed() == nil { // else it does not only get its record
+			t.Action = plan.Complete
+		}
 		return nil
 	}
 	lost, err := t.goes(ctx, earlier)
@@ -336,6 +345,15 @@ func (t *try) left(ctx context.Context) (*call.Result, error) {
 	return found, err
 }
 
+// renewed gives what a complete unit uses that is another one by now, so that it has to be connected (BUILD-21).
+func (t *try) renewed() []string {
+	records := t.known()
+	r := records[t.ID]
+	r.Done = true
+	records[t.ID] = r
+	return plan.Connects(records, t.model)[t.ID]
+}
+
 // again handles what an earlier try left: it is finished after all (BUILD-19), or its removal makes room (BUILD-15).
 func (t *try) again(ctx context.Context) (finished bool, err error) {
 	earlier, err := t.earlier(ctx)
@@ -358,7 +376,10 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 			}
 		}
 		if err == nil {
-			err = t.done()
+			err = t.done(true)
+		}
+		if t.New = t.renewed(); err == nil && t.New != nil {
+			t.Action = plan.Connect
 		}
 		return true, err
 	}

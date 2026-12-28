@@ -18,7 +18,7 @@ import (
 func (t *try) connect(ctx context.Context) error {
 	err := t.links(ctx)
 	if err == nil {
-		return t.done()
+		return t.done(false)
 	}
 	if ctx.Err() != nil {
 		return err

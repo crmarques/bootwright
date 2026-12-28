@@ -321,6 +321,29 @@ func TestAnUnfinishedWorkloadHasOtherContent(t *testing.T) {
 	}
 }
 
+// `destroy` of both clusters fails at one of them, and `apply` builds that one again. The workload is complete after all, and the
+// new member gets its Secrets in the same command.
+//
+// Proves: BUILD-19, BUILD-21, GROUPS-7
+func TestAMemberIsNewForACompleteWorkload(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build()
+	w.disturb(rule{Unit: west, Operation: "remove", At: "begin", Do: "fail", Always: true})
+	w.run(t.Context(), "destroy", hub, west)
+	w.disturb()
+	if r := w.record(moving); !r.Destroying || w.record(hub).Unit == "" {
+		t.Fatalf("the record is %+v", r)
+	}
+	w.build()
+	w.inGit("hub", "west")
+	w.fresh("calls")
+	if w.build(); len(w.lines("calls")) > 0 {
+		t.Errorf("the next `apply` makes calls: %q", w.lines("calls"))
+	}
+}
+
 const settings = "AddonBinding/settings on ClusterGroup/pair"
 
 var product = kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "product"} // that a product makes on each cluster
