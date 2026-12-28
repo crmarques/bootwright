@@ -174,6 +174,9 @@ func (t *try) behind(ctx context.Context, o *input.Object) error {
 		if t.instead(o, copied, err); broken != nil || copied.Commit == "" {
 			return broken
 		}
+		if late, err := isLate(ctx, copied, copies); err != nil || late { // it does not say what the input lacks
+			return err
+		}
 		commit = copied.Commit
 	} else if err := t.restored(ctx, o, copied, copies, commit); err != nil {
 		return err
@@ -264,6 +267,15 @@ func (t *try) asks(o *input.Object) bool {
 	return len(password) > 0 && (ofOthers(t.model, o) || t.Builder.done(server.ID()))
 }
 
+// isLate says whether the input has a commit that this copy never got, as after a history that was written again.
+func isLate(ctx context.Context, copied store.Copy, copies *git.Repo) (bool, error) {
+	if copied.Input == "" {
+		return false, nil
+	}
+	follows, err := copies.Follows(ctx, copied.Commit, copied.Input)
+	return !follows, err
+}
+
 // older refuses to make a repository again when the build would take back what people changed in Git, or what a run has that
 // stands (COPIES-8). It gives the copy that it looked at. late says that the input has a commit that this copy never got.
 func (t *try) older(ctx context.Context, o *input.Object) (copied store.Copy, late bool, err error) {
@@ -293,10 +305,8 @@ func (t *try) older(ctx context.Context, o *input.Object) (copied store.Copy, la
 	if copied.Commit == copied.Input {
 		return copied, false, nil
 	}
-	if copied.Input != "" {
-		if follows, err := copies.Follows(ctx, copied.Commit, copied.Input); err != nil || !follows {
-			return copied, true, err
-		}
+	if late, err := isLate(ctx, copied, copies); err != nil || late {
+		return copied, late, err
 	}
 	files, err := t.Context.CopyFiles(ctx, copied.Commit)
 	if err != nil {

@@ -247,6 +247,33 @@ func TestAnOldServerIsRight(t *testing.T) {
 	}
 }
 
+// The history of the branch was written again, and `capture` took it. So the copy stays at the old one, and says nothing
+// about what the input lacks when the server is silent.
+//
+// Proves: GIT-89, COPIES-2, COPIES-9
+func TestACopyThatIsOlderThanTheInput(t *testing.T) {
+	t.Parallel()
+	w := needsStorage(t)
+	bare := w.path("git/platform/base.git")
+	old := w.theTip("platform/base")
+	buildtest.Git(w, bare, "update-ref", "refs/heads/main", buildtest.Git(w, bare, "commit-tree", "-m", "theirs", "main^{tree}"))
+	_, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	if copied := w.theCopy("base"); copied.Commit != old || copied.Input != w.theTip("platform/base") {
+		t.Fatalf("the copy is %+v", copied)
+	}
+	w.silent("platform/base")
+	w.loseStorage()
+	if notes := w.notes("git.behind"); len(notes) > 0 {
+		t.Error("`plan` says", notes)
+	}
+	built, err := w.apply(t.Context())
+	w.Must(err)
+	if !slices.Contains(built, cacheOnWest) {
+		t.Error("it is not connected:", built)
+	}
+}
+
 // Only the engine is connected again, and nothing would push the content once more. The engine would wait for it.
 //
 // Proves: GIT-91, ENGINE-66
