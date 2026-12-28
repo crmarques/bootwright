@@ -32,6 +32,7 @@ type try struct {
 	cleans       bool            // it is an earlier try, whose removal makes room for the next one
 	repeated     bool            // and the next one has the same input
 	spares       bool            // of a workload, only the primary counts now: another member that does not answer is left out
+	asRecorded   bool            // it goes, so of a workload only what has the UID of the record counts
 	held         fail.List       // notes that only count when this try does not end well
 	group        string          // of an engine: the group for whose root `read` and `remove` look, also on another member than the primary
 }

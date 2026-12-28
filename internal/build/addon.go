@@ -214,10 +214,42 @@ func (t *try) theirs(ctx context.Context) ([]string, error) {
 	if err == nil {
 		err = run.Removable()
 	}
+	if err == nil {
+		err = t.remade(ctx, run)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return run.Losses(ctx)
+}
+
+// remade refuses to remove a workload of Git whose content has other UIDs on the primary than in the record: a person moved it
+// away and back, or the engine made it again. Else it would stay there unseen (GROUPS-12). For `apply`, that alone is no work,
+// so the record gets a note that connects the workload.
+func (t *try) remade(ctx context.Context, run *addon.Run) error {
+	last, _ := t.record(t.ID)
+	if !owned(last) {
+		return nil
+	}
+	primary := t.Run.Primary().ID()
+	e := fail.New("groups.primary", "What %s has of this workload is not what its record names.", primary)
+	for _, o := range last.Objects {
+		there, err := addon.Follow(ctx, o, primary, run.Cluster)
+		if err != nil {
+			return err
+		}
+		if !isSecret(t.Run, o) && there.UID != "" && there.UID != o.UID {
+			e.Detail = append(e.Detail, there.Title()+" has another UID")
+		}
+	}
+	if e.Detail == nil {
+		return nil
+	}
+	e.Object, e.Next = t.ID, "Run `bootwright apply`. It connects the workload again, and the record gets these objects. Then repeat this command."
+	return errors.Join(e, t.change(t.ID, func(r *store.Record) {
+		r.Uses = maps.Clone(r.Uses)
+		r.Uses[primary] = ""
+	}))
 }
 
 // resolved gives a run with its values and the facts that it can use.
@@ -318,14 +350,12 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 }
 
 // last gives the last record of a run. What a workload had on a cluster that was lost, or built again since, went with it. The
-// content that Git owns is on the primary of now, with the UIDs that it has there (GROUPS-12). For what the run still has on a
-// cluster that is no member any more, it gets this cluster too. What is on a cluster that was left out does not count.
+// content that Git owns is on the primary of now, with the UIDs that it has there, but not for a removal (GROUPS-12). For what
+// the run still has on a cluster that is no member any more, it gets this cluster too. What is on a cluster that was left out
+// does not count.
 func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (store.Record, error) {
 	last, _ := t.record(t.ID)
 	all, primary := []store.Object{}, t.Run.Primary().ID()
-	secret := func(o store.Object) bool {
-		return slices.ContainsFunc(t.Run.Addon.Flow, func(s *definition.Step) bool { return s.Name == o.Step && s.Secrets != nil })
-	}
 	for _, o := range last.Objects {
 		member := plan.Object(t.model, o.Cluster)
 		now, known := t.record(o.Cluster)
@@ -333,7 +363,7 @@ func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (stor
 		lost := (member == nil || member.Built()) && (!known || made != "" && made != now.Made)
 		switch {
 		case o.Cluster == "":
-		case owned(last) && !secret(o):
+		case owned(last) && !isSecret(t.Run, o) && !t.asRecorded:
 			var err error
 			if o, err = addon.Follow(ctx, o, primary, clusters[primary]); err != nil {
 				return last, err
@@ -361,6 +391,11 @@ func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (stor
 		clusters[o.Cluster] = c.api
 	}
 	return last, nil
+}
+
+// isSecret says whether an object is one of those that a workload has on each member (GROUPS-7).
+func isSecret(run *input.Run, o store.Object) bool {
+	return slices.ContainsFunc(run.Addon.Flow, func(s *definition.Step) bool { return s.Name == o.Step && s.Secrets != nil })
 }
 
 // agree refuses a workload that takes something which is not the same on each member (GROUPS-5). It never shows a secret.

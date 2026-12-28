@@ -1,6 +1,7 @@
 package build
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -167,5 +168,65 @@ func TestAClusterChangesItsGroup(t *testing.T) {
 	w.removed(engineOnHub) // the made-up engine says when a root stays
 	if on := w.roots(); !slices.Equal(on, []string{"west"}) {
 		t.Errorf("the root of the other group is on %q", on)
+	}
+}
+
+// The root was moved, and `capture` told the record so. The content stayed on the old primary, and has the UIDs of the record.
+// So it goes from there.
+//
+// Proves: GROUPS-10, GROUPS-12
+func TestDestroyTakesWhatTheRecordNames(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	more := map[string]string{"input-files/addons/joined.yaml": ""}
+	w.grouped(pair, more)
+	w.build()
+	puts, _ := w.carried("hub")
+	puts("west")
+	w.APIs["west"].Remove(space)
+	w.uproot("hub")
+	w.grouped(ofWest, more)
+	r := w.record(moving)
+	w.Write(func(writer *store.Writer) error { // as `capture` does it
+		commit, _, err := writer.Input(t.Context())
+		w.must(err)
+		_, err = writer.MarkCapture(t.Context(), commit, nil)
+		r.Known.Commit = commit
+		return errors.Join(err, writer.Put(r))
+	})
+	if r := w.run(t.Context(), "destroy", moving, engineOnWest); r.Error+r.failures() != "" || w.runs() != nil || w.record(moving).Unit != "" {
+		t.Errorf("it ends with %s %s, and the content is on %q", r.Error, r.failures(), w.runs())
+	}
+}
+
+// A person moved the workload away and back, and no `apply` ran since. `destroy` does not take away what its record does not
+// name, and says so. The next `apply` connects the workload, and then `destroy` takes everything.
+//
+// Proves: GROUPS-10, GROUPS-12, SAFETY-1
+func TestAWorkloadThatCameBackIsDestroyed(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, map[string]string{"input-files/addons/joined.yaml": ""})
+	w.build()
+	puts, leaves := w.carried("hub")
+	puts("west")
+	leaves()
+	puts, leaves = w.carried("west")
+	puts("hub")
+	leaves()
+	if r := w.run(t.Context(), "plan", moving); r.action(moving) != "skip" {
+		t.Errorf("`plan` finds work: %s", r.action(moving))
+	}
+	for range 2 {
+		w.fresh("effects")
+		r := w.run(t.Context(), "destroy", moving, engineOnHub)
+		if r.Code != "groups.primary" || !strings.Contains(r.Error, moving) || len(w.lines("effects")) > 0 || !slices.Equal(w.runs(), []string{"hub"}) || !slices.Equal(w.roots(), []string{"hub"}) {
+			t.Errorf("it ends with %s, and changes %q", r.Error, w.lines("effects"))
+		}
+	}
+	w.build()
+	w.inGit("hub", "west")
+	if r := w.run(t.Context(), "destroy", moving, engineOnHub); r.Error+r.failures() != "" || w.runs() != nil || w.member(moving) != nil || w.record(moving).Unit != "" {
+		t.Errorf("it ends with %s %s, and the content is on %q", r.Error, r.failures(), w.runs())
 	}
 }

@@ -86,6 +86,7 @@ func (b *Builder) away(ctx context.Context, g *plan.Removal) (*try, error) {
 		return nil, err
 	}
 	t := b.try(s, g.Unit)
+	t.asRecorded = true
 	for name := range r.Uses {
 		if strings.HasPrefix(name, "ClusterGroup/") {
 			t.group = name // ENGINE-77
