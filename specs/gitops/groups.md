@@ -144,24 +144,29 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   workload is refused when its root is on another member than this one (`groups.primary`),
   or when nobody has it and a member does not answer (`safety.unknown`). It looks again
   after its question was answered, as `apply` does (GROUPS-11).
-- **GROUPS-11** Once a workload was handed over, `plan` and `apply` MUST look for the root
-  of the group and the applications of its folder, when something that names the group has
-  work. They look once for each group, before the first effect, on each member that is
-  `done`, also on one that has left the group since. `apply` looks again after its question
-  was answered: when the result is another one, it ends, and nothing has changed yet.
+- **GROUPS-11** Before the first effect, `plan` and `apply` MUST look for the root of each
+  group with a workload and for the applications of its folder, when something that names
+  the group has work. `capture` looks always. They look once for each group, on each member
+  that is `done`, also on one that has left the group since. A root without our mark counts
+  as no answer. `apply` looks again after its question was answered: when the result is
+  another one, it ends, and nothing has changed yet.
 
   | They are on | Then the group |
   | --- | --- |
   | the primary alone | goes on. A member that does not answer is named. |
   | another member, or several | stops, and they are named (`groups.primary`). |
   | none, and one does not answer | stops (`safety.unknown`). |
-  | none, and all answered | goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give. Its engine then gets the root as at the hand-over. Else it stops (`groups.primary`). |
+  | none, and all answered | goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give, and no other member has one of them that the record does not name there. The engine of the primary then gets the root as at the hand-over. Else it stops (`groups.primary`). |
+
+  As long as Git owns no workload of the group, only the second row counts.
 
   When a group stops, the runs that name it and the engines of its members do not start:
-  also a silent primary holds up the engine of another member.
-  Everything else goes on.
+  also a silent primary holds up the engine of another member. `capture` names the group and
+  compares none of them. Everything else goes on.
 - **GROUPS-12** The content of a workload that Git owns MUST count as the same one on the
   primary of now: its objects there, with their UIDs, take the place of those in the record.
+  The engine with the root applies them, so they are ours. `destroy` removes only what has
+  the UID of the record (SAFETY-1).
 
 ## Diagnostics
 
@@ -169,7 +174,7 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
 | --- | --- | --- |
 | `groups.invalid` | GROUPS-1, GROUPS-3 | Correct the named field. |
 | `groups.differs` | GROUPS-5 | Give the named members the same value, or give the input a value of its own. |
-| `groups.primary` | GROUPS-10, GROUPS-11 | Name in `primaryRef` the member that has the root. When several have it, delete the root and its applications on the wrong one. When none has it, finish the change to the primary with the tools of the vendor. When a workload is lost together with its data, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. |
+| `groups.primary` | GROUPS-10, GROUPS-11 | Name in `primaryRef` the member that has the root. When several have it, delete the root and its applications on the wrong one. When none has it, finish the change to the primary with the tools of the vendor. Only when no member runs a workload any more, and its data is lost too, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. |
 
 ## Kinds
 
