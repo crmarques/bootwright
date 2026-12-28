@@ -824,7 +824,7 @@ func TestWhichCommandsBecomeRoot(t *testing.T) {
 		return errors.New("stop")
 	}
 	for line, want := range map[string]bool{
-		"version": false, "explain --code cli.usage": false, "validate --repository " + b.repo: false, "controller check": false,
+		"version": false, "explain --code cli.usage": false, "validate --repository " + b.repo: false, "controller check": true,
 		"extension list": false, "addon list": false, "status --bad": false, "status --help": false,
 		"status": true, "validate": true, "addon list --context x": true, "controller install": true, "context list": true, "import --from a --repository b": true,
 	} {

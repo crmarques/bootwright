@@ -64,9 +64,10 @@ A `<unit>` is `<Kind>/<name>`, or `<binding>@<cluster>` for an add-on.
 
 ### Rights
 
-- **CLI-52** A command that reads or changes a context MUST run as `root`. When a
-  person starts it without that right, Bootwright starts itself again through `sudo`
-  and passes only the arguments and the variables of CLI-38.
+- **CLI-52** A command that reads or changes a context, or looks into the folder of the
+  contexts as `controller check` does, MUST run as `root`. When a person starts it
+  without that right, Bootwright starts itself again through `sudo` and passes only the
+  arguments and the variables of CLI-38.
 - **CLI-38** An outside connection from the controller MUST use the proxy variables
   `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` of the environment for a command without
   a context, and the `EgressProfile` of the controller's `Machine` for one with a

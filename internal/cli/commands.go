@@ -162,7 +162,7 @@ func commands() []*command {
 
 		{name: "controller install", run: controllerInstall, needs: rootOnly, asks: forYes,
 			does: "Prepares this host: missing packages and the folder for contexts."},
-		{name: "controller check", run: controllerCheck, does: "Says for each point of this host whether it is ready."},
+		{name: "controller check", run: controllerCheck, needs: rootOnly, does: "Says for each point of this host whether it is ready."},
 		{name: "controller uninstall", run: controllerUninstall, needs: rootOnly, asks: forYes,
 			does: "Removes the folders of Bootwright from this host.", more: "It refuses while a context exists."},
 
