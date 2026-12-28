@@ -1,10 +1,13 @@
 package plan
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 )
 
@@ -236,6 +239,110 @@ func TestAFailedWorkloadWithAnotherPrimary(t *testing.T) {
 	if other := Find(grouped(t, [3]string{"addons/moving.yaml", "repositoryRef: shared", "repositoryRef: base"}), moving); now.Was(before, true) != now || other.Was(before, true) == other {
 		t.Error("another difference than the primary counts also when Git owns it")
 	}
+}
+
+// Where the root of a group is decides what goes with a cluster, and what must be gone before a workload.
+//
+// Proves: GROUPS-10, DESTROY-81, DESTROY-82, DESTROY-83, DESTROY-84, DESTROY-86, DESTROY-90
+func TestWhatDestroyTakesOfAGroup(t *testing.T) {
+	const first, second = "KubernetesCluster/hub", "KubernetesCluster/west"
+	m := grouped(t, [3]string{"machines/cloud.yaml", "hostClusterRef: hub\n\n    requires:\n      - volumes\n", "hostClusterRef: other\n"})
+	records, old := built(t, m)
+	all := slices.Sorted(maps.Keys(records))
+	asked := 0
+	remove := func(on []string, ids ...string) ([]*Removal, error) {
+		asked = 0
+		return Remove(records, ids, old, func(string) ([]string, error) { asked++; return on, nil })
+	}
+	refused := func(want string, on []string, ids ...string) {
+		t.Helper()
+		if _, err := remove(on, ids...); fail.Code(err) != want || fail.All(err)[0].Next == "" {
+			t.Errorf("%v with the root on %v: %v", ids, on, err)
+		}
+	}
+	// goes checks one unit: what it goes with, and which ones are gone before it.
+	goes := func(on []string, ids []string, unit, with string, before ...string) {
+		t.Helper()
+		gone, err := remove(on, ids...)
+		at := func(id string) int { return slices.IndexFunc(gone, func(g *Removal) bool { return g.ID == id }) }
+		if err != nil || at(unit) < 0 {
+			t.Fatalf("%v with the root on %v: %v", ids, on, err)
+		}
+		if got := strings.Join(gone[at(unit)].With, " "); got != with {
+			t.Errorf("%s goes with `%s`", unit, got)
+		}
+		for _, id := range before {
+			if at(id) < 0 || at(id) > at(unit) || gone[at(id)].With != nil {
+				t.Errorf("%s is not removed before %s", id, unit)
+			}
+		}
+	}
+	// The root is on the primary, so the workload goes with this cluster. The other member has Secrets of it, which need a call.
+	goes([]string{first}, []string{"Machine/hub-01"}, moving, "", engine+hub)
+	goes([]string{first}, []string{"Machine/hub-01"}, first, "", moving)
+	refused("destroy.member", []string{first}, second)
+	if _, err := remove([]string{first}, second); !strings.Contains(fmt.Sprint(err), "it is a member of ClusterGroup/pair, and "+moving+" stays") || !strings.Contains(fail.All(err)[0].Next, "`primaryRef`") {
+		t.Errorf("nobody says how the cluster leaves the group: %v", err)
+	}
+	refused("destroy.in-git", []string{first}, moving)
+	goes([]string{first}, []string{moving, engine + hub}, moving, "", engine+hub)
+	// It is on another member than the record says.
+	refused("destroy.member", []string{second}, first)
+	refused("groups.primary", []string{second}, second)
+	refused("groups.primary", []string{second}, moving, engine+hub, engine+west)
+	refused("destroy.member", []string{first, second}, first)
+	refused("groups.primary", []string{first, second}, moving, engine+hub, engine+west)
+	// Nobody has it. So nothing brings the content back, which is still on the primary.
+	goes(nil, []string{moving}, moving, "")
+	goes(nil, []string{first}, moving, "")
+	refused("destroy.member", nil, second)
+	// Everything goes, and nobody is asked.
+	goes([]string{second}, all, moving, first+" "+second)
+	if asked > 0 {
+		t.Error("it looks for the root although everything goes")
+	}
+	change(records, moving, func(r *Record) { r.On = []string{first, "KubernetesCluster/other"} }) // one that has left the group, and that others run
+	goes([]string{first}, all, moving, "")
+	if _, err := Remove(records, []string{first}, old, func(string) ([]string, error) { return nil, fail.New("safety.unknown", "silent") }); fail.Code(err) != "safety.unknown" {
+		t.Errorf("a member is silent: %v", err)
+	}
+
+	names := func(gone []*Removal, _ []string) (all []string) {
+		for _, g := range gone {
+			all = append(all, g.ID)
+		}
+		return all
+	}
+	if slices.Contains(names(Forget(records, []string{first}, old)), moving) || !slices.Contains(names(Forget(records, []string{first, second}, old)), moving) {
+		t.Error("`forget` takes a workload only with all members")
+	}
+	change(records, moving, func(r *Record) { r.On, r.HandedOver = nil, false })
+	change(records, forge, func(r *Record) { r.HandedOver = false })
+	refused("destroy.member", nil, second) // it has Secrets there
+	goes(nil, []string{first}, moving, "")
+	if asked > 0 {
+		t.Error("it looks for the root of what Git does not own")
+	}
+
+	// The primary is forgotten. When the other member goes too, nothing is left of the workload.
+	records, old = built(t, m)
+	for _, g := range names(Forget(records, []string{"Machine/hub-01"}, old)) {
+		delete(records, g)
+	}
+	if _, known := records[moving]; !known {
+		t.Fatal("the record of the workload is gone")
+	}
+	goes(nil, []string{second}, moving, second)
+	refused("groups.primary", []string{second}, moving, engine+west)
+
+	// Others run one member. So the workload is taken away there, and its root must be gone before.
+	const theirs = "apiVersion: bootwright.io/v1alpha1\nkind: KubernetesCluster\nmetadata:\n  name: west\nspec:\n  managed: false\n  extension: demo\n" +
+		"  version: \"1.0\"\n  kubeconfigRef: other-login\n"
+	records, old = built(t, grouped(t, [3]string{"clusters/west.yaml", "", theirs}, [3]string{"machines/west-01.yaml"}, [3]string{"machines/west-02.yaml"}))
+	records[second] = Record{Done: true, Commit: "first", Made: second}
+	all = slices.Sorted(maps.Keys(records))
+	goes([]string{first}, all, moving, "", engine+hub)
+	refused("groups.primary", []string{second}, all...)
 }
 
 // The engine of a workload is lost, or its Git server. Git owns it on, but it goes through the hand-over once more. So its

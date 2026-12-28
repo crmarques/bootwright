@@ -176,6 +176,14 @@ func forget(s *session) error {
 		fmt.Fprintf(s.err, "\nBootwright cannot read the input from which these units were built, so it does not know whether they stand in one of them: %s."+
 			" Name them too when they are gone.\n", strings.Join(shortNames(unknown), ", "))
 	}
+	for _, unit := range slices.Sorted(maps.Keys(records)) { // GROUPS-10
+		goes := func(id string) bool {
+			return slices.ContainsFunc(gone, func(g *plan.Removal) bool { return g.ID == id })
+		}
+		if strings.Contains(unit, " on ClusterGroup/") && !records[unit].HandedOver.IsZero() && !goes(unit) && slices.ContainsFunc(records[unit].Needs, goes) {
+			fmt.Fprintf(s.err, "\nGit owns %s, so another member can still have it with its data. When it is lost too, name it as well.\n", short(unit))
+		}
+	}
 	var lost, names []string
 	for _, g := range gone {
 		names = append(names, short(g.ID))

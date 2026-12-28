@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
@@ -18,29 +19,27 @@ type Removal struct {
 	Behind []string // the units that must be gone before (DESTROY-82)
 }
 
+// Root gives the clusters that have the root of the group of a workload that Git owns.
+type Root func(id string) ([]string, error)
+
 // Remove gives the named units, what stands in them, and what cannot be without them there, each one behind those that must
 // be gone before.
-func Remove(records map[string]Record, ids []string, old Old) ([]*Removal, error) {
-	g := goes(records, ids, old, true)
-	r := removals{all: g.all, models: g.models}
+func Remove(records map[string]Record, ids []string, old Old, root Root) ([]*Removal, error) {
+	g := goes(records, ids, old, true, root)
+	r := removals{all: g.all, models: g.models, records: records}
 	var problems fail.List
 	for _, id := range slices.Sorted(maps.Keys(g.errors)) {
 		problems = append(problems, g.errors[id])
 	}
-	for _, id := range slices.Sorted(maps.Keys(g.places)) {
-		for _, member := range g.places[id] { // only a cluster can stay when something goes in which it stands
-			if g.all[id] == nil && g.all[member] != nil {
-				e := fail.New("destroy.member", "it is a member of %s, which stays", id)
-				e.Object = member
-				e.Next = "Take the machine out of the cluster with the tools of its vendor, then run `bootwright forget --name " + member +
-					"`. Or name the cluster too, when it shall go."
-				problems = append(problems, e)
-			}
+	for _, id := range slices.Sorted(maps.Keys(g.units)) {
+		if u := g.units[id]; g.all[id] == nil && u.Object != nil { // DESTROY-90
+			problems = append(problems, g.leaves(u)...)
 		}
 	}
 	if len(problems) > 0 {
 		return nil, problems.Err()
 	}
+	var before []string // the engines of workloads go before these, also when their cluster goes later
 	for id, one := range r.all {
 		one.With = r.holders(id)
 		if one.Object != nil {
@@ -53,15 +52,28 @@ func Remove(records map[string]Record, ids []string, old Old) ([]*Removal, error
 			}
 		}
 		if one.With == nil && (records[id].HandedOver || records[id].Offered) {
-			engine := r.engine(one.Target)
-			if engine == "" {
-				problems = append(problems, inGit(id, records[id].HandedOver))
+			on := []string{one.Target.StandsFor()[0].ID()}
+			if there, asked := g.roots[id]; asked { // GROUPS-10
+				if there != nil && !slices.Equal(there, on) {
+					problems = append(problems, elsewhere(one.Unit, there))
+					continue
+				}
+				on = there
 			}
-			one.Behind = append(one.Behind, engine)
+			for _, cluster := range on {
+				engine := r.engine(cluster)
+				if engine == "" {
+					problems = append(problems, inGit(id, records[id].HandedOver))
+				}
+				before, one.Behind = append(before, engine), append(one.Behind, engine)
+			}
 		}
 	}
 	if len(problems) > 0 {
 		return nil, problems.Err()
+	}
+	for _, engine := range before {
+		r.all[engine].With = nil
 	}
 	// An add-on that goes with its target uses what it names until the target is gone. So that waits for the target too,
 	// but not when the target itself stands on it.
@@ -98,15 +110,20 @@ type going struct {
 	models  map[string]*input.Model
 	places  map[string][]string
 	errors  map[string]*fail.Error // nobody knows what these units stand in
+	root    Root                   // nil for a command that contacts nothing
+	roots   map[string][]string    // of each workload that Git owns: what root gave
 }
 
 // goes finds the named units and what stands in them. beside adds what needs one of them in a place that stays. What a unit
 // stands in is always something that it needs, so nothing has to be known about any other unit.
-func goes(records map[string]Record, ids []string, old Old, beside bool) *going {
+func goes(records map[string]Record, ids []string, old Old, beside bool, root Root) *going {
 	g := &going{records: records, old: old, all: map[string]*Removal{}, units: map[string]*Unit{}, models: map[string]*input.Model{},
-		places: map[string][]string{}, errors: map[string]*fail.Error{}}
+		places: map[string][]string{}, errors: map[string]*fail.Error{}, root: root, roots: map[string][]string{}}
 	for _, id := range ids {
-		g.all[id] = &Removal{Unit: g.unit(id)}
+		g.all[id] = &Removal{}
+	}
+	for _, id := range ids {
+		g.all[id].Unit = g.unit(id)
 	}
 	for queue := slices.Sorted(maps.Keys(g.all)); len(queue) > 0; queue = queue[1:] {
 		for _, id := range slices.Sorted(maps.Keys(records)) {
@@ -143,21 +160,65 @@ func (g *going) unit(id string) *Unit {
 	if err != nil {
 		unit, g.errors[id] = &Unit{ID: id}, err
 	} else if g.models[id] = model; unit.Object != nil {
-		g.places[id] = place(model, unit.Object, unit.Target, g.records[id].HandedOver)
+		if g.places[id] = place(model, unit.Object, unit.Target); workload(unit) {
+			g.atRoot(unit)
+		}
 	}
 	g.units[id] = unit
 	return unit
 }
 
+func workload(u *Unit) bool { return u.Run != nil && u.Target.Kind.Name == "ClusterGroup" }
+
+// atRoot changes the place of a workload (GROUPS-10): before its hand-over it is the primary, then what has the root. When
+// nobody has that, it is the primary too. Without a look, or when all members go anyway, all of them together are its place.
+func (g *going) atRoot(u *Unit) {
+	primary := g.places[u.ID][:1]
+	if !g.records[u.ID].HandedOver {
+		g.places[u.ID] = primary
+	} else if anyway := g.gone(g.places[u.ID]) && holders(g.models[u.ID], u.Object, u.Target) != nil; g.root != nil && !anyway {
+		on, err := g.root(u.ID)
+		if err != nil {
+			g.errors[u.ID] = fail.All(err)[0]
+			return
+		}
+		if g.roots[u.ID], g.places[u.ID] = on, on; on == nil {
+			g.places[u.ID] = primary
+		}
+	}
+}
+
+// leaves refuses to take away what a unit that stays has as a member (DESTROY-90).
+func (g *going) leaves(u *Unit) (problems fail.List) {
+	members := g.places[u.ID] // only a cluster can stay when something goes in which it stands
+	if workload(u) {
+		members = place(g.models[u.ID], u.Object, u.Target)
+	}
+	for _, member := range members {
+		if g.all[member] == nil {
+			continue
+		}
+		e := fail.New("destroy.member", "it is a member of %s, which stays", u.ID)
+		e.Next = "Take the machine out of the cluster with the tools of its vendor, then run `bootwright forget --name " + member +
+			"`. Or name the cluster too, when it shall go."
+		if workload(u) {
+			e = fail.New("destroy.member", "it is a member of %s, and %s stays", u.Target.ID(), u.ID)
+			e.Next = "Move the workloads to another member when they are on this one, and name that in `primaryRef`. Then take the cluster out of the group, " +
+				"run `bootwright apply`, and repeat this command."
+		}
+		e.Object = member
+		problems = append(problems, e)
+	}
+	return problems
+}
+
 // place names what a thing stands in directly, as the table "What a removal takes" of destroy.md. Something on its own has
-// no place. A workload stands in the primary, and in all members together once Git owns it (GROUPS-10).
-func place(m *input.Model, o, target *input.Object, handedOver bool) (all []string) {
+// no place. For a workload, these are all members: see atRoot.
+func place(m *input.Model, o, target *input.Object) (all []string) {
 	switch {
 	case target != nil:
-		for i, one := range target.StandsFor() {
-			if i == 0 || handedOver {
-				all = append(all, one.ID())
-			}
+		for _, one := range target.StandsFor() {
+			all = append(all, one.ID())
 		}
 		return all
 	case o.Kind.MemberOf != "":
@@ -217,15 +278,25 @@ func inGit(id string, owned bool) *fail.Error {
 	return e
 }
 
+// elsewhere refuses to remove a workload whose root is not on the primary that its record knows: what the record names is not
+// what runs now (GROUPS-12).
+func elsewhere(u *Unit, on []string) *fail.Error {
+	e := fail.New("groups.primary", "the root of %s is on %s, and its last `apply` or `capture` knows %s as the primary", u.Target.ID(), strings.Join(on, " and on "),
+		u.Target.StandsFor()[0].ID())
+	e.Object, e.Next = u.ID, "Name in `primaryRef` the member that has the root, and run `bootwright apply`. When several have it, first delete it on the wrong one."
+	return e
+}
+
 type removals struct {
-	all    map[string]*Removal
-	models map[string]*input.Model
+	all     map[string]*Removal
+	models  map[string]*input.Model
+	records map[string]Record
 }
 
 // engine gives the removed engine on a cluster, or an empty text. After its removal nothing brings an add-on back.
-func (r removals) engine(on *input.Object) string {
+func (r removals) engine(cluster string) string {
 	for id, one := range r.all {
-		if one.Object != nil && one.Object.Kind.Name == "GitOpsEngine" && one.Target.ID() == on.ID() {
+		if one.Object != nil && one.Object.Kind.Name == "GitOpsEngine" && one.Target.ID() == cluster {
 			return id
 		}
 	}
@@ -253,9 +324,12 @@ func (r removals) holders(id string) []string {
 	if one.Object == nil {
 		return nil
 	}
-	found := map[string]bool{}
-	for _, holder := range holders(r.models[id], one.Object, one.Target) {
-		if r.all[holder] == nil {
+	found, all := map[string]bool{}, holders(r.models[id], one.Object, one.Target)
+	if all != nil && workload(one.Unit) { // what it has on a cluster without a record went with that
+		all = slices.DeleteFunc(append(all, r.records[id].On...), func(cluster string) bool { _, known := r.records[cluster]; return !known })
+	}
+	for _, holder := range all {
+		if r.all[holder] == nil || r.all[holder].Object == nil { // it stays, or only its record goes
 			return nil
 		}
 		outer := r.holders(holder)
@@ -273,9 +347,14 @@ func (r removals) holders(id string) []string {
 func holders(m *input.Model, o, target *input.Object) []string {
 	switch {
 	case target != nil:
-		if target.Built() && target.Get("spec.os.provided") == nil {
-			return []string{target.ID()}
+		var all []string
+		for _, one := range target.StandsFor() {
+			if !one.Built() || one.Get("spec.os.provided") != nil {
+				return nil
+			}
+			all = append(all, one.ID())
 		}
+		return all
 	case o.Kind.MemberOf != "":
 		for _, r := range o.References {
 			if r.Path == o.Kind.MemberOf {
@@ -309,7 +388,7 @@ func holders(m *input.Model, o, target *input.Object) []string {
 // Forget gives the named units and what stands in them, each one behind what stands in it (DESTROY-86). unknown are those
 // that need one of them, and of which nobody knows what they stand in.
 func Forget(records map[string]Record, ids []string, old Old) (gone []*Removal, unknown []string) {
-	g := goes(records, ids, old, false)
+	g := goes(records, ids, old, false, nil)
 	units := map[string]*Unit{}
 	for id, one := range g.all {
 		units[id] = one.Unit
@@ -329,7 +408,7 @@ func Forget(records map[string]Record, ids []string, old Old) (gone []*Removal, 
 // Unfinished names what `destroy` goes on with, of the units with which it has begun (DESTROY-89). One that stands in
 // something that is not done either goes with that.
 func Unfinished(records map[string]Record, begun []string, old Old) []string {
-	g, named := goes(records, begun, old, false), map[string]bool{}
+	g, named := goes(records, begun, old, false, nil), map[string]bool{}
 	for _, id := range begun {
 		undone := slices.DeleteFunc(slices.Clone(g.places[id]), func(place string) bool { r, known := records[place]; return !known || r.Done })
 		for _, place := range undone {

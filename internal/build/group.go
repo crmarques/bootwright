@@ -163,6 +163,20 @@ func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (o
 	return on, silent, err
 }
 
+// rootFor is rootOf for `destroy`: with the input of the record of a workload, and it fails when somebody may have it unseen.
+func (b *Builder) rootFor(ctx context.Context, workload string) ([]string, error) {
+	r, _ := b.record(workload)
+	s, err := b.former(ctx, r.Known.Commit)
+	if err != nil {
+		return nil, err
+	}
+	on, silent, err := b.rootOf(ctx, s, plan.Find(s.model, workload).Target)
+	if err == nil && on == nil && silent != nil {
+		err = silent.Err()
+	}
+	return on, err
+}
+
 // rootOn asks the engine of a cluster for the root of a group. It gives nil when no engine can be there.
 func (b *Builder) rootOn(ctx context.Context, s *source, group, cluster string) (*call.Result, error) {
 	var engine *plan.Unit

@@ -345,7 +345,9 @@ func TestThePrimaryIsDestroyed(t *testing.T) {
 	if r := w.run(t.Context(), "destroy"); r.failures() != "" || r.Error != "" {
 		t.Errorf("the removal of everything ends with %s %s", r.failures(), r.Error)
 	}
-	w.nothing()
+	if w.record(moving).Unit != "" || w.member(moving) != nil { // it went with both clusters, so nobody called them for it
+		t.Errorf("there is still %+v", w.record(moving))
+	}
 }
 
 // The primary is lost before Git owns the workload. That went with it, and the next build is a first one, on the same cluster

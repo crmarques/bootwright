@@ -16,7 +16,8 @@ import (
 // LookAway works out what `destroy` takes away, and what is lost with it (DESTROY-80). It changes only the
 // copies of the repositories.
 func (b *Builder) LookAway(ctx context.Context, units []string) ([]*plan.Removal, error) {
-	gone, err := plan.Remove(b.known(), units, func(commit string) (*input.Model, error) { return b.Former(ctx, commit) })
+	root := func(id string) ([]string, error) { return b.rootFor(ctx, id) }
+	gone, err := plan.Remove(b.known(), units, func(commit string) (*input.Model, error) { return b.Former(ctx, commit) }, root)
 	if err != nil {
 		return nil, err
 	}

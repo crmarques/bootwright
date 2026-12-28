@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/kube"
+	"github.com/crmarques/bootwright/internal/kube/kubetest"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 )
@@ -411,6 +412,58 @@ func TestTheEnginesOfTheMembersGo(t *testing.T) {
 	w.build()
 	w.inGit("west", "hub")
 	w.moved(before, "west")
+}
+
+// What `destroy` takes of a group depends on where its root is.
+//
+// Proves: GROUPS-10, DESTROY-81, DESTROY-84, DESTROY-90, ENGINE-77
+func TestAMemberIsDestroyedAfterTheHandOver(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	more := map[string]string{"input-files/addons/joined.yaml": ""}
+	w.grouped(pair, more)
+	w.build()
+	w.refused("destroy.member", "destroy", west)
+	back := w.silent("hub") // nobody else has the root, so it can be there
+	w.refused("safety.unknown", "destroy", west)
+	back()
+	puts, leaves := w.carried("hub")
+	puts("west")
+	leaves()
+	w.refused("destroy.member", "destroy", hub)
+	w.refused("groups.primary", "destroy", west)
+	w.grouped(ofWest, more)
+	w.build()
+	w.inGit("west", "hub")
+
+	// The root is on this cluster, so the workload goes with it, and leaves nothing on the other one.
+	if r := w.run(t.Context(), "destroy", west); r.failures() != "" || r.Error != "" {
+		t.Fatalf("%s %s", r.Error, r.failures())
+	}
+	w.nothing()
+	if on := w.roots(); on != nil || w.record(engineOnHub).State != store.Done {
+		t.Errorf("the root is on %q, and the other engine is %+v", on, w.record(engineOnHub))
+	}
+	w.build()
+	w.inGit("west", "hub")
+
+	// Its engine goes, and then its own removal is cut. Git does not own it any more, so the next `apply` builds it again.
+	alive := w.APIs["west"].Before
+	w.APIs["west"].Before = func(verb string, ref kube.Ref) *kubetest.Refusal {
+		if verb == "delete" && ref.Name == "seed" {
+			return &kubetest.Refusal{Status: 403, Reason: "Forbidden", Message: "not now"}
+		}
+		return alive(verb, ref)
+	}
+	if r := w.run(t.Context(), "destroy", moving, engineOnWest); r.code(moving) == "" || w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "member"}) != nil {
+		t.Errorf("the removal is not cut after the content: %s", r.failures())
+	}
+	w.APIs["west"].Before = alive
+	w.build()
+	w.inGit("west", "hub")
+	if r := w.run(t.Context(), "destroy"); r.failures() != "" || r.Error != "" || w.record(moving).Unit != "" {
+		t.Errorf("the removal of everything ends with %s %s", r.failures(), r.Error)
+	}
 }
 
 // Only Git has an application in the folder of the group, from a repository that no workload uses. Every member can read it, so

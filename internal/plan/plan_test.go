@@ -491,7 +491,7 @@ func TestAMemberThatAnotherClusterGot(t *testing.T) {
 
 	removal := func(ids ...string) string {
 		t.Helper()
-		_, err := Remove(records, ids, former)
+		_, err := Remove(records, ids, former, nil)
 		for _, e := range fail.All(err) {
 			if !strings.Contains(e.Next, "`bootwright forget --name`") {
 				t.Errorf("it does not say how to get rid of a record: %s", e.Next)
@@ -697,7 +697,7 @@ func listed(gone []*Removal) string {
 // removed gives what `destroy` takes, and proves that each unit comes after those that must be gone before.
 func removed(t *testing.T, records map[string]Record, old Old, ids ...string) []*Removal {
 	t.Helper()
-	gone, err := Remove(records, ids, old)
+	gone, err := Remove(records, ids, old, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -778,7 +778,7 @@ GitServer/forge
 
 	code := func(want string, ids ...string) {
 		t.Helper()
-		if _, err := Remove(records, ids, old); fail.Code(err) != want || fail.All(err)[0].Next == "" {
+		if _, err := Remove(records, ids, old, nil); fail.Code(err) != want || fail.All(err)[0].Next == "" {
 			t.Errorf("destroy of %v: %v", ids, err)
 		}
 	}

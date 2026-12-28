@@ -1134,6 +1134,41 @@ func TestForget(t *testing.T) {
 	b.want("forget --all --confirm demo", 0, "This context has no records.")
 }
 
+// A cluster of a group is lost. What Git owns of the group can be on the other one with its data. So its record stays, and
+// `forget` names it, unless it goes too.
+//
+// Proves: GROUPS-10, DESTROY-86
+func TestForgetAMemberOfAGroup(t *testing.T) {
+	b := newBench(t)
+	const hub, west, forge, says = "KubernetesCluster/hub", "KubernetesCluster/west", "AddonBinding/forge on ClusterGroup/pair", "Git owns AddonBinding/forge@pair"
+	file := b.repo + "/input-files/addons/forge.yaml"
+	text, err := os.ReadFile(file)
+	ok(t, err)
+	const cluster = "kind: KubernetesCluster\n\n    names:\n      - hub\n"
+	if !strings.Contains(string(text), cluster) {
+		t.Fatalf("%s", text)
+	}
+	write(t, file, strings.Replace(string(text), cluster, "kind: ClusterGroup\n\n    names:\n      - pair\n\n  gitOps:\n    repositoryRef: base\n", 1), 0o644)
+	write(t, b.repo+"/input-files/groups/pair.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: pair\n\nspec:\n  clusterRefs:\n    - hub\n    - west\n\n  primaryRef: hub\n", 0o644)
+	b.commit()
+	c := b.context()
+	w, commit := b.begin(c, "apply", map[string]string{hub: "1"})
+	for _, r := range []store.Record{{Unit: hub}, {Unit: west}, {Unit: forge, Needs: []string{hub, west}, HandedOver: time.Now()}} {
+		r.State, r.Built = store.Done, store.Source{Commit: commit, Digest: "1"}
+		ok(t, w.Put(r))
+	}
+	w.Unlock()
+	b.want("forget --name "+hub, 2, says, "safety.no-consent")
+	b.want("forget --confirm demo --name "+hub, 0, says)
+	records, err := c.Records()
+	if ok(t, err); records[hub].Unit != "" || records[forge].HandedOver.IsZero() {
+		t.Errorf("the records are %+v", records)
+	}
+	if _, out, said := b.run("forget", "--confirm", "demo", "--name", west+",AddonBinding/forge@pair"); !strings.Contains(out, "Forgotten: AddonBinding/forge@pair") || strings.Contains(said, says) {
+		t.Error(out, said)
+	}
+}
+
 // Proves: CLI-38, NETWORKS-42, NETWORKS-44
 func TestTheProxyOfTheController(t *testing.T) {
 	b := newBench(t)
