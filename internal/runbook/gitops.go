@@ -145,15 +145,15 @@ func (p *page) engine(o *input.Object) {
 		p.fail(err)
 		return
 	}
-	added, err := handover.Added(p.Model, target, files)
+	added, others, err := handover.Added(p.Model, target, files)
 	if err != nil {
 		p.fail(err)
 		return
 	}
-	inGit, _ := json.Marshal(added)
+	named, _ := json.Marshal(slices.Concat(added, others))
 	commits, entries, plain := in{}, []any{}, []any{}
 	for _, git := range append([]*input.Object{repository}, p.Model.Objects("GitRepository")...) {
-		if commits[git.Name] != nil || git != repository && !slices.Contains(reads, git) && !bytes.Contains(inGit, []byte(p.hand.Remote(git).URL)) {
+		if commits[git.Name] != nil || git != repository && !slices.Contains(reads, git) && !bytes.Contains(named, []byte(p.hand.Remote(git).URL)) {
 			continue
 		}
 		entry := p.remote(git).Input(git == repository)

@@ -342,7 +342,7 @@ func (t *try) proves(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		_, applications, added, err := t.offers(ctx, runs)
+		_, applications, added, _, err := t.offers(ctx, runs)
 		if err != nil {
 			return err
 		}
@@ -403,7 +403,7 @@ func (t *try) ours(ctx context.Context) error {
 			return fail.New("safety.foreign", "%s does not have the mark of this context, so it can belong to somebody else.", o.Title())
 		}
 	}
-	_, engine.applications, _, err = engine.offers(ctx, []*addon.Run{run})
+	_, engine.applications, _, _, err = engine.offers(ctx, []*addon.Run{run})
 	if err != nil {
 		return err
 	}

@@ -346,7 +346,7 @@ func (t *try) engine(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	commit, applications, added, err := t.offers(ctx, runs)
+	commit, applications, added, others, err := t.offers(ctx, runs)
 	if err != nil {
 		return err
 	}
@@ -356,7 +356,7 @@ func (t *try) engine(ctx context.Context) error {
 	// Bootwright pushed (ENGINE-66).
 	engine := t.model.Object("GitRepository", t.Object.Text("spec.repositoryRef"))
 	commits, plain, repositories := in{engine.Name: commit}, []any{t.entry(engine, true, false)}, []any{t.entry(engine, true, true)}
-	inGit, _ := json.Marshal(added)
+	named, _ := json.Marshal(slices.Concat(added, others))
 	last, _ := t.record(t.ID)
 	reads := func(run *input.Run, o *input.Object) bool { // also without an application of it now
 		return run.On(t.Target) && plan.Repository(t.model, run) == o && (t.Action == plan.Connect || last.Uses[o.ID()] == "")
@@ -365,7 +365,7 @@ func (t *try) engine(ctx context.Context) error {
 		address, _, _ := t.address(o)
 		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == o }) ||
 			slices.ContainsFunc(t.model.Runs, func(run *input.Run) bool { return reads(run, o) })
-		if o == engine || !ofRun && !bytes.Contains(inGit, []byte(address.URL)) {
+		if o == engine || !ofRun && !bytes.Contains(named, []byte(address.URL)) {
 			continue
 		}
 		if commits[o.Name], _, err = t.branch(ctx, o); err == nil && commits[o.Name] == "" {
@@ -421,19 +421,19 @@ func (t *try) engine(ctx context.Context) error {
 func (t *try) takes(run *input.Run, inGit bool) bool { return run.Primary() == t.Target && !inGit }
 
 // offers gives the applications of runs as the engine of their cluster gets them, those that only Git has, and the commit
-// on the branch of its repository.
-func (t *try) offers(ctx context.Context, runs []*addon.Run) (commit string, applications, added []any, err error) {
+// on the branch of its repository. others are those of its group on another member.
+func (t *try) offers(ctx context.Context, runs []*addon.Run) (commit string, applications, added, others []any, err error) {
 	commit, files, err := t.branch(ctx, t.model.Object("GitRepository", t.Object.Text("spec.repositoryRef")))
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
 	careful := handover.Careful(t.model, func(id string) []string { r, _ := t.record(id); return r.Needs })
 	applications, err = handover.Applications(runs, careful, files, func(run *addon.Run, s *definition.Step) (any, error) { return run.Applied(ctx, s) })
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
-	added, err = handover.Added(t.model, t.Target, files)
-	return commit, applications, added, err
+	added, others, err = handover.Added(t.model, t.Target, files)
+	return commit, applications, added, others, err
 }
 
 // differs refuses the hand-over when the engine would change anything (HANDOVER-7, ENGINE-68).

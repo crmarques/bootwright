@@ -144,7 +144,7 @@ func TestAdded(t *testing.T) {
 	t.Parallel()
 	model, _ := load(t, nil)
 	cluster := model.Object("KubernetesCluster", "west")
-	if list, err := Added(model, cluster, fstest.MapFS{}); err != nil || list == nil || len(list) > 0 {
+	if list, _, err := Added(model, cluster, fstest.MapFS{}); err != nil || list == nil || len(list) > 0 {
 		t.Errorf("a new branch: %v, %v", list, err)
 	}
 	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
@@ -155,7 +155,7 @@ func TestAdded(t *testing.T) {
 		"clusters/west/tool-more.yaml": file("n: 2\n"), "clusters/west/tool.yaml": file("---\nkind: Application\nspec: {n: 1}\n"),
 		"clusters/west/.tool-source.yaml": file("n: 3\n"), "clusters/west/sample.yaml": file("n: 4\n"),
 	}
-	list, err := Added(model, cluster, branch)
+	list, _, err := Added(model, cluster, branch)
 	want := []any{
 		map[string]any{"name": ".tool-source", "file": map[string]any{"n": int64(3)}},
 		map[string]any{"name": "sample", "file": map[string]any{"n": int64(4)}},
@@ -168,14 +168,14 @@ func TestAdded(t *testing.T) {
 	for name, text := range map[string]string{"empty": "", "only a comment": "# nothing\n", "a list": "- a: 1\n", "a text": "hello\n", "no YAML": "a: [", "two": "a: 1\n---\nb: 2\n",
 		"a broken second one": "a: 1\n---\nb: [", "a key that is no text": "a:\n  1: x\n"} {
 		branch["clusters/west/wrong.yaml"] = file(text)
-		_, err := Added(model, cluster, branch)
+		_, _, err := Added(model, cluster, branch)
 		if wantCode(t, err, "engine.invalid", "clusters/west/wrong.yaml"); fail.All(err)[0].File != "clusters/west/wrong.yaml" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
 
-// The Git server is a workload of a group, so the engine of the primary has two folders.
+// The Git server is a workload of a group, so the engine of the primary has two folders. That of the other member reads both.
 //
 // Proves: GROUPS-8, GROUPS-9, ENGINE-74, ENGINE-78
 func TestTheFolderOfAGroup(t *testing.T) {
@@ -199,26 +199,29 @@ func TestTheFolderOfAGroup(t *testing.T) {
 	}
 	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
 	branch := fstest.MapFS{"clusters/pair/forge-server.yaml": file("n: 1\n"), "clusters/pair/tool.yaml": file("n: 2\n"), "clusters/west/more.yaml": file("n: 3\n"),
-		"clusters/west/content.yaml": file("n: 4\n"), "clusters/east/tool.yaml": file("n: 5\n")}
+		"clusters/west/content.yaml": file("n: 4\n"), "clusters/east/other.yaml": file("n: 5\n")}
 	run := addon.New(model, model.Runs[slices.IndexFunc(model.Runs, func(run *input.Run) bool { return run.ID() == forge })], repository, func(string) map[string]any { return nil })
 	list, err := Applications([]*addon.Run{run}, careful, branch, func(*addon.Run, *definition.Step) (any, error) { return []any{}, nil })
 	if want := []any{map[string]any{"name": "forge-server", "group": "pair", "repository": "base", "path": "forge/clusters/pair/server", "selfHeal": false, "prune": false,
 		"objects": []any{}, "file": map[string]any{"n": int64(1)}}}; err != nil || !reflect.DeepEqual(list, want) {
 		t.Errorf("got %v, %v", list, err)
 	}
+	ofGroup := map[string]any{"name": "tool", "group": "pair", "file": map[string]any{"n": int64(2)}}
 	for cluster, want := range map[string][]any{
-		"west": {map[string]any{"name": "more", "file": map[string]any{"n": int64(3)}}, map[string]any{"name": "tool", "group": "pair", "file": map[string]any{"n": int64(2)}}},
-		"east": {map[string]any{"name": "tool", "file": map[string]any{"n": int64(5)}}},
+		"west": {map[string]any{"name": "more", "file": map[string]any{"n": int64(3)}}, ofGroup},
+		"east": {map[string]any{"name": "other", "file": map[string]any{"n": int64(5)}}},
 	} {
-		if list, err := Added(model, model.Object("KubernetesCluster", cluster), branch); err != nil || !reflect.DeepEqual(list, want) {
-			t.Errorf("only Git has for %s %v, %v", cluster, list, err)
+		list, others, err := Added(model, model.Object("KubernetesCluster", cluster), branch)
+		if err != nil || !reflect.DeepEqual(list, want) || cluster == "west" && len(others) > 0 || cluster == "east" && !reflect.DeepEqual(others, []any{ofGroup}) {
+			t.Errorf("only Git has for %s %v, and others have %v, %v", cluster, list, others, err)
 		}
 	}
-	// One name is one application of the engine, so it is only in one of the folders.
-	for _, name := range []string{"clusters/west/tool.yaml", "clusters/west/forge-server.yaml", "clusters/pair/content.yaml"} {
+	// One name is one application of an engine, so it is only in one of the folders, for every member.
+	for name, cluster := range map[string]string{"clusters/west/tool.yaml": "west", "clusters/west/forge-server.yaml": "west", "clusters/pair/content.yaml": "west",
+		"clusters/east/tool.yaml": "east", "clusters/east/forge-server.yaml": "east"} {
 		both := maps.Clone(branch)
 		both[name] = file("n: 6\n")
-		_, err := Added(model, model.Object("KubernetesCluster", "west"), both)
+		_, _, err := Added(model, model.Object("KubernetesCluster", cluster), both)
 		wantCode(t, err, "engine.invalid", strings.TrimSuffix(filepath.Base(name), ".yaml"))
 	}
 }

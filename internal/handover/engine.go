@@ -80,11 +80,12 @@ func Applications(runs []*addon.Run, careful map[string]bool, files fs.FS, objec
 
 // Added gives the applications of an engine that only Git has (ENGINE-78), in the order of their names: each file in the
 // folder of its cluster that is not the engine file of a run, also of one that is handed over already. The folder of a group
-// with a workload belongs to the engine of the primary too (GROUPS-9).
-func Added(model *input.Model, cluster *input.Object, files fs.FS) ([]any, error) {
+// with a workload belongs to the engine of the primary too. For every other member, those are in others: its engine only gets
+// their repositories (GROUPS-9).
+func Added(model *input.Model, cluster *input.Object, files fs.FS) (added, others []any, err error) {
 	ofRuns, folders := map[string]string{}, []*input.Object{cluster} // the folder of an application by its name
 	for _, one := range model.Runs {
-		if one.Primary() != cluster {
+		if !one.On(cluster) {
 			continue
 		}
 		if !slices.Contains(folders, one.Target) {
@@ -95,12 +96,12 @@ func Added(model *input.Model, cluster *input.Object, files fs.FS) ([]any, error
 			ofRuns[run.Application(s.Name)] = path.Dir(EngineFile(run, s))
 		}
 	}
-	all := []map[string]any{}
+	all, theirs := []map[string]any{}, []map[string]any{}
 	for _, of := range folders {
 		folder := "clusters/" + of.Name
 		entries, err := fs.ReadDir(files, folder)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, entry := range entries {
 			name, ok := strings.CutSuffix(entry.Name(), ".yaml")
@@ -110,7 +111,7 @@ func Added(model *input.Model, cluster *input.Object, files fs.FS) ([]any, error
 			file := folder + "/" + entry.Name()
 			content, err := engineFile(files, file)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			one := map[string]any{"name": name, "file": content}
 			if of != cluster {
@@ -119,13 +120,20 @@ func Added(model *input.Model, cluster *input.Object, files fs.FS) ([]any, error
 			if other := slices.IndexFunc(all, func(one map[string]any) bool { return one["name"] == name }); other >= 0 || ofRuns[name] != "" {
 				e := fail.New("engine.invalid", "The cluster and its group both have the application `%s`, and it can only be in one of the two folders.", name)
 				e.File = file
-				return nil, e
+				return nil, nil, e
 			}
-			all = append(all, one)
+			if of.StandsFor()[0] == cluster {
+				all = append(all, one)
+			} else {
+				theirs = append(theirs, one)
+			}
 		}
 	}
 	slices.SortFunc(all, func(a, b map[string]any) int { return strings.Compare(a["name"].(string), b["name"].(string)) })
-	return plain(all)
+	if added, err = plain(all); err == nil {
+		others, err = plain(theirs)
+	}
+	return added, others, err
 }
 
 // engineFile reads an engine file, which holds exactly one YAML document, and this is a mapping.
