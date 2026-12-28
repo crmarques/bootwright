@@ -259,17 +259,6 @@ func (b *Builder) workloads() (all []store.Record) {
 	return all
 }
 
-// groupOn gives the group whose root the engine of a cluster can have, or an empty text (ENGINE-77).
-func (b *Builder) groupOn(cluster string) string {
-	for _, r := range b.workloads() {
-		if slices.Contains(around(r), cluster) {
-			_, group, _ := strings.Cut(r.Unit, " on ")
-			return group
-		}
-	}
-	return ""
-}
-
 // around gives the clusters that a workload knows: the members of its last `apply`, and those on which it has something.
 func around(r store.Record) (clusters []string) {
 	_, group, _ := strings.Cut(r.Unit, " on ")

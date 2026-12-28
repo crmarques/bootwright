@@ -86,8 +86,10 @@ func (b *Builder) away(ctx context.Context, g *plan.Removal) (*try, error) {
 		return nil, err
 	}
 	t := b.try(s, g.Unit)
-	if g.Unit.Object.Kind.Name == "GitOpsEngine" {
-		t.group = b.groupOn(g.Target.ID()) // ENGINE-77
+	for name := range r.Uses {
+		if strings.HasPrefix(name, "ClusterGroup/") {
+			t.group = name // ENGINE-77
+		}
 	}
 	return t, nil
 }

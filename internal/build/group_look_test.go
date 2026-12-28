@@ -1,6 +1,7 @@
 package build
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,4 +68,25 @@ func TestNobodyGetsTheRootInTheMiddleOfAMove(t *testing.T) {
 	w.build()
 	w.inGit("west", "hub")
 	w.moved(before, "west")
+}
+
+// A cluster left its group and has the workload of another one now. Its engine goes with the root of this one.
+//
+// Proves: GROUPS-10, ENGINE-77
+func TestAClusterChangesItsGroup(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(ofWest, nil)
+	w.build()
+	more := settingsOn("solo")
+	more["input-files/groups/solo.yaml"] = strings.NewReplacer("name: pair", "name: solo", "    - west\n", "").Replace(pair)
+	w.grouped(strings.Replace(ofWest, "    - hub\n", "", 1), more)
+	w.build()
+	if there := w.Thing("engine/hub")["groups"]; asMap(there)["solo"] == nil {
+		t.Fatalf("the engine has the roots %v", there)
+	}
+	w.removed(engineOnHub) // the made-up engine says when a root stays
+	if on := w.roots(); !slices.Equal(on, []string{"west"}) {
+		t.Errorf("the root of the other group is on %q", on)
+	}
 }
