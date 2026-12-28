@@ -129,6 +129,26 @@ func TestTheRootIsOnAFormerMember(t *testing.T) {
 	w.held("groups.primary", "is on KubernetesCluster/hub and on KubernetesCluster/west", "AddonBinding/settings on ClusterGroup/pair", engineOnHub)
 }
 
+// Nobody has the root, and the engine of the primary gets it once more. When this is cut, the next `apply` finds a part of the
+// group there, and still goes on to the end.
+//
+// Proves: GROUPS-11, BUILD-11
+func TestTheRootComesBackAfterACut(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build()
+	w.uproot("hub")
+	w.leaves(joined, "other")
+	w.disturb(rule{Unit: engineOnHub, Operation: "create", At: "after applications", Do: "kill"})
+	w.own("apply")
+	if w.disturb(); len(w.lines("disturbed")) != 1 || !slices.Equal(w.roots(), []string{"hub"}) {
+		t.Fatalf("it is stopped at %q, and the root is on %q", w.lines("disturbed"), w.roots())
+	}
+	w.build()
+	w.inGit("hub", "west")
+}
+
 // A cluster left its group and has the workload of another one now. Its engine goes with the root of this one.
 //
 // Proves: GROUPS-10, ENGINE-77

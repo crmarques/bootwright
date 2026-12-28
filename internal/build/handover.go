@@ -392,6 +392,13 @@ func (t *try) engine(ctx context.Context) error {
 		return err
 	}
 	inputs["cluster"], inputs["applications"], inputs["repositories"], inputs["commits"] = c.input(), t.applications, repositories, commits
+	for _, run := range tries { // with the first thing of the group, the look does not say `again` any more (GROUPS-11)
+		if r, _ := t.record(run.ID); owned(r) {
+			if err := t.back(run.ID, true); err != nil {
+				return err
+			}
+		}
+	}
 	if err := t.own().do(ctx, "create", inputs, c); err != nil {
 		return err
 	}
