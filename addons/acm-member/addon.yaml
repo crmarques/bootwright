@@ -1,0 +1,46 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm-member
+
+spec:
+  description: >-
+    Joins a cluster to a hub of Advanced Cluster Management, which then shows and manages
+    it.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    values:
+      - name: labels
+        type: object
+        required: false
+        description: >-
+          Labels that the cluster gets on the hub when it joins, for example for the
+          placements of your policies. Later they are changed on the hub.
+        schema:
+          type: object
+          additionalProperties:
+            type: string
+            pattern: ^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$
+
+    objects:
+      - name: hub
+        kind: ClusterGroup
+        description: >-
+          The hubs. The cluster joins the one that `primaryRef` names. A single hub is a
+          group of one.
+
+        requires:
+          - fleetHub
+
+  flow:
+    - name: join
+      program:
+        path: join.py
+      timeout: 30m
+
+  delivers:
+    - capability: fleetMember

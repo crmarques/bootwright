@@ -193,28 +193,27 @@ class Cluster:
     def _until(self, one, what, look, limit):
         return wait.until(self.call, "%s %s" % (_name(one), what), look, limit=limit, every=EVERY, passes=(Unavailable,))
 
-    def delete(self, found, limit=600):
+    def delete(self, found, limit=600, dependents="Foreground"):
         """Deletes exactly the object that was read, by its UID, and waits until it is gone. Another one with the same
-        name stays."""
+        name stays. What belongs to the object goes before it. With `dependents="Background"` it goes after it, for an
+        object whose controller takes these things away in an order of its own."""
+        self._until(found, "is gone", lambda: self.gone(found, dependents), limit)
+
+    def gone(self, found, dependents="Foreground"):
+        """One try of `delete`, for a caller that waits itself: `True` when the object is gone, else `wait.NotYet`."""
         metadata = found["metadata"]
         path = self._path(found["apiVersion"], found["kind"], metadata.get("namespace"), one=True)
-        if path is None:
-            return
-        body = {"apiVersion": "v1", "kind": "DeleteOptions", "preconditions": {"uid": metadata["uid"]}, "propagationPolicy": "Foreground"}
-
-        def gone():
-            now = self.get(found["apiVersion"], found["kind"], metadata["name"], metadata.get("namespace"))
-            if now is None or now["metadata"]["uid"] != metadata["uid"]:
-                return True
-            if not now["metadata"].get("deletionTimestamp"):
-                try:
-                    self.command(["delete", "--raw", path + "/" + metadata["name"], "-f", "-"], input=json.dumps(body))
-                except Refused as error:
-                    if error.reason not in ("NotFound", "Conflict"):
-                        raise
-            raise wait.NotYet("finalizers: %s" % (", ".join(now["metadata"].get("finalizers") or []) or "none"))
-
-        self._until(found, "is gone", gone, limit)
+        now = path and self.get(found["apiVersion"], found["kind"], metadata["name"], metadata.get("namespace"))
+        if not now or now["metadata"]["uid"] != metadata["uid"]:
+            return True
+        if not now["metadata"].get("deletionTimestamp"):
+            body = {"apiVersion": "v1", "kind": "DeleteOptions", "preconditions": {"uid": metadata["uid"]}, "propagationPolicy": dependents}
+            try:
+                self.command(["delete", "--raw", path + "/" + metadata["name"], "-f", "-"], input=json.dumps(body))
+            except Refused as error:
+                if error.reason not in ("NotFound", "Conflict"):
+                    raise
+        raise wait.NotYet("finalizers: %s" % (", ".join(now["metadata"].get("finalizers") or []) or "none"))
 
     def patch(self, found, operations, field_manager="bootwright"):
         """Changes the object that was read by a JSON patch. It tests the UID and the version that was read, so a change

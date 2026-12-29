@@ -75,7 +75,8 @@ and that of the group comes with the managed clusters
    ```
 
 5. Wait until its `status.phase` is `Finished` and `oc get managedclusters` shows each
-   living cluster as available. A cluster that stays `Pending Import` is imported by hand.
+   living cluster as available. One that stays `Pending Import` needs its content from this
+   hub once more: [join it by hand](../acm-member/README.md#join-again-by-hand).
    `FinishedWithErrors` is an end too: read `status.lastMessage`, correct the cause, delete
    the object and apply it again.
 

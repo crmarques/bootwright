@@ -43,6 +43,36 @@ An unknown phase means "not ready", not "failed": other branches have more of th
 - Leftovers disturb a new install. The vendor has a script for them.
 - A backup on the storage that it protects is lost together with it.
 
+## A cluster joins or leaves
+
+The add-on is [`acm-member`](../../addons/acm-member/README.md). Seen with the hub, the
+import controller and the agent of ACM on three small clusters:
+
+- The hub makes the Secret `<name>-import` about one second after the `ManagedCluster`.
+- `cluster namespace "<name>" is terminating`: the cluster has just left. Wait, the hub
+  still deletes its namespace.
+- The `ManifestWork`s of the agent belong to the `ManagedCluster`. Delete it with the
+  propagation `Background`, like `oc delete`. With `Foreground`, the orders go before the
+  agent has signed off.
+- Without a `KlusterletAddonConfig` in the namespace of the cluster on the hub, [no
+  add-on](https://github.com/stolostron/rhacm-docs/blob/2.17_prod/add-ons/klusterlet_managed.adoc)
+  works on the cluster. A policy then selects it, and nobody there carries it out. The hub
+  makes the object by itself when the `ManagedCluster` has the annotation
+  `agent.open-cluster-management.io/create-with-default-klusterletaddonconfig: "true"`
+  ([source](https://github.com/stolostron/klusterlet-addon-controller/blob/release-2.17/pkg/controller/managedcluster/managed_cluster_controller.go)).
+- `Klusterlet` stays with the finalizer `klusterlet-cleanup`, and the namespace
+  `open-cluster-management-agent` is gone: its operator went first. It happens when a cluster
+  leaves right after it joined. [The
+  vendor](https://github.com/stolostron/rhacm-docs/blob/2.17_prod/clusters/cluster_lifecycle/remove_managed_cluster_remaining.adoc)
+  takes the finalizer away by hand, and the add-on does the same.
+- The CRD `klusterlets.operator.open-cluster-management.io` goes after the agent. What is
+  applied to it meanwhile is taken, and then goes with it.
+- A hub that was off still says `Joined` and `Available` for some minutes, also about a
+  cluster that works for another hub now. Look at the login of the agent: the Secret
+  `hub-kubeconfig-secret` names its hub.
+- A cluster that is off when it leaves: the hub gives up after 5 minutes, and the agent
+  stays. Then `oc delete klusterlet klusterlet` on the cluster.
+
 ## Backup
 
 The add-ons are [`acm-backup-storage`](../../addons/acm-backup-storage/README.md) and

@@ -116,8 +116,8 @@ When a part fails, correct the cause and run `apply` again. Finished parts stay.
 At its end, `apply` pushes the content to GitLab, and Argo CD takes over. From then on:
 
 - A change is a commit in GitLab. Bootwright only reads.
-- Import `ocp-east` and `ocp-west` into ACM, with the label `role: workload`. The policy
-  selects clusters by this label.
+- `ocp-east` and `ocp-west` are in ACM, with the label `role: workload`. The policy selects
+  clusters by this label.
 - `bootwright capture` brings the input files up to date with the platform.
 - Keep the file of `export`, its passphrase and your input repository at another place.
   With them, a new controller can go on.

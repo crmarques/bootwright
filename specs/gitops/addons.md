@@ -249,4 +249,4 @@ A program has the function `program(call)`, and can have `read(call)` and
 | `addons.invalid` | ADDONS-21 | Correct the named part of the add-on. |
 | `addons.render` | ADDONS-25, ADDONS-27 | Correct the named file, or the input that it uses. |
 | `addons.refused` | ADDONS-33 | Read the answer of the server. Correct the input or the add-on, then run `apply` again. |
-| `addons.not-ready` | ADDONS-38, or a removal that ran out of time | Look at the named object in the cluster. Correct the cause, then run the command again. |
+| `addons.not-ready` | ADDONS-38, or a removal that ran out of time or that something holds back | Look at the named object in the cluster. Correct the cause, then run the command again. |

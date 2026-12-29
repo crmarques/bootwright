@@ -1,0 +1,22 @@
+# Both workload clusters join the active hub. Its policies select them by the label.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: hub-members
+
+spec:
+  addon: acm-member
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  inputs:
+    values:
+      labels:
+        role: workload
+
+    objects:
+      hub: hubs

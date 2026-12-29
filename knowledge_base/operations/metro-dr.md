@@ -59,7 +59,18 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
   credentials and the resources. Nothing has to be restored on the passive hub before
   ([source](https://github.com/stolostron/rhacm-docs/blob/2.17_prod/backup_restore/backup_restore_activation.adoc)).
 - An imported cluster comes back by itself only when the `BackupSchedule` has
-  `useManagedServiceAccount: true`. Else it stays `Pending Import`.
+  `useManagedServiceAccount: true`. Else it stays `Pending Import` until somebody
+  [joins it by hand](../../addons/acm-member/README.md#join-again-by-hand).
+- **One hour after a cluster came to another hub, its agent deletes what the old hub
+  brought**, except the objects that a `ManifestWork` of the new hub brings too. The
+  protection of volumes comes that way. Look on the cluster:
+  `oc get appliedmanifestworks -o custom-columns=NAME:.metadata.name,SINCE:.status.evictionStartTime`.
+  Each work of the old hub has a time there, and keeps it. It is safe when a second entry
+  ends with the same name and has no time. A longer time than the hour is
+  `appliedManifestWorkEvictionGracePeriod` in the `KlusterletConfig` `global` of the hub, set
+  before a loss. This is from the
+  [source](https://github.com/open-cluster-management-io/ocm/blob/main/pkg/work/spoke/controllers/finalizercontroller/unmanaged_appliedmanifestwork_controller.go)
+  of the agent. In a lab the times came, and the hour was not waited for.
 - A `BackupSchedule` does not start while a `Restore` works, and stops with
   `BackupCollision` when another hub wrote last to the same place. So after an old hub came
   back, both stop, one after the other
@@ -77,7 +88,7 @@ Example: site 1 had the active hub and the Git server. This order was never run.
 | | Do | Why now |
 | --- | --- | --- |
 | 1 | Cut the machines of site 1 off by hand: turn them off through their hardware controllers, or block their addresses at the storage. | The fence of the product needs a hub that works. A site that is only cut off from you may still write. |
-| 2 | Restore the last backup on the passive hub, with the clusters that it manages, as the vendor says. Wait until it reports the member that is left as available. | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
+| 2 | Restore the last backup on the passive hub, with the clusters that it manages, as the vendor says. Wait until it reports the member that is left as available, and join it [by hand](../../addons/acm-member/README.md#join-again-by-hand) when it stays `Pending Import`. From then on, the protection of its volumes must be on this hub [within one hour](#traps). | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
 | 3 | Fence the lost member with the product, and see that it says so. | Else two members could write one volume. |
 | 4 | Fail the Git server over first. When its volumes are on the new member, apply its content once from the copy on the controller. | The engine there cannot read Git before the Git server runs. |
 | | Then fail the other workloads over. | Their engines read Git again. |

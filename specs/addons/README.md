@@ -20,6 +20,7 @@ is a folder `addons/<name>/` with its own `README.md`. An operator can put more 
 | `openshift-gitops` | The engine for the hand-over | `KubernetesCluster` (`openshift`) | [argocd](../extensions/argocd/argocd.md) |
 | `acm` | The hub that shows and manages several clusters | `KubernetesCluster` (`openshift`) | [hub-pair](hub-pair.md) |
 | `acm-backup-storage`, `acm-backup-schedule` | The backups of a hub, for the other hub of its pair | `KubernetesCluster` (`openshift`) | [hub-pair](hub-pair.md) |
+| `acm-member` | A cluster joins a hub | `KubernetesCluster` (`openshift`) | [hub-pair](hub-pair.md) |
 | `git-content` | A folder of the operator from a platform repository | `KubernetesCluster` | [git](../gitops/git.md) |
 | `tuned-profile` | The performance profile of a machine | `Machine` | None of its own |
 

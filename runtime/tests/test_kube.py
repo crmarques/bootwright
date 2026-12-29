@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fake_cluster import NOT_SERVED, Cluster
@@ -321,6 +322,16 @@ class Live:
         self.api.put(widget("a"))
         self.cluster.delete(first, limit=60)
         self.assertEqual(1, len(self.api.objects))
+
+    def test_delete_says_what_goes_first(self):
+        seen, answer = [], self.api._answer
+        def look(method, path, query, body, content):
+            seen.extend([json.loads(body)["propagationPolicy"]] if method == "DELETE" else [])
+            return answer(method, path, query, body, content)
+        with mock.patch.object(self.api, "_answer", look):
+            self.cluster.delete(self.api.put(widget("a")), limit=60)
+            self.cluster.delete(self.api.put(widget("a")), limit=60, dependents="Background")
+        self.assertEqual(["Foreground", "Background"], seen)
 
     def test_delete_waits_for_finalizers(self):
         found = self.api.put(widget("a"), finalizers=["example.com/keep"])
