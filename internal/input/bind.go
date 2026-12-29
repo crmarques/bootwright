@@ -504,6 +504,10 @@ func (b *binder) input(in *Input, name string) {
 				b.wrong(in.Path, "`%s` has the type `%s`, and the add-on needs `%s`", in.Object.ID(), kind, declared.Type)
 			} else if !sameWords(texts(in.Object.Get("spec.parts")), declared.Parts) {
 				b.wrong(in.Path, "`%s` needs exactly the parts `%s`", in.Object.ID(), strings.Join(declared.Parts, "`, `"))
+			} else if isIntermediate(in.Object) && !declared.Authority {
+				b.wrong(in.Path, "`%s` is an authority that can sign for every name, and the add-on does not ask for one", in.Object.ID())
+			} else if declared.Authority && in.Object.Get("spec.generate") != nil && !isAuthority(in.Object) {
+				b.wrong(in.Path, "`%s` is no authority, and the add-on needs one: with `generate.authority: true` and `issuerRef`", in.Object.ID())
 			}
 		}
 	}

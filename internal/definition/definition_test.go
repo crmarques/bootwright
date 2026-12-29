@@ -245,6 +245,7 @@ func TestAddons(t *testing.T) {
 		{"- name: box", "- name: target", "no input can have the name `target`"},
 		{"- name: login\n        type", "- name: box\n        type", "the input `box` is also in `inputs.objects`"},
 		{"type: usernamePassword", "type: opaque", "`parts` belongs to the type `opaque`"},
+		{"type: usernamePassword", "type: usernamePassword\n        authority: true", "it belongs to the type `tlsCertificate`"},
 		{"default: hello", "default: 5", "this must be a text: put it in quotes"},
 		{"          - greeting", "          - words", "`words` is no input of `inputs.values`"},
 		{"          - greeting", "          - greeting\n          - people", "a Kustomize step cannot take `people`"},

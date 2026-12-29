@@ -131,13 +131,22 @@ func (r Ring) certificate(g *Generate) (map[string][]byte, error) {
 	parent, signer := cert, crypto.PrivateKey(key)
 	if g.Authority {
 		cert.KeyUsage |= x509.KeyUsageCertSign | x509.KeyUsageCRLSign
+		cert.MaxPathLenZero = g.IssuerRef != ""
 	} else {
 		cert.KeyUsage |= x509.KeyUsageKeyEncipherment // TLS 1.2 without a Diffie-Hellman exchange needs it
 		cert.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
+	}
+	if !g.Authority || g.IssuerRef != "" {
 		authority := r[Name(g.IssuerRef)].Parts
 		pair, err := tls.X509KeyPair(authority["tls.crt"], authority["tls.key"])
 		if err != nil || !pair.Leaf.IsCA {
 			return nil, errors.New("the Secret of `issuerRef` is no authority")
+		}
+		if pair.Leaf.Subject.String() == cert.Subject.String() {
+			return nil, errors.New("`commonName` is the name of its authority, so the certificate looks as if it signed itself")
+		}
+		if g.Authority && pair.Leaf.MaxPathLenZero {
+			return nil, errors.New("the authority of `issuerRef` cannot sign another authority: its certificate has the path length 0")
 		}
 		if !now.Before(pair.Leaf.NotAfter) {
 			e := fail.New("secrets.expired", "the authority ended on %s", pair.Leaf.NotAfter.UTC().Format(time.DateOnly))

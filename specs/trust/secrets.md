@@ -85,9 +85,16 @@ passphrase instead ([context](../lifecycle/context.md#export-and-import)).
 
 - **SECRETS-20** A Secret with `generate.authority: true` can sign for every name.
   `validate` MUST refuse it in every field and input except `generate.issuerRef` and
-  `generate.authorityRefs` (`input.invalid`). So its key never leaves the keyring.
+  `generate.authorityRefs` (`input.invalid`). So its key never leaves the keyring. Only
+  SECRETS-120 has an exception.
+- **SECRETS-120** Some products sign certificates themselves. For them, `authority: true`
+  together with `issuerRef` makes an **intermediate authority**: another key, which the
+  first one signed. `validate` MUST take it only in an input of an add-on that asks for an
+  authority (`bindings.invalid`), and there no generated certificate that is none.
 - **SECRETS-14** `validate` MUST refuse an `issuerRef` or `authorityRefs` that names a
-  Secret without `generate.authority: true` (`input.invalid`).
+  Secret without `generate.authority: true`, or an intermediate authority, and an
+  `issuerRef` whose Secret has the same `commonName`: programs would take the certificate
+  for one that signed itself (`input.invalid`).
 - **SECRETS-7** Bootwright MUST NOT leave the default login of a vendor on a thing that
   it installs.
 
@@ -100,8 +107,11 @@ passphrase instead ([context](../lifecycle/context.md#export-and-import)).
   Bootwright MUST generate the authority first.
 - **SECRETS-10** A generated token or password MUST be `generate.bytes` random bytes,
   written as base64url without padding.
-- **SECRETS-11** An authority MUST be a self-signed certificate with an RSA key of 2048
-  bits that may sign certificates. Hardware controllers accept this type.
+- **SECRETS-11** An authority MUST have an RSA key of 2048 bits that may sign certificates.
+  Hardware controllers accept this type. Without `issuerRef`, it signs itself. An
+  intermediate one is signed by the authority of `issuerRef`, and MUST NOT be able to sign
+  another authority. Bootwright MUST NOT use an authority that an operator set for what this
+  one may not sign.
 - **SECRETS-112** Any other generated certificate MUST be signed by the authority of
   `issuerRef`, with an RSA key of 2048 bits of its own, for servers and clients. Its `ca.crt`
   is the certificate of the authority.

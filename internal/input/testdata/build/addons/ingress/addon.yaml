@@ -53,6 +53,12 @@ spec:
         type: tlsCertificate
         description: Its certificate.
 
+      - name: signer
+        type: tlsCertificate
+        authority: true
+        required: false
+        description: Signs certificates in the cluster.
+
       - name: seed
         type: opaque
         required: false

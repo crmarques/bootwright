@@ -179,6 +179,13 @@ spec:
                   items:
                     type: string
 
+                authority:
+                  type: boolean
+                  description: >-
+                    `tlsCertificate`: whether it is an authority, with which the product
+                    signs certificates itself.
+                  default: false
+
                 required:
                   type: boolean
                   description: Whether a binding must give it.

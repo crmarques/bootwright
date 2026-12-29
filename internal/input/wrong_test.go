@@ -103,7 +103,7 @@ func TestWrongReferences(t *testing.T) {
 	})
 }
 
-// Proves: BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-14, BINDINGS-15, BINDINGS-22, BINDINGS-23, BINDINGS-35, BINDINGS-37
+// Proves: BINDINGS-3, BINDINGS-5, BINDINGS-8, BINDINGS-9, BINDINGS-12, BINDINGS-14, BINDINGS-15, BINDINGS-22, BINDINGS-23, BINDINGS-35, BINDINGS-37, SECRETS-120
 func TestWrongBindings(t *testing.T) {
 	check(t, []wrong{
 		{"unknown add-on", []string{"addons/ingress", "addon: ingress", "addon: ingres"},
@@ -124,6 +124,11 @@ func TestWrongBindings(t *testing.T) {
 		{"wrong Secret", []string{"addons/ingress", "certificate: media-tls", "certificate: seed\n      seed: other-login"},
 			[]string{"bindings.invalid AddonBinding/ingress spec.inputs.secrets.certificate: `Secret/seed` has the type `opaque`, and the add-on needs `tlsCertificate`",
 				"bindings.invalid AddonBinding/ingress spec.inputs.secrets.seed: `Secret/other-login` needs exactly the parts `seed`"}},
+		{"authority that is not asked for", []string{"addons/ingress", "certificate: media-tls", "certificate: signer", "new", "",
+			"apiVersion: bootwright.io/v1alpha1\nkind: Secret\nmetadata:\n  name: signer\nspec:\n  type: tlsCertificate\n  generate:\n    authority: true\n    issuerRef: authority\n    commonName: signer\n"},
+			[]string{"bindings.invalid AddonBinding/ingress spec.inputs.secrets.certificate: `Secret/signer` is an authority that can sign for every name, and the add-on does not ask for one"}},
+		{"no authority", []string{"addons/ingress", "certificate: media-tls", "certificate: media-tls\n      signer: media-tls"},
+			[]string{"bindings.invalid AddonBinding/ingress spec.inputs.secrets.signer: `Secret/media-tls` is no authority, and the add-on needs one"}},
 		{"unknown object", []string{"addons/storage", "pool: volumes", "pool: volume"},
 			[]string{"input.unknown-reference AddonBinding/storage spec.inputs.objects.pool: there is no `StoragePool` with the name `volume`"}},
 		{"unknown output", []string{"addons/ingress", "outputRef: className", "outputRef: class"},
@@ -269,6 +274,7 @@ func TestRelations(t *testing.T) {
 	object := func(kind, name, spec string) string {
 		return "apiVersion: bootwright.io/v1alpha1\nkind: " + kind + "\nmetadata:\n  name: " + name + "\nspec:\n" + spec
 	}
+	signer := object("Secret", "signer", "  type: tlsCertificate\n  generate:\n    authority: true\n    issuerRef: authority\n    commonName: signer\n")
 	member := object("KubernetesCluster", "third", "  extension: demo-kube\n  version: \"1.0\"\n  nodes:\n    - name: a\n      machineRef: hub-01\n      role: controlPlane\n"+
 		"  networks:\n    pods:\n      - cidr: 10.0.0.0/16\n    services:\n      - 10.1.0.0/16\n")
 	check(t, []wrong{
@@ -323,6 +329,14 @@ func TestRelations(t *testing.T) {
 			[]string{"input.invalid MachineOS/system spec.artifactServer.endpointRef: `ArtifactServer/media` has several endpoints"}},
 		{"SECRETS-14", []string{"secrets", "issuerRef: authority", "issuerRef: media-tls"},
 			[]string{"input.invalid Secret/media-tls spec.generate.issuerRef: `Secret/media-tls` is no authority"}},
+		{"SECRETS-14 intermediate", []string{"secrets", "issuerRef: authority\n    commonName: media", "issuerRef: signer\n    commonName: media", "new", "", signer},
+			[]string{"input.invalid Secret/media-tls spec.generate.issuerRef: `Secret/signer` is no authority for Secrets"}},
+		{"SECRETS-14 same name", []string{"secrets", "issuerRef: authority\n    commonName: media.example.test", "issuerRef: authority\n    commonName: Demo"},
+			[]string{"input.invalid Secret/media-tls spec.generate.commonName: it is the name of its authority `Secret/authority`"}},
+		{"SECRETS-20 intermediate", []string{"services/media", "secretRef: media-tls", "secretRef: signer", "new", "", signer},
+			[]string{"input.invalid ArtifactServer/media spec.tls.secretRef: `Secret/signer` is an authority"}},
+		{"SECRETS-20 in a binding", []string{"addons/ingress", "certificate: media-tls", "certificate: media-tls\n      signer: authority"},
+			[]string{"input.invalid AddonBinding/ingress spec.inputs.secrets.signer: `Secret/authority` is an authority"}},
 		{"SECRETS-20", []string{"services/media", "secretRef: media-tls", "secretRef: authority"},
 			[]string{"input.invalid ArtifactServer/media spec.tls.secretRef: `Secret/authority` is an authority"}},
 		{"SECRETS-114 twice", []string{"new", "", object("ObjectUser", "zoe", "  clusterRef: store\n  objectGatewayRef: objects\n  accessKeyRef: user-key\n")},

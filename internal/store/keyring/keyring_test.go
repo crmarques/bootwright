@@ -27,6 +27,7 @@ var declared = map[string]Spec{
 	"bundle":   {Type: "caBundle", Generate: &Generate{AuthorityRefs: []string{"other-ca", "ca"}}},
 	"ca":       {Type: "tlsCertificate", Generate: &Generate{Authority: true, CommonName: "ca", ValidityDays: 30}},
 	"other-ca": {Type: "tlsCertificate", Generate: &Generate{Authority: true, CommonName: "other", ValidityDays: 60}},
+	"signer":   {Type: "tlsCertificate", Generate: &Generate{Authority: true, IssuerRef: "ca", CommonName: "signer", ValidityDays: 3650}},
 	"token":    {Type: "token", Generate: &Generate{Bytes: 32}},
 	"login":    {Type: "usernamePassword", Generate: &Generate{Bytes: 16, Username: "root"}},
 	"key":      {Type: "sshKeyPair", Generate: &Generate{KeyType: "ed25519", Comment: "op@example.com"}},
@@ -122,6 +123,62 @@ func TestGeneratedCertificates(t *testing.T) {
 	}
 	if !bytes.Equal(ring["Secret/serving"].Parts["ca.crt"], ring["Secret/ca"].Parts["tls.crt"]) || !ring["Secret/bundle"].Expires.Equal(ca.NotAfter) {
 		t.Fatal(ring["Secret/bundle"].Expires, ca.NotAfter)
+	}
+}
+
+// Proves: SECRETS-11, SECRETS-120
+func TestAnIntermediateAuthority(t *testing.T) {
+	ring := generated(t, "signer")
+	parts := ring["Secret/signer"].Parts
+	root, signer := leaf(t, ring["Secret/ca"].Parts["tls.crt"]), leaf(t, parts["tls.crt"])
+	if !bytes.Equal(parts["ca.crt"], ring["Secret/ca"].Parts["tls.crt"]) || signer.NotAfter.After(root.NotAfter) || signer.PublicKey.(*rsa.PublicKey).Equal(root.PublicKey) {
+		t.Fatal(signer.NotAfter, root.NotAfter)
+	}
+	pair, err := tls.X509KeyPair(parts["tls.crt"], parts["tls.key"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	signs := func(authority bool, parent *x509.Certificate, key any) (*x509.Certificate, any) {
+		own, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"a.example.test"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+			BasicConstraintsValid: true, IsCA: authority, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign}
+		der, err := x509.CreateCertificate(rand.Reader, cert, parent, own.Public(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return made, own
+	}
+	roots, between := x509.NewCertPool(), x509.NewCertPool()
+	roots.AddCert(root)
+	between.AddCert(signer)
+	options := x509.VerifyOptions{DNSName: "a.example.test", Roots: roots, Intermediates: between, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}
+	cert, _ := signs(false, signer, pair.PrivateKey)
+	if _, err := cert.Verify(options); err != nil {
+		t.Error(err)
+	}
+	second, key := signs(true, signer, pair.PrivateKey)
+	between.AddCert(second)
+	cert, _ = signs(false, second, key)
+	if _, err := cert.Verify(options); err == nil {
+		t.Error("it can sign another authority")
+	}
+	// An operator can set an authority that may not sign another one.
+	ring["Secret/ca"] = ring["Secret/signer"]
+	delete(ring, "Secret/signer")
+	if _, err := ring.Generate(declared, "signer"); err == nil || !strings.Contains(err.Error(), "the name of its authority") {
+		t.Error(err)
+	}
+	other := maps.Clone(declared)
+	other["signer"] = Spec{Type: "tlsCertificate", Generate: &Generate{Authority: true, IssuerRef: "ca", CommonName: "another", ValidityDays: 3650}}
+	if _, err := ring.Generate(other, "signer"); err == nil || !strings.Contains(err.Error(), "path length 0") {
+		t.Error(err)
 	}
 }
 

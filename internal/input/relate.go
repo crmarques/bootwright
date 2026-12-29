@@ -374,6 +374,9 @@ func artifactHost(m *loader, say say) {
 
 func isAuthority(o *Object) bool { return o.Get("spec.generate.authority") == true }
 
+// isIntermediate says whether another authority signed this one. It signs in a product, and no Secret.
+func isIntermediate(o *Object) bool { return isAuthority(o) && o.Get("spec.generate.issuerRef") != nil }
+
 // signs says whether a field of a Secret names an authority that signs it.
 func signs(o *Object, path string) bool {
 	return o.Kind.Name == "Secret" && (path == "spec.generate.issuerRef" || strings.HasPrefix(path, "spec.generate.authorityRefs["))
@@ -382,8 +385,10 @@ func signs(o *Object, path string) bool {
 func issuers(m *loader, say say) {
 	for _, o := range m.Objects("Secret") {
 		for _, r := range o.References {
-			if signs(o, r.Path) && !isAuthority(r.Object) {
-				say(o, r.Path, "`%s` is no authority: it needs `generate.authority: true`", r.Object.ID())
+			if signs(o, r.Path) && (!isAuthority(r.Object) || isIntermediate(r.Object)) {
+				say(o, r.Path, "`%s` is no authority for Secrets: it needs `generate.authority: true`, and no `issuerRef`", r.Object.ID())
+			} else if r.Path == "spec.generate.issuerRef" && o.Text("spec.generate.commonName") == r.Object.Text("spec.generate.commonName") {
+				say(o, "spec.generate.commonName", "it is the name of its authority `%s`, so the certificate looks as if it signed itself", r.Object.ID())
 			}
 		}
 	}
@@ -392,7 +397,8 @@ func issuers(m *loader, say say) {
 func authorities(m *loader, say say) {
 	for _, o := range m.Objects() {
 		for _, r := range o.References {
-			if r.Object.Kind.Name == "Secret" && isAuthority(r.Object) && !signs(o, r.Path) {
+			input := o.Kind.Name == "AddonBinding" && isIntermediate(r.Object) // SECRETS-120 looks at it
+			if r.Object.Kind.Name == "Secret" && isAuthority(r.Object) && !signs(o, r.Path) && !input {
 				say(o, r.Path, "`%s` is an authority that can sign for every name. Only `issuerRef` and `authorityRefs` of a Secret can name it", r.Object.ID())
 			}
 		}

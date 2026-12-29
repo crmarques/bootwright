@@ -57,10 +57,11 @@ type ObjectInput struct {
 
 // SecretInput is the name of a Secret that a binding gives.
 type SecretInput struct {
-	Name     string   `json:"name"`
-	Type     string   `json:"type"`
-	Parts    []string `json:"parts"`
-	Required bool     `json:"required"`
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	Parts     []string `json:"parts"`
+	Authority bool     `json:"authority"`
+	Required  bool     `json:"required"`
 }
 
 // Step is one step of an add-on. Exactly one of K8s, Program and Secrets is set.
@@ -318,6 +319,9 @@ func (v *addonCheck) check() {
 		declare("secrets", input.Name)
 		if (input.Type == "opaque") != (input.Parts != nil) {
 			v.say(yamltext.Item("inputs.secrets", i), "`parts` belongs to the type `opaque`, and is required there")
+		}
+		if input.Authority && input.Type != "tlsCertificate" {
+			v.say(yamltext.Item("inputs.secrets", i)+".authority", "it belongs to the type `tlsCertificate`")
 		}
 	}
 	for i, step := range a.Flow {
