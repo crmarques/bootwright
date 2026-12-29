@@ -67,6 +67,11 @@ class Scripts(unittest.TestCase):
             self.assertLess(time.monotonic(), end)
             time.sleep(0.05)
 
+    def swap(self, path, text):
+        """Changes a file in one step, as Kubernetes does in a volume. The script never sees it empty."""
+        (self.folder / "next").write_text(text)
+        (self.folder / "next").replace(path)
+
     def line(self, process):
         """The next line that it prints. A script that says nothing fails the test instead of holding it up."""
         self.assertTrue(select.select([process.stdout], [], [], 20)[0], "it says nothing")
@@ -115,19 +120,19 @@ class Scripts(unittest.TestCase):
         self.assertFalse(told.exists())
         self.assertTrue(self.ready(run, state))
 
-        (config / "haproxy.cfg").write_text("wrong\n")
+        self.swap(config / "haproxy.cfg", "wrong\n")
         self.assertIn("The last good one stays", self.line(process))
         time.sleep(1)
         self.assertEqual("first\n", (run / "haproxy.cfg").read_text())
         self.assertFalse(self.ready(run, state))
         # Back to the good one, without any other change.
-        (config / "haproxy.cfg").write_text("first\n")
+        self.swap(config / "haproxy.cfg", "first\n")
         self.until(lambda: self.ready(run, state))
         self.assertFalse(told.exists())
-        (config / "haproxy.cfg").write_text("second\n")
+        self.swap(config / "haproxy.cfg", "second\n")
         self.until(told.exists)
         self.assertTrue(self.ready(run, state))
-        (trust / "ca.crt").write_text("two\n")
+        self.swap(trust / "ca.crt", "two\n")
         self.until(lambda: len(told.read_text().splitlines()) == 2)
         self.assertEqual(["again second one", "again second two"], told.read_text().splitlines())
         # What it knew about the clusters goes to the new process.
