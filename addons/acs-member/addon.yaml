@@ -1,0 +1,68 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acs-member
+
+spec:
+  description: >-
+    Registers a cluster in the central part of Red Hat Advanced Cluster Security, and
+    installs the sensors that watch it.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - securityOperator
+
+  inputs:
+    values:
+      - name: host
+        type: string
+        description: The name of the central part, as in `acs-central`.
+
+    objects:
+      - name: center
+        kind: ClusterGroup
+        description: The clusters on which the central part can run.
+
+        requires:
+          - securityHub
+
+    secrets:
+      - name: adminLogin
+        type: usernamePassword
+        description: >-
+          The login of the administrator of the central part. It never reaches this cluster.
+
+      - name: trustBundle
+        type: caBundle
+        description: The authorities that signed the certificate for `host`.
+
+  flow:
+    - name: registration
+      program:
+        path: register.py
+
+        config:
+          when: before
+      timeout: 15m
+
+    - name: sensors
+      k8s:
+        values:
+          - host
+
+        facts:
+          - name
+
+    - name: connected
+      program:
+        path: register.py
+
+        config:
+          when: after
+      timeout: 45m
+
+  delivers:
+    - capability: securityMember

@@ -24,7 +24,7 @@ GUIDES = ("specs", "knowledge_base", "apis", "extensions", "addons", "examples",
 RULE = re.compile(r"^- \*\*([A-Z][A-Z-]*-\d+)\*\*", re.M)
 CODE = re.compile(r"^\| `([a-z][a-z-]*\.(?!sh`|py`|md`|yaml`)[a-z0-9-]+)` \|(.*)$", re.M)
 ID = re.compile(r"(?<![\w-])([A-Z][A-Z]+(?:-[A-Z]+)*-\d+)\b")
-NO_ID = re.compile(r"(SHA|RFC|UTF|ISO|AES|TLS|CVE|FIPS|HTTP|ED|RSA|MD|DS|STS|OSD|VLAN|PCR|RHEL|IPV|RHSA|RHBA|BMC|IP)-")
+NO_ID = re.compile(r"(SHA|RFC|UTF|ISO|AES|TLS|CVE|FIPS|HTTP|ED|RSA|MD|DS|STS|OSD|VLAN|PCR|RHEL|IPV|RHSA|RHBA|RHSB|BMC|IP)-")
 
 
 def plain(text):

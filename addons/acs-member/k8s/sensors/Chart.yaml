@@ -1,0 +1,5 @@
+apiVersion: v2
+name: acs-member
+description: The sensors of Advanced Cluster Security.
+type: application
+version: 1.0.0

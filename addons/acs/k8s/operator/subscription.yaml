@@ -1,0 +1,20 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: rhacs-operator
+  namespace: rhacs-operator
+
+spec:
+  name: rhacs-operator
+  source: from-inputs
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Manual
+  channel: from-inputs
+  startingCSV: from-inputs
+
+  config:
+    env:
+      # The operator refuses each new object while OLM gives the role `edit` too many
+      # rights. The policy of the step `guard` takes their effect away.
+      - name: IGNORE_UNSAFE_RBAC
+        value: "true"

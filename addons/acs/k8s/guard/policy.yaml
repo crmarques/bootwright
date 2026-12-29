@@ -1,0 +1,55 @@
+# OLM lets everybody with the role `admin` or `edit` in any namespace create the objects of
+# this operator, and the operator does what they say with rights on the whole cluster
+# (RHSB-2026-022). Only somebody who has such rights already may write them.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: rhacs-require-cluster-privileges
+
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+spec:
+  failurePolicy: Fail
+
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - platform.stackrox.io
+        apiVersions:
+          - "*"
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - centrals
+          - securedclusters
+
+  variables:
+    - name: readsAllSecrets
+      expression: authorizer.group('').resource('secrets').check('list').allowed()
+
+    - name: changesAllDeployments
+      expression: authorizer.group('apps').resource('deployments').check('update').allowed()
+
+  validations:
+    - expression: variables.readsAllSecrets && variables.changesAllDeployments
+      reason: Forbidden
+      message: >-
+        Only somebody who may list the Secrets and update the Deployments of the whole
+        cluster can write this object.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: rhacs-require-cluster-privileges
+
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+spec:
+  policyName: rhacs-require-cluster-privileges
+
+  validationActions:
+    - Deny
+    - Audit

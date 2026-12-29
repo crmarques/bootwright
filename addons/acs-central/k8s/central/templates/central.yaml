@@ -1,0 +1,35 @@
+apiVersion: platform.stackrox.io/v1alpha1
+kind: Central
+metadata:
+  name: stackrox-central-services
+  namespace: stackrox
+
+  annotations:
+    # With this object, the operator deletes the authority that every sensor trusts.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+spec:
+  central:
+    adminPasswordSecret:
+      name: central-admin-login
+
+    defaultTLSSecret:
+      name: central-public-tls
+
+    exposure:
+      route:
+        enabled: true
+        host: {{ .Values.host | quote }}
+
+    db:
+      persistence:
+        persistentVolumeClaim:
+          claimName: central-db
+          size: {{ .Values.databaseSize | quote }}
+          storageClassName: {{ .Values.storageClass | quote }}
+
+  scannerV4:
+    db:
+      persistence:
+        persistentVolumeClaim:
+          storageClassName: {{ .Values.storageClass | quote }}

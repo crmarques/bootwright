@@ -1,0 +1,26 @@
+# The operator of Advanced Cluster Security (ACS). The central part and the sensors need the
+# same version of it.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: security-operator
+
+spec:
+  addon: acs
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - ocp-east
+      - ocp-west
+      - hub-east
+      - hub-west
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: rhacs-5.0
+      startingCSV: rhacs-operator.v5.0.2

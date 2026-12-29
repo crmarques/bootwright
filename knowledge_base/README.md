@@ -95,6 +95,7 @@ A note with **For later** is about something that the first version does not do.
 
 | Note | Search words |
 | --- | --- |
+| [A cluster does not connect to ACS, or the central part moves to another hub](openshift/acs.md) | `cluster with ID`, `does not exist`, `central-tls`, `cluster-registration-secret`, `tls-cert-sensor`, `additional-ca` |
 | [An ACM hub install stalls, is refused or will not delete](openshift/acm-hub.md) | `MultiClusterHub`, `mce-subscription-spec`, `found more than one multicluster-engine catalogSource`, `cannot delete MultiClusterHub resource because` |
 | [The installer's kubeconfig changes, lasts ten years and cannot be revoked](openshift/administrator-access.md) | `auth/kubeconfig`, `kubeadmin`, `system:admin`, `apiVersion` missing, authority of the router, `namedCertificates` |
 | [A write to the cluster is refused, a wait ends too early, or a delete hits another object](openshift/cluster-objects.md) | `ensure CRDs are installed first`, `failed calling webhook`, `Too long`, `409`, `observedGeneration`, `oc wait`, `Precondition failed: UID`, infra nodes |

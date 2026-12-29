@@ -194,7 +194,9 @@ class Cluster:
                 return self.status(422, "Invalid", "the server rejected our request due to an error in our request")
             return self.put(one)
         if method == "DELETE" and one:
-            if json.loads(body)["preconditions"]["uid"] != one["metadata"]["uid"]:
+            options = json.loads(body)
+            by_a_person = options == {"propagationPolicy": "Background"}  # all that `kubectl delete NAME` sends. A program proves the uid.
+            if not by_a_person and options["preconditions"]["uid"] != one["metadata"]["uid"]:
                 return self.status(409, "Conflict", "the UID in the precondition does not match")
             if one["metadata"].get("finalizers"):
                 one["metadata"]["deletionTimestamp"] = "2026-12-24T00:00:00Z"

@@ -1,0 +1,14 @@
+apiVersion: platform.stackrox.io/v1alpha1
+kind: SecuredCluster
+metadata:
+  name: stackrox-secured-cluster-services
+  namespace: stackrox
+
+  annotations:
+    # Without this object, nothing watches the cluster any more.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+spec:
+  # The central part knows the cluster by this name. It can never change.
+  clusterName: {{ .Values.target.name | quote }}
+  centralEndpoint: {{ printf "%s:443" .Values.host | quote }}

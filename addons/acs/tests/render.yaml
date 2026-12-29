@@ -1,0 +1,91 @@
+# Proves: CLUSTER-ADDONS-50
+#
+# The switch in the Subscription is only safe with this policy.
+- case: only somebody with rights on the whole cluster writes the objects
+  step: guard
+  values: {}
+
+  objects:
+    - apiVersion: admissionregistration.k8s.io/v1
+      kind: ValidatingAdmissionPolicy
+      metadata:
+        name: rhacs-require-cluster-privileges
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+      spec:
+        failurePolicy: Fail
+
+        matchConstraints:
+          resourceRules:
+            - apiGroups:
+                - platform.stackrox.io
+              apiVersions:
+                - "*"
+              operations:
+                - CREATE
+                - UPDATE
+              resources:
+                - centrals
+                - securedclusters
+
+        variables:
+          - name: readsAllSecrets
+            expression: authorizer.group('').resource('secrets').check('list').allowed()
+
+          - name: changesAllDeployments
+            expression: authorizer.group('apps').resource('deployments').check('update').allowed()
+
+        validations:
+          - expression: variables.readsAllSecrets && variables.changesAllDeployments
+            reason: Forbidden
+            message: >-
+              Only somebody who may list the Secrets and update the Deployments of the whole
+              cluster can write this object.
+
+    - apiVersion: admissionregistration.k8s.io/v1
+      kind: ValidatingAdmissionPolicyBinding
+      metadata:
+        name: rhacs-require-cluster-privileges
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+      spec:
+        policyName: rhacs-require-cluster-privileges
+
+        validationActions:
+          - Deny
+          - Audit
+
+- case: one version with an approval
+  step: operator
+
+  only:
+    - Subscription/rhacs-operator
+
+  values:
+    catalogSource: redhat-operators
+    channel: rhacs-5.0
+    startingCSV: rhacs-operator.v5.0.2
+
+  objects:
+    - apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: rhacs-operator
+        namespace: rhacs-operator
+
+      spec:
+        channel: rhacs-5.0
+        installPlanApproval: Manual
+        name: rhacs-operator
+        source: redhat-operators
+        sourceNamespace: openshift-marketplace
+        startingCSV: rhacs-operator.v5.0.2
+
+        config:
+          env:
+            - name: IGNORE_UNSAFE_RBAC
+              value: "true"

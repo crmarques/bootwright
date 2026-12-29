@@ -1,0 +1,44 @@
+# Proves: CLUSTER-ADDONS-51
+- case: the central part has its own name and login
+  step: central
+
+  values:
+    host: security.example.test
+    storageClass: ceph-rbd
+    databaseSize: 100Gi
+
+  objects:
+    - apiVersion: platform.stackrox.io/v1alpha1
+      kind: Central
+      metadata:
+        name: stackrox-central-services
+        namespace: stackrox
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+      spec:
+        central:
+          adminPasswordSecret:
+            name: central-admin-login
+
+          defaultTLSSecret:
+            name: central-public-tls
+
+          exposure:
+            route:
+              enabled: true
+              host: security.example.test
+
+          db:
+            persistence:
+              persistentVolumeClaim:
+                claimName: central-db
+                size: 100Gi
+                storageClassName: ceph-rbd
+
+        scannerV4:
+          db:
+            persistence:
+              persistentVolumeClaim:
+                storageClassName: ceph-rbd

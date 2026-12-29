@@ -902,7 +902,7 @@ func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
 	delete(records, "KubernetesCluster/other")
 	git := m.Targets(m.Object("AddonBinding", m.Objects("GitServer")[0].Text("spec.addonBindingRef")))[0]
 	clusters := m.Objects("KubernetesCluster")
-	if len(clusters) != 4 || len(records) != 115 {
+	if len(clusters) != 4 || len(records) != 124 {
 		t.Fatalf("the example has %d clusters and %d units now", len(clusters), len(records))
 	}
 	for _, lost := range clusters {

@@ -1,0 +1,10 @@
+# The central part and the sensors of a hub share this namespace. So neither of their
+# add-ons can own it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stackrox
+
+  annotations:
+    # It holds the certificate authority that every sensor trusts, and the findings.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

@@ -1,0 +1,20 @@
+# Proves: CLUSTER-ADDONS-55
+- case: the sensors know the name of the cluster and of the central part
+  step: sensors
+
+  values:
+    host: security.example.test
+
+  objects:
+    - apiVersion: platform.stackrox.io/v1alpha1
+      kind: SecuredCluster
+      metadata:
+        name: stackrox-secured-cluster-services
+        namespace: stackrox
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+      spec:
+        clusterName: hub
+        centralEndpoint: security.example.test:443

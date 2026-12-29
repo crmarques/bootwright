@@ -22,6 +22,7 @@ the other one. It is the largest example. Start with
 | `ocp-east`, `ocp-west` | OpenShift on physical hosts. They run applications and the virtual machines of the hubs. |
 | `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM). `hub-east` is the active one and makes a backup each hour into the S3 of Ceph. When it is lost, a person restores it on `hub-west` ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). GitLab is lost with it here, so step 7 needs the copy on the controller. The repository `management` has `selfHeal: false`: sync an application there by hand when its object is gone. |
 | GitLab | On `hub-east`, at `https://git.example.test`. It holds the content of all clusters. |
+| Advanced Cluster Security (ACS) | Its central part is on the active hub, at `https://security.example.test`. Sensors on all four clusters report to it. After the loss of `hub-east`, lead this name to `hub-west` ([what comes back](../../addons/acs-central/README.md#after-the-loss-of-a-hub)). |
 | Argo CD | On each cluster. It applies what is in GitLab. |
 
 `input-files/` describes all this. `gitops-repos/` holds only what a person wrote:
@@ -37,8 +38,9 @@ quotas, one policy, limits for a namespace. Bootwright writes all other content 
   system disk. Its monitor holds the keys of all Ceph disks as readable text.
 - DNS names, before the build: each machine, `api`, `api-int` and `*.apps` of each
   cluster, `*.partners` of `ocp-east` and `ocp-west`, the S3 address, the Ceph dashboard
-  (`ceph-mgmt.ceph-stretch.clusters.example.test`), Git, and `shop.example.test`, which
-  leads to the shared address 192.0.2.18.
+  (`ceph-mgmt.ceph-stretch.clusters.example.test`), Git, `security.example.test`, which
+  leads to `*.apps` of `hub-east`, and `shop.example.test`, which leads to the shared
+  address 192.0.2.18.
 - Your own time servers, web proxy, LDAP, sign-on (OIDC) and Red Hat Satellite.
 - Subscriptions of Red Hat and IBM.
 - The key with which Red Hat signs its releases, in

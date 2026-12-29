@@ -1,0 +1,31 @@
+# The central part of ACS, only on the active hub. DNS leads its name to that hub.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: security-center
+
+spec:
+  addon: acs-central
+
+  targets:
+    kind: ClusterGroup
+    names:
+      - hubs
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      host: security.example.test
+
+    secrets:
+      adminLogin: security-admin-login
+      tls: security-tls
+      trustBundle: internal-ca-bundle
+
+    # The same on both hubs.
+    from:
+      storageClass:
+        bindingRef: data-foundation
+        outputRef: blockStorageClass

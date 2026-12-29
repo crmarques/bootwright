@@ -1,0 +1,30 @@
+# The sensors, on every cluster. The hubs watch themselves too.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: security-members
+
+spec:
+  addon: acs-member
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - ocp-east
+      - ocp-west
+      - hub-east
+      - hub-west
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      host: security.example.test
+
+    objects:
+      center: hubs
+
+    secrets:
+      adminLogin: security-admin-login
+      trustBundle: internal-ca-bundle
