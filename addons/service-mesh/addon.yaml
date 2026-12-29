@@ -1,0 +1,156 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: service-mesh
+
+spec:
+  description: >-
+    Installs Red Hat OpenShift Service Mesh without sidecars (ambient mode), ready for one
+    mesh over several clusters. `service-mesh-peers` then connects them.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - loadBalancer
+
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: >-
+          The catalog source that offers the operator, for example `redhat-operators`.
+
+      - name: channel
+        type: string
+        description: The channel of the operator in that catalog.
+
+      - name: startingCSV
+        type: string
+        description: The exact operator version (the CSV) that is installed.
+
+      - name: version
+        type: string
+        description: >-
+          The version of Istio, for example `v1.31.4`. The operator says which ones it
+          knows. Each cluster of the mesh has the same one.
+        schema:
+          type: string
+          pattern: ^v[0-9]+\.[0-9]+\.[0-9]+$
+
+      - name: mesh
+        type: string
+        description: The name of the mesh, the same on each of its clusters.
+        schema:
+          type: string
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+      - name: addressPool
+        type: string
+        description: >-
+          The pool of `metallb` that gives the gateway its address. The other clusters
+          reach it there at port 15008.
+
+    secrets:
+      - name: authority
+        type: tlsCertificate
+        authority: true
+        description: >-
+          The authority that signs the identity of each workload on this cluster. For a
+          mesh over several clusters, one authority signed those of all clusters. A value
+          of your own needs that one as its part `ca.crt`.
+
+  flow:
+    # Without these labels and namespaces, the first pods would come up as another mesh.
+    - name: namespaces
+      k8s:
+        facts:
+          - name
+
+    # Istio takes this authority when it is there at its first start.
+    - name: identity
+      secrets:
+        - input: authority
+          namespace: istio-system
+          name: cacerts
+
+    - name: operator
+      k8s:
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
+    # The Subscription is Manual. The program approves only the install plan for
+    # exactly this CSV and waits until the operator runs.
+    - name: approve
+      program:
+        extension: openshift
+        path: approve-install-plan.py
+
+        config:
+          namespace: servicemesh-operator
+          subscription: servicemeshoperator3
+          catalogInput: catalogSource
+
+          csvInputs:
+            - startingCSV
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: istios.sailoperator.io
+            type: Established
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: ztunnels.sailoperator.io
+            type: Established
+      timeout: 30m
+
+    - name: mesh
+      k8s:
+        values:
+          - version
+          - mesh
+
+        facts:
+          - name
+      ready:
+        - condition:
+            apiVersion: sailoperator.io/v1
+            kind: Istio
+            name: default
+            type: Ready
+
+        - condition:
+            apiVersion: sailoperator.io/v1
+            kind: IstioCNI
+            name: default
+            type: Ready
+
+        - condition:
+            apiVersion: sailoperator.io/v1
+            kind: ZTunnel
+            name: default
+            type: Ready
+
+    - name: gateway
+      k8s:
+        values:
+          - addressPool
+
+        facts:
+          - name
+      ready:
+        - condition:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: Gateway
+            namespace: istio-system
+            name: east-west
+            type: Programmed
+
+  delivers:
+    - capability: serviceMesh

@@ -1,0 +1,10 @@
+# The clusters that run the applications. They are one service mesh.
+apiVersion: bootwright.io/v1alpha1
+kind: ClusterGroup
+metadata:
+  name: production
+
+spec:
+  clusterRefs:
+    - ocp-east
+    - ocp-west

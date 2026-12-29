@@ -1,0 +1,18 @@
+# Connects both clusters, and proves it with traffic.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: service-mesh-peers
+
+spec:
+  addon: service-mesh-peers
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  inputs:
+    objects:
+      group: production

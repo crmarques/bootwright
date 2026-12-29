@@ -1,0 +1,31 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: service-mesh-peers
+
+spec:
+  description: >-
+    Connects a cluster with the other clusters of its service mesh, and proves with real
+    traffic that they reach each other and that rules hold between them.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    objects:
+      - name: group
+        kind: ClusterGroup
+        description: The clusters of the mesh. The target is one of them.
+
+        requires:
+          - serviceMesh
+
+  flow:
+    - name: connect
+      program:
+        path: connect.py
+      timeout: 30m
+
+  delivers:
+    - capability: serviceMeshPeers

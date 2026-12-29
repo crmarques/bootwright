@@ -1,0 +1,5 @@
+apiVersion: v2
+name: gateway
+description: The way of other clusters into this one, and the rule of the mesh
+version: 0.1.0
+type: application

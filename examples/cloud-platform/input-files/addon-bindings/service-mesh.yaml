@@ -1,0 +1,42 @@
+# Applications find each other on both clusters, and prove who they are. Each cluster has an
+# authority of its own, and one root signed both.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: service-mesh
+
+spec:
+  addon: service-mesh
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable-3.5
+      startingCSV: servicemeshoperator3.v3.5.1
+      version: v1.31.4
+      mesh: production
+      addressPool: services
+
+  overrides:
+    - targets:
+        names:
+          - ocp-east
+      inputs:
+        secrets:
+          authority: mesh-east
+
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        secrets:
+          authority: mesh-west

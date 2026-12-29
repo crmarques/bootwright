@@ -1,0 +1,201 @@
+# What the content makes of the values. The tests of `internal/addon` render each case.
+- case: one version with an approval
+  step: operator
+
+  only:
+    - Subscription/servicemeshoperator3
+
+  values:
+    catalogSource: redhat-operators
+    channel: stable-3.5
+    startingCSV: servicemeshoperator3.v3.5.1
+    version: v1.31.4
+    mesh: production
+    addressPool: services
+
+  objects:
+    - apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: servicemeshoperator3
+        namespace: servicemesh-operator
+
+      spec:
+        channel: stable-3.5
+        installPlanApproval: Manual
+        name: servicemeshoperator3
+        source: redhat-operators
+        sourceNamespace: openshift-marketplace
+        startingCSV: servicemeshoperator3.v3.5.1
+
+- case: each cluster is a network of its own
+  step: namespaces
+
+  only:
+    - Namespace/istio-system
+
+  values: {}
+
+  objects:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: istio-system
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+        labels:
+          topology.istio.io/network: hub
+
+- case: one Istio, ready for more clusters
+  step: mesh
+
+  values:
+    version: v1.31.4
+    mesh: production
+
+  objects:
+    - apiVersion: sailoperator.io/v1
+      kind: Istio
+      metadata:
+        name: default
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+      spec:
+        namespace: istio-system
+        profile: ambient
+        version: v1.31.4
+
+        values:
+          global:
+            meshID: production
+            network: hub
+
+            multiCluster:
+              clusterName: hub
+
+          pilot:
+            trustedZtunnelNamespace: ztunnel
+
+            env:
+              AMBIENT_ENABLE_MULTI_NETWORK: "true"
+              AMBIENT_ENABLE_MULTI_NETWORK_INGRESS: "true"
+
+    - apiVersion: sailoperator.io/v1
+      kind: IstioCNI
+      metadata:
+        name: default
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+      spec:
+        namespace: istio-cni
+        profile: ambient
+        version: v1.31.4
+
+    - apiVersion: sailoperator.io/v1
+      kind: ZTunnel
+      metadata:
+        name: default
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+      spec:
+        namespace: ztunnel
+        version: v1.31.4
+
+        values:
+          ztunnel:
+            network: hub
+
+            multiCluster:
+              clusterName: hub
+
+- case: a version that can change by itself
+  step: mesh
+
+  values:
+    version: v1.31-latest
+    mesh: production
+
+  refused: version
+
+- case: two pods answer the other clusters, and every connection proves who asks
+  step: gateway
+
+  values:
+    addressPool: services
+
+  objects:
+    - apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: east-west
+        namespace: istio-system
+
+      data:
+        deployment: |
+          spec:
+            replicas: 2
+
+            template:
+              spec:
+                topologySpreadConstraints:
+                  - maxSkew: 1
+                    topologyKey: kubernetes.io/hostname
+                    whenUnsatisfiable: ScheduleAnyway
+
+                    labelSelector:
+                      matchLabels:
+                        gateway.networking.k8s.io/gateway-name: east-west
+
+        podDisruptionBudget: |
+          spec:
+            minAvailable: 1
+
+    - apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      metadata:
+        name: east-west
+        namespace: istio-system
+
+        labels:
+          topology.istio.io/network: hub
+
+      spec:
+        gatewayClassName: istio-east-west
+
+        infrastructure:
+          annotations:
+            metallb.io/address-pool: services
+
+          parametersRef:
+            group: ""
+            kind: ConfigMap
+            name: east-west
+
+        listeners:
+          - name: mesh
+            port: 15008
+            protocol: HBONE
+
+            tls:
+              mode: Terminate
+
+              options:
+                gateway.istio.io/tls-terminate-mode: ISTIO_MUTUAL
+
+    - apiVersion: security.istio.io/v1
+      kind: PeerAuthentication
+      metadata:
+        name: default
+        namespace: istio-system
+
+      spec:
+        mtls:
+          mode: STRICT

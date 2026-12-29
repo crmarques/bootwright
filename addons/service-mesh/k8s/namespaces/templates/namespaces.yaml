@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: istio-system
+
+  labels:
+    # Pods of other clusters cannot be reached directly, so each cluster is a network.
+    topology.istio.io/network: {{ .Values.target.name | quote }}
+
+  annotations:
+    # It holds the key that signs the identity of each workload.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: istio-cni
+
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ztunnel
+
+  annotations:
+    # All traffic of the mesh goes through what runs here.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+# Here `service-mesh-peers` proves with small pods that the clusters reach each other. It
+# is empty afterwards.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: service-mesh-check
+
+  labels:
+    istio.io/dataplane-mode: ambient

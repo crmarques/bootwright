@@ -10,6 +10,27 @@ import (
 	"github.com/crmarques/bootwright/internal/fail"
 )
 
+// Without its authority, Istio makes one of its own at its first start.
+//
+// Proves: CLUSTER-ADDONS-58
+func TestTheMeshGetsItsAuthorityFirst(t *testing.T) {
+	set, err := Load(bootwright.Files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, start := -1, -1
+	for i, step := range set.Addons["service-mesh"].Flow {
+		if len(step.Secrets) == 1 && step.Secrets[0].Namespace == "istio-system" && step.Secrets[0].Name == "cacerts" {
+			identity = i
+		} else if step.Name == "mesh" {
+			start = i
+		}
+	}
+	if identity < 0 || start < identity {
+		t.Errorf("the authority comes in step %d, and Istio in step %d", identity, start)
+	}
+}
+
 // Proves: DEFINITIONS-29, DEFINITIONS-1, DEFINITIONS-3, EXTENSIONS-27, EXTENSIONS-30, ADDONS-21, SERVICES-2
 func TestShippedDefinitions(t *testing.T) {
 	set, err := Load(bootwright.Files, nil)

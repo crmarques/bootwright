@@ -24,6 +24,8 @@ is a folder `addons/<name>/` with its own `README.md`. An operator can put more 
 | `acs` | The operator that watches and protects clusters | `KubernetesCluster` (`openshift`) | [security](security.md) |
 | `acs-central` | The central part of it, for several clusters | `KubernetesCluster` (`openshift`) | [security](security.md) |
 | `acs-member` | A cluster sends its findings to the central part | `KubernetesCluster` (`openshift`) | [security](security.md) |
+| `service-mesh` | Connections between workloads that prove who asks | `KubernetesCluster` (`openshift`) | [mesh](mesh.md) |
+| `service-mesh-peers` | One mesh over several clusters | `KubernetesCluster` (`openshift`) | [mesh](mesh.md) |
 | `git-content` | A folder of the operator from a platform repository | `KubernetesCluster` | [git](../gitops/git.md) |
 | `tuned-profile` | The performance profile of a machine | `Machine` | None of its own |
 

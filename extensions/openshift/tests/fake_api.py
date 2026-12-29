@@ -35,18 +35,22 @@ class Api(fake_cluster.Cluster):
     def drop(self, one):
         del self.objects[self.path(one)]
 
+    def takes(self, argv):
+        """Whether this command is for this API. A test with several of them has to look at the kubeconfig."""
+        return argv[0] == STAND_IN
+
     def client(self):
         """The stand-in for `oc`: it takes the same arguments and gives the output and the errors of the real one."""
         real = run.command
 
         def command(argv, input=None, **more):
-            if argv[0] != STAND_IN:
+            if not self.takes(argv):
                 return real(argv, input=input, **more)
             _, _, _, verb, *words = argv
             if verb == "debug":
                 return self.debug(words[0].partition("/")[2], words[words.index("--") + 1:])
             if verb == "config":
-                return run.Result(0, self.server.url, "")
+                return run.Result(0, pathlib.Path(self.kubeconfig).read_text() if "--output=json" in words else self.server.url, "")
             method, path, content = {"get": "GET", "delete": "DELETE", "replace": "PUT",
                                      "create": "POST"}.get(verb, "PATCH"), None, "application/json"
             if "--raw" in words:

@@ -23,6 +23,7 @@ the other one. It is the largest example. Start with
 | `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM). `hub-east` is the active one and makes a backup each hour into the S3 of Ceph. When it is lost, a person restores it on `hub-west` ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). GitLab is lost with it here, so step 7 needs the copy on the controller. The repository `management` has `selfHeal: false`: sync an application there by hand when its object is gone. |
 | GitLab | On `hub-east`, at `https://git.example.test`. It holds the content of all clusters. |
 | Advanced Cluster Security (ACS) | Its central part is on the active hub, at `https://security.example.test`. Sensors on all four clusters report to it. After the loss of `hub-east`, lead this name to `hub-west` ([what comes back](../../addons/acs-central/README.md#after-the-loss-of-a-hub)). |
+| Service mesh | Over `ocp-east` and `ocp-west`. An application joins it by [labels](../../addons/service-mesh/README.md#how-a-workload-joins), and then finds the others on both clusters. |
 | Argo CD | On each cluster. It applies what is in GitLab. |
 
 `input-files/` describes all this. `gitops-repos/` holds only what a person wrote:

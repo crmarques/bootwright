@@ -1,0 +1,5 @@
+apiVersion: v2
+name: mesh
+description: Istio, its network plugin and its proxy on each node
+version: 0.1.0
+type: application

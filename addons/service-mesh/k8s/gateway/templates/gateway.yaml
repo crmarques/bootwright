@@ -1,0 +1,71 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: east-west
+  namespace: istio-system
+
+  labels:
+    topology.istio.io/network: {{ .Values.target.name | quote }}
+
+spec:
+  gatewayClassName: istio-east-west
+
+  infrastructure:
+    annotations:
+      metallb.io/address-pool: {{ .Values.addressPool | quote }}
+
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: east-west
+
+  listeners:
+    - name: mesh
+      port: 15008
+      protocol: HBONE
+
+      tls:
+        mode: Terminate
+
+        options:
+          gateway.istio.io/tls-terminate-mode: ISTIO_MUTUAL
+---
+# By itself, Istio runs one pod for a gateway. Then the restart of a node cuts all other
+# clusters off.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: east-west
+  namespace: istio-system
+
+data:
+  deployment: |
+    spec:
+      replicas: 2
+
+      template:
+        spec:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+
+              labelSelector:
+                matchLabels:
+                  gateway.networking.k8s.io/gateway-name: east-west
+
+  podDisruptionBudget: |
+    spec:
+      minAvailable: 1
+---
+# A workload of the mesh takes only connections that prove who asks. A namespace or a
+# workload can have a rule of its own.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system
+
+spec:
+  mtls:
+    mode: STRICT

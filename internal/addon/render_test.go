@@ -296,7 +296,8 @@ func shipped(t *testing.T, set *definition.Set, about *definition.Addon, program
 // With `only`, it compares just the objects that are named there as `Kind/name`. With `refused`, the schema of a value or
 // the chart must refuse the values, with this text. It gives the values of the first case that is not refused.
 //
-// Proves: CLUSTER-ADDONS-26, CLUSTER-ADDONS-29, CLUSTER-ADDONS-30, CLUSTER-ADDONS-31, CLUSTER-ADDONS-33, CLUSTER-ADDONS-39
+// Proves: CLUSTER-ADDONS-26, CLUSTER-ADDONS-29, CLUSTER-ADDONS-30, CLUSTER-ADDONS-31, CLUSTER-ADDONS-33, CLUSTER-ADDONS-39,
+// CLUSTER-ADDONS-58, CLUSTER-ADDONS-59
 func cases(t *testing.T, r *addon.Run) (first map[string]any) {
 	data, err := fs.ReadFile(r.Addon.Files, "tests/render.yaml")
 	if errors.Is(err, fs.ErrNotExist) {

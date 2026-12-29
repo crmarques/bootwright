@@ -1,0 +1,61 @@
+# Without these objects, no workload of the mesh reaches another one.
+apiVersion: sailoperator.io/v1
+kind: Istio
+metadata:
+  name: default
+
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+spec:
+  version: {{ .Values.version | quote }}
+  namespace: istio-system
+  profile: ambient
+
+  values:
+    global:
+      meshID: {{ .Values.mesh | quote }}
+      network: {{ .Values.target.name | quote }}
+
+      multiCluster:
+        clusterName: {{ .Values.target.name | quote }}
+
+    pilot:
+      trustedZtunnelNamespace: ztunnel
+
+      env:
+        AMBIENT_ENABLE_MULTI_NETWORK: "true"
+        # A gateway for users also finds what runs on another cluster.
+        AMBIENT_ENABLE_MULTI_NETWORK_INGRESS: "true"
+---
+apiVersion: sailoperator.io/v1
+kind: IstioCNI
+metadata:
+  name: default
+
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+spec:
+  version: {{ .Values.version | quote }}
+  namespace: istio-cni
+  profile: ambient
+---
+apiVersion: sailoperator.io/v1
+kind: ZTunnel
+metadata:
+  name: default
+
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+spec:
+  version: {{ .Values.version | quote }}
+  namespace: ztunnel
+
+  values:
+    ztunnel:
+      network: {{ .Values.target.name | quote }}
+
+      multiCluster:
+        clusterName: {{ .Values.target.name | quote }}
