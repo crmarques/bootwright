@@ -43,7 +43,8 @@ class Router(socketserver.ThreadingTCPServer):
         class Handler(socketserver.BaseRequestHandler):
             def handle(self):
                 try:
-                    outer.contexts[1].wrap_socket(self.request, server_side=True).close()
+                    with outer.contexts[1].wrap_socket(self.request, server_side=True) as connection:
+                        connection.recv(1)  # until the client ends it. A router does not hang up either
                 except OSError:
                     pass
 
