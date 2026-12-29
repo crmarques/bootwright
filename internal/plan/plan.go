@@ -47,7 +47,7 @@ type Action string
 const (
 	Build    Action = "build"    // it has no record
 	Restart  Action = "restart"  // its last try did not end well
-	Complete Action = "complete" // the same, but `read` finds that nothing is missing: it only gets its record (BUILD-19)
+	Complete Action = "complete" // the same, but `read` finds that nothing is missing: it is not built again (BUILD-19)
 	Extend   Action = "extend"   // it is done, and gets what a new add-on needs (BUILD-20)
 	Connect  Action = "connect"  // it is done, and what it needs is new, so its links are made once more (BUILD-21)
 	Skip     Action = "skip"     // it is done

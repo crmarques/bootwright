@@ -374,6 +374,13 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 			if err == nil {
 				err = each(ctx, t.members(), service.ejected)
 			}
+			if err == nil {
+				cluster := t.own()
+				for name := range cluster.saved("read") { // it goes on with the flow of the last try
+					t.given[name] = true
+				}
+				err = cluster.do(ctx, "create", nil)
+			}
 		}
 		if err == nil {
 			err = t.done(true)

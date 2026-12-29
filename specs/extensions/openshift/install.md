@@ -24,7 +24,7 @@ so the same way works for physical and for virtual members.
 | `validate` | The rules of [the declaration](#the-declaration) |
 | `media` | Writes the installer input into an empty folder, builds the image, gives the logins and the state of the installer |
 | `wait` | Runs `agent wait-for bootstrap-complete` and then `agent wait-for install-complete` |
-| `create` | Sets the update channel. Then the proof of OPENSHIFT-27. |
+| `create` | Sets the update channel and OPENSHIFT-158. Then the proof of OPENSHIFT-27. |
 | `read` | `ClusterVersion`, nodes and the mark, and the fields of [capture](#capture) |
 | `remove` | Shuts the members down (OPENSHIFT-155). An OpenShift cluster registers nothing elsewhere. |
 
@@ -187,6 +187,13 @@ Each of these is refused by `validate` with `input.invalid`.
   | Mark | The ConfigMap of the manifests holds the mark of this context |
 
 - **OPENSHIFT-142** For a cluster that Bootwright installs, `clusterID` MUST be `spec.clusterID` of the `ClusterVersion`.
+- **OPENSHIFT-158** Without this rule, everybody with the role `admin` or `edit` in one
+  namespace can create the objects of every operator there, and some operators then act
+  for them with rights on the whole cluster. So `create` MUST set
+  `spec.features.roleAggregation.disable: true` in `OLMConfig` `cluster`. A release that
+  does not know this field drops it. Then a note MUST say so and name the advisory of the
+  vendor, and the install goes on. Later, the setting belongs to the operator of the
+  platform: `read` does not compare it.
 
 ### Removal
 
@@ -224,7 +231,7 @@ Each of these is refused by `validate` with `input.invalid`.
 | --- | --- | --- |
 | `openshift.installer-version-mismatch` | OPENSHIFT-10 | Remove the named file from the download cache, then run `apply` again. |
 | `openshift.controller-not-fips` | OPENSHIFT-115 | Use a controller that was installed in FIPS mode, or declare the cluster without FIPS. |
-| `openshift.install-failed` | OPENSHIFT-28, OPENSHIFT-137, or a budget is used | Repair the member or the network that the message names, then run `apply` again. It starts the install from the beginning. |
+| `openshift.install-failed` | OPENSHIFT-28, OPENSHIFT-137, or a budget is used | Repair the member or the network that the message names, then run `apply` again. It starts the install from the beginning, or only repeats the last step when the cluster is complete by then. |
 
 ## Kinds
 

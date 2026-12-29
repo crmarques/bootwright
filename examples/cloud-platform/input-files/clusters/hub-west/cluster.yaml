@@ -9,7 +9,7 @@ metadata:
 
 spec:
   extension: openshift
-  version: 4.22.22
+  version: 4.22.26
 
   nodes:
     - name: master-01

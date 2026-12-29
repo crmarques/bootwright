@@ -2,6 +2,7 @@
 
 import json
 import re
+import textwrap
 
 from bootwright import network
 from lib import documents, installer
@@ -155,6 +156,16 @@ identity=$(kube get clusterversions version --output 'jsonpath={.spec.clusterID}
 """
 
 CHANNEL = 'retry 600 kube patch clusterversions version --type merge --patch-file "$FILES/channel.json"\n'
+
+# OPENSHIFT-158.
+OPEN = ("OpenShift %s cannot turn off that everybody with the role `admin` or `edit` in one namespace may create the objects of every "
+        "operator there. Some operators then act for them with rights on the whole cluster. Read "
+        "https://access.redhat.com/security/vulnerabilities/RHSB-2026-022, and update to a release that can. Then turn it off yourself, as "
+        "the README of the extension `openshift` says: an update does not do it.")
+OPERATORS = """\
+retry 600 kube patch olmconfigs.operators.coreos.com cluster --type merge --patch-file "$FILES/operators.json" --output json > "$FILES/operators"
+jq --exit-status .spec.features.roleAggregation.disable "$FILES/operators" > /dev/null || cat "$FILES/open"
+"""
 
 COMPLETE = """\
 complete() {
@@ -325,6 +336,10 @@ def create(call, words):
             {"title": "Set the update channel", "run": (KUBE + OWNER + CHANNEL) % words,
              "files": {"channel.json": json.dumps({"spec": {"channel": channel}})},
              "about": "The cluster looks for updates there. It installs none by itself."},
+            {"title": "Keep the operators for administrators", "run": (KUBE + OWNER + OPERATORS) % words,
+             "files": {"operators.json": json.dumps({"spec": {"features": {"roleAggregation": {"disable": True}}}}),
+                       "open": "\n".join(textwrap.wrap(OPEN % call.spec["version"], 100, break_long_words=False)) + "\n"},
+             "about": "Without this, everybody with the role `admin` or `edit` in one namespace can create the objects of every operator there."},
             {"title": "Wait until the cluster is complete", "files": checks(call),
              "run": (KUBE + COMPLETE) % words + "retry 600 complete\n",
              "about": "The API restarts some times after the install."}]}

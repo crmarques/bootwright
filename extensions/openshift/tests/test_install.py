@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import fake_api  # noqa: E402
 import platform_input as given  # noqa: E402
 from fake_installer import CERTIFICATE, IMAGE, PASSWORD, Service, Tools, host  # noqa: E402
-from fake_openshift import CONFIG, ID, OPERATOR, OpenShift  # noqa: E402
+from fake_openshift import CONFIG, ID, OLM, OPERATOR, OpenShift  # noqa: E402
 from support import certificate, gone  # noqa: E402
 
 from bootwright import kube, run  # noqa: E402
@@ -528,13 +528,46 @@ class Proof(Case):
         conditions[1]["status"] = "True"
         self.assertIn("operator `ingress`", self.fails("openshift.install-failed", main.create,
                                                        self.call("create")))
-        self.assertEqual("eus-4.22", self.api.version["spec"]["channel"])
+        # Both are set at once, and not only when the cluster is complete.
+        self.assertEqual(("eus-4.22", {"disable": True}), (self.api.version["spec"]["channel"], self.api.aggregation))
         conditions[1]["status"] = "False"
         main.create(self.call("create"))
         spec = given.physical()
         del spec["config"]["channel"]
         main.create(self.call("create", spec))
         self.assertEqual("stable-4.22", self.api.version["spec"]["channel"])
+
+    # Proves: OPENSHIFT-158
+    def test_who_may_use_the_operators(self):
+        call = self.call("create")
+        main.create(call)
+        self.assertEqual(({"disable": True}, []), (self.api.aggregation, call.notes))
+        # What else is set there stays, also when the object changes meanwhile.
+        self.api.make(OLM, "OLMConfig", "cluster", spec={"features": {"disableCopiedCSVs": True}})
+        self.api.broken = [("PATCH", self.api.status(422, "Invalid", "the server rejected our request"))]
+        main.create(self.call("create"))
+        self.assertEqual({"features": {"disableCopiedCSVs": True, "roleAggregation": {"disable": True}}},
+                         self.api.find(OLM, "OLMConfig", "cluster")["spec"])
+        count = self.api.count
+        main.create(self.call("create"))
+        self.assertEqual(count, self.api.count)
+        # A real refusal ends it at once, with its reason.
+        self.api.make(OLM, "OLMConfig", "cluster")
+        self.api.broken = [("PATCH", self.api.status(403, "Forbidden", "not for you"))]
+        self.assertIn("not for you", self.fails("build.failed", main.create, self.call("create")))
+        # The cluster creates the object some time after its API answers.
+        self.api.drop(self.api.find(OLM, "OLMConfig", "cluster"))
+        self.assertIn("`OLMConfig`", self.fails("openshift.install-failed", main.create, self.call("create")))
+
+    # Proves: OPENSHIFT-158
+    def test_a_release_without_that_field(self):
+        self.api.knows_aggregation = False
+        call = self.call("create")
+        main.create(call)
+        self.assertIsNone(self.api.aggregation)
+        (note,) = call.notes
+        for part in ("OpenShift %s" % given.VERSION, "`admin` or `edit`", "RHSB-2026-022", "an update does not do it"):
+            self.assertIn(part, note["message"])
 
     def remove(self, spec=None, broken=()):
         """Gives what the nodes got, and what `remove` said. A node of `broken` answers with that text or that error."""

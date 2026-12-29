@@ -9,7 +9,7 @@ from bootwright import kube, wait as waiting
 from bootwright.access_log import AccessLog
 from bootwright.call import Failure, NoAnswer
 from bootwright.network import spec
-from lib import declaration, documents, installer, proof, shutdown, surroundings
+from lib import byhand, declaration, documents, installer, proof, shutdown, surroundings
 from lib.byhand import runbook  # noqa: F401
 
 # Seconds: until something must have read a boot image (CALLS-27), and how long the API may restart at the end.
@@ -101,8 +101,31 @@ def certificate(kubeconfig):
     return re.findall(r"client-certificate-data:\s*(\S+)", kubeconfig)
 
 
+def change(cluster, found, path, value):
+    """Sets one field of the object that was read."""
+    try:
+        return cluster.patch(found, [{"op": "add", "path": path, "value": value}])
+    except kube.Refused as error:
+        if error.reason != "Invalid":
+            raise
+        raise waiting.NotYet("the `%s` changed meanwhile" % found["kind"]) from None
+
+
+def only_administrators(cluster):
+    """OPENSHIFT-158. Whether nobody has rights on the objects of operators any more only because of a role in one
+    namespace. The API drops the field when its release does not know it."""
+    found = cluster.get("operators.coreos.com/v1", "OLMConfig", "cluster")
+    if found is None:
+        raise waiting.NotYet("there is no `OLMConfig` yet")
+    disabled = "spec.features.roleAggregation.disable"
+    if not kube.field(found, disabled):
+        features = dict(kube.field(found, "spec.features") or {}, roleAggregation={"disable": True})
+        found = change(cluster, found, "/spec", dict(found.get("spec") or {}, features=features))
+    return bool(kube.field(found, disabled))
+
+
 def create(call):
-    """Sets the update channel, then waits for the proof of OPENSHIFT-27: the API still restarts then."""
+    """Sets what the installer has no field for, then waits for the proof of OPENSHIFT-27: the API still restarts then."""
     cluster = kube.Cluster(call, call.record["kubeconfig"])
     channel = documents.channel(call)
 
@@ -112,15 +135,13 @@ def create(call):
         if reason:
             raise Failure("safety.foreign", reason)
         if found and found["spec"].get("channel") != channel:
-            try:
-                found = cluster.patch(found, [{"op": "add", "path": "/spec/channel", "value": channel}])
-            except kube.Refused as error:
-                if error.reason != "Invalid":
-                    raise
-                raise waiting.NotYet("the `ClusterVersion` changed meanwhile") from None
+            found = change(cluster, found, "/spec/channel", channel)
+        closed = only_administrators(cluster)
         lacks = proof.lacks(call, cluster, found)
         if lacks:
             raise waiting.NotYet("; ".join(lacks))
+        if not closed:
+            call.note(byhand.OPEN % call.spec["version"])
         return True
 
     waiting.until(call, "%s is complete" % call.unit, look, limit=SETTLE, every=EVERY,

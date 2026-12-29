@@ -164,6 +164,8 @@ class Follow(unittest.TestCase):
             self.assertIn("/media/east/", runs["create image"]["env"][name])
         self.assertEqual([], runs["wait-for bootstrap-complete"]["left"])
         self.assertEqual("eus-4.22", self.api.version["spec"]["channel"])
+        self.assertEqual({"disable": True}, self.api.aggregation)
+        self.assertNotIn("RHSB-2026-022", "".join(text for _, text in book.printed))
         self.assertEqual(("present", ""), self.read())
         self.followed(book, times=2, shells=True)
         self.assertEqual(("present", ""), self.read())
@@ -257,13 +259,21 @@ class Follow(unittest.TestCase):
         book = self.book(operations=("create", "read"))
         book.blocks = [one for one in book.blocks if one[0] != "Wait until the cluster is complete"]
         failed = dict(book.follow())
-        self.assertEqual({"Set the update channel", "Check the cluster"}, set(failed))
+        self.assertEqual({"Set the update channel", "Keep the operators for administrators", "Check the cluster"}, set(failed))
         for text in failed.values():
             self.assertIn("This cluster belongs to somebody else.", text)
-        self.assertEqual("stable-4.22", self.api.version["spec"]["channel"])
+        self.assertEqual(("stable-4.22", None), (self.api.version["spec"]["channel"], self.api.aggregation))
         owner["data"]["owner"] = given.MARK
         self.api.version["spec"]["clusterID"] = "another"
         self.assertIn("Another cluster answers at this address.", self.failure(self.book(operations=["read"]), "Check the cluster"))
+
+    # Proves: OPENSHIFT-158
+    def test_a_release_that_cannot_turn_the_rights_off(self):
+        self.api.knows_aggregation = False
+        book = self.book(operations=("create", "read"))
+        self.followed(book)
+        self.assertIsNone(self.api.aggregation)
+        self.assertIn("RHSB-2026-022", dict((one[0], one[1]) for one in book.printed)["Keep the operators for administrators"])
 
     # Proves: OPENSHIFT-27
     def test_what_is_not_complete(self):

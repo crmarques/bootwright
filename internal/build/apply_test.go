@@ -433,6 +433,32 @@ func TestAUnitThatIsFinishedAfterAllIsOnlyRead(t *testing.T) {
 	}
 }
 
+// The members install each other, also when the command ends. What the last step sets is still missing then.
+//
+// Proves: BUILD-19, CALLS-17
+func TestAClusterThatIsFinishedAfterAllGetsItsLastStep(t *testing.T) {
+	t.Parallel()
+	const unit = "KubernetesCluster/hub"
+	w := newWorld(t)
+	w.disturb(rule{Unit: unit, Operation: "create", At: "begin", Do: "kill"})
+	if r := w.own("apply", unit); r.Error != "killed" || w.record(unit).State != store.Working {
+		t.Fatalf("%s, and its record is %s", r.failures(), w.record(unit).State)
+	}
+	w.disturb(rule{Unit: unit, Operation: "create", At: "begin", Do: "fail", Always: true})
+	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" || w.record(unit).State != store.Failed {
+		t.Errorf("%s, and its record is %s", r.failures(), w.record(unit).State)
+	}
+	w.disturb()
+	w.fresh("calls")
+	w.build(unit)
+	if got := w.called(unit); !slices.Equal(got, []string{unit + " read", unit + " read", unit + " create"}) || w.record(unit).State != store.Done {
+		t.Errorf("its record is %s, after %v", w.record(unit).State, got)
+	}
+	if hub := w.Thing("cluster/hub"); hub["closed"] != true {
+		t.Errorf("the last step has no effect: %v", hub)
+	}
+}
+
 // asked gives what the question says about one unit.
 func asked(work *Work, unit string) *plan.Unit {
 	return work.Units[slices.IndexFunc(work.Units, func(u *plan.Unit) bool { return u.ID == unit })]
@@ -705,6 +731,7 @@ func TestAClusterThatDoesNotAnswerStartsAgain(t *testing.T) {
 	for i := range want {
 		want[i] = member + " " + want[i]
 	}
+	want = append(want, unit+" create: closes")
 	if got := w.fresh("effects"); !slices.Equal(got, want) || r.code(unit) != "safety.unknown" {
 		t.Errorf("it ends with %s after %v", r.failures(), got)
 	}

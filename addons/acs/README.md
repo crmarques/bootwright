@@ -31,9 +31,9 @@ add-on does what [the vendor says](https://access.redhat.com/solutions/7151037):
 - `IGNORE_UNSAFE_RBAC` in the Subscription turns off the check of the operator. Without this,
   version 5.0.2 refuses every new object, also one of an administrator.
 
-Never remove the policy while the other one is set. From OpenShift 4.22.26 and 4.21.46, a
-cluster can turn off these rights for all operators:
-`spec.features.roleAggregation.disable: true` in `OLMConfig/cluster`. Then neither is needed.
+Never remove the policy while the other one is set. The extension `openshift` turns these
+rights off for all operators when it installs a cluster, if the release can do it.
+The policy also protects a cluster of others, and one with an older release.
 
 ## Without Bootwright
 

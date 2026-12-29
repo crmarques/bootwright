@@ -61,7 +61,7 @@ cluster, so the cluster reports nothing to Red Hat.
 
 | Step | Command |
 | --- | --- |
-| Fetch the images ahead of time: 11 GB, once | `lab.py cache <release image>`, for example `quay.io/openshift-release-dev/ocp-release:4.22.22-x86_64` |
+| Fetch the images ahead of time: 11 GB, once | `lab.py cache <release image>`, for example `quay.io/openshift-release-dev/ocp-release:4.22.26-x86_64` |
 | Input and secrets, up to `plan` | `lab.py prepare openshift` |
 
 Without the first step, the images come during the install. When that takes longer than

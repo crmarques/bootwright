@@ -1,7 +1,7 @@
 # An OLM install approves the wrong plan, or never moves
 
 - **Rules:** OPENSHIFT-144, OPENSHIFT-145, OPENSHIFT-147, OPENSHIFT-149, OPENSHIFT-150,
-  OPENSHIFT-151
+  OPENSHIFT-151, OPENSHIFT-158
 - **Source:** read in the upstream sources of OLM and the documents of OpenShift; "seen"
   was seen on clusters
 - **Code on main-v3:** `internal/providers/olm.go`
@@ -41,6 +41,26 @@ namespace.
   own approval ([ACM](acm-hub.md)).
 - `odf-operator` creates more Subscriptions and **approves plans in its namespace
   itself**. So nobody can demand that no other approver is there.
+
+## Who may create the objects of an operator
+
+Read in the source of release 4.22 and in
+[RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022), and seen
+on OpenShift 4.22.26 with one node (December 2026).
+
+- For each kind of an operator, OLM makes the ClusterRoles `<plural>.<group>-<version>-admin`,
+  `-edit`, `-view` and `-crdview`. Labels add them to the roles `admin`, `edit` and `view`.
+  With `roleAggregation.disable: true` they stay and lose these labels, except `-crdview`.
+  The one with `-edit` has no `get`, `list` or `watch`; only `-admin` has every verb.
+- The setting is off in every release 4.x and 5.0, also on a new cluster: the release creates
+  `OLMConfig/cluster` without a `spec`, and never writes it again. One sentence of the bulletin
+  says something else.
+- No condition says that it is in effect. Look at the labels of these ClusterRoles. A change
+  in either direction was in effect 45 seconds later, the first look.
+- An operator that brings roles of its own with such labels, such as cert-manager with
+  `cert-manager-edit`, still gives rights to `edit`.
+- An Argo CD without `cluster-admin` can lose its rights on these objects. So can the agent of
+  ACM, whose account has the role `admin` on each cluster of a hub.
 
 ## After the install, for a person
 

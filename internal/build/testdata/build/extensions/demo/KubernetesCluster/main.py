@@ -55,9 +55,15 @@ def wait(call):
 
 def create(call):
     world, name = open_world(call)
+    with open(call.record["kubeconfig"], encoding="utf-8") as stream:
+        if stream.read() != world.about["kubeconfigs"][name]:
+            raise Failure("demo.failed", "This is not the login of the cluster.")
     cluster, labels = world.thing("cluster/" + name), call.spec.get("config", {}).get("labels")
     if cluster["labels"] != labels:
-        world.effect("labels", "cluster/" + name, dict(cluster, labels=labels))
+        cluster = dict(cluster, labels=labels)
+        world.effect("labels", "cluster/" + name, cluster)
+    if not cluster.get("closed"):  # `read` does not compare it
+        world.effect("closes", "cluster/" + name, dict(cluster, closed=True))
     return world.result()
 
 

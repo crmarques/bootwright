@@ -230,11 +230,16 @@ retry 900 installed
 there "cluster/%(name)s"
 %(p)s_CLUSTER_ID=$(jq -r .id <<< "$found")
 """, None, words, makes=[page.variable("CLUSTER_ID", "clusterID")])
-    elif operation == "create" and labels:
-        page.block("Set the labels", "The running cluster gets them.", """\
+    elif operation == "create":
+        if labels:
+            page.block("Set the labels", "The running cluster gets them.", """\
 there "cluster/%(name)s"
 change "cluster/%(name)s" '.labels = $labels' --arg labels "%(labels)s"
 """, None, dict(words, labels=labels))
+        page.block("Close the cluster", "This is its last step.", """\
+there "cluster/%(name)s"
+change "cluster/%(name)s" '.closed = true'
+""", None, words)
     elif operation == "read":
         page.outputs.update(facts, clusterID=call.record.get("clusterID"), kubernetesVersion="v1.34.2")
         if not page.outputs["clusterID"]:  # others run it

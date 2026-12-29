@@ -317,7 +317,7 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p.save("disturb", []map[string]string{{"unit": "StorageCluster/store", "operation": "create", "at": "after member store-01", "do": "fail"},
 		{"unit": "StoragePool/volumes", "operation": "create", "at": "begin", "do": "fail"}})
 	p.want("apply --confirm demo", 1, "error demo.failed: StorageCluster/store: The test ends `create` at `after member store-01`.",
-		"and one that is complete by then only gets its record.")
+		"and one that is complete by then is not built again.")
 	if out := p.want("plan", 0, "StorageCluster/store    complete", "StorageCluster/store is complete, and only gets its record."); strings.Contains(out, "gets lost") {
 		t.Error(out)
 	}

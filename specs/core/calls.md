@@ -126,7 +126,8 @@ controller really read the medium.
   it makes the next call. What `read` gives is an answer and no output: it never enters
   the record. `read` and `remove` get every saved output of the unit,
   also of a try that failed. The other operations get those of the earlier calls of the
-  same flow, and from a former try only those of `keeps` (BUILD-14). An output that a
+  same flow, and from a former try only those of `keeps` (BUILD-14). For a cluster that is
+  complete after all (BUILD-19), the flow of its last try goes on. An output that a
   repeated call can leave out, because the kept value still works, is `x-optional`: the
   core goes on with the value that it has.
 - **CALLS-18** When a call ends, the core MUST remove its work folder and its

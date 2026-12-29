@@ -98,7 +98,11 @@ func (p *planned) write(w io.Writer) {
 	for _, u := range p.work.Units {
 		switch u.Action {
 		case plan.Complete:
-			fmt.Fprintf(w, "%s is complete, and only gets its record.\n", short(u.ID))
+			does := "only gets its record"
+			if u.Object.Kind.Name == "KubernetesCluster" {
+				does = "its last step runs once more"
+			}
+			fmt.Fprintf(w, "%s is complete, and %s.\n", short(u.ID), does)
 		case plan.Connect:
 			fmt.Fprintf(w, "%s stands, and gets connected again, because %s.\n", short(u.ID), isNew(u.New))
 		}
@@ -221,7 +225,7 @@ func (s *session) report(p *planned, all []build.Outcome, alone map[string]strin
 	next := allDone
 	switch {
 	case len(failures) > 0:
-		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are left, and one that is complete by then only gets its record."
+		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are left, and one that is complete by then is not built again."
 	case !whole:
 		next = "Run `bootwright apply` again. It goes on with the units that are left."
 		if s.ctx.Err() != nil {

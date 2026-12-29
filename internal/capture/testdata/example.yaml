@@ -128,7 +128,7 @@
       -    size: 4
       +    size: 3
     clusters/hub-east/cluster.yaml: |
-      -  version: 4.22.22
+      -  version: 4.22.26
       +  version: 4.22.30
       -      address: 203.0.113.77
       +      address: 203.0.113.78
@@ -238,21 +238,21 @@
   edits: &default
     - file: environment.yaml
       old: "      egressProfileRef: platform\n"
-      now: "      egressProfileRef: platform\n      version: 4.22.22 # of all\n"
+      now: "      egressProfileRef: platform\n      version: 4.22.26 # of all\n"
     - file: environment.yaml
       old: "    MachineOS:\n"
       now: "    StoragePool:\n      replicated:\n        size: 4\n        minSize: 2\n\n    MachineOS:\n"
-    - {file: clusters/hub-east/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
-    - {file: clusters/hub-west/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
-    - {file: clusters/ocp-east/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
-    - {file: clusters/ocp-west/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
+    - {file: clusters/hub-east/cluster.yaml, old: "  version: 4.22.26\n", now: ""}
+    - {file: clusters/hub-west/cluster.yaml, old: "  version: 4.22.26\n", now: ""}
+    - {file: clusters/ocp-east/cluster.yaml, old: "  version: 4.22.26\n", now: ""}
+    - {file: clusters/ocp-west/cluster.yaml, old: "  version: 4.22.26\n", now: ""}
   real:
     - units: [KubernetesCluster/hub-east, KubernetesCluster/hub-west, KubernetesCluster/ocp-east, KubernetesCluster/ocp-west]
       at: KubernetesCluster.spec.version
       value: 4.22.30
   changes:
     environment.yaml: |
-      -      version: 4.22.22 # of all
+      -      version: 4.22.26 # of all
       +      version: 4.22.30 # of all
 
 - name: one who uses a default has another value
@@ -263,7 +263,7 @@
       value: 4.22.30
     - units: [KubernetesCluster/ocp-west]
       at: KubernetesCluster.spec.version
-      value: 4.22.22
+      value: 4.22.26
   changes: &own
     clusters/hub-east/cluster.yaml: "+\n+  version: 4.22.30"
     clusters/hub-west/cluster.yaml: "+\n+  version: 4.22.30"
@@ -347,20 +347,20 @@
 
 - name: changes by hand
   byHand:
-    - {file: clusters/hub-east/cluster.yaml, old: "version: 4.22.22", now: "version: 4.22.30"}
+    - {file: clusters/hub-east/cluster.yaml, old: "version: 4.22.26", now: "version: 4.22.30"}
     - {file: clusters/hub-east/cluster.yaml, old: "enforcement: required", now: "enforcement: preferred"}
-    - {file: clusters/hub-west/cluster.yaml, old: "version: 4.22.22", now: "version: 4.22.31"}
+    - {file: clusters/hub-west/cluster.yaml, old: "version: 4.22.26", now: "version: 4.22.31"}
   real:
     - units: [KubernetesCluster/hub-east]
       at: KubernetesCluster.spec.version
       value: 4.22.30
     - units: [KubernetesCluster/hub-west]
       at: KubernetesCluster.spec.version
-      value: 4.22.22
+      value: 4.22.26
   changes:
     clusters/hub-west/cluster.yaml: |
       -  version: 4.22.31
-      +  version: 4.22.22
+      +  version: 4.22.26
   edited:
     KubernetesCluster/hub-east spec.version: true
     KubernetesCluster/hub-east spec.placement.spread[role=controlPlane,across=host].enforcement: false

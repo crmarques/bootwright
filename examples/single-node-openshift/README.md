@@ -15,7 +15,7 @@ CD, a program on the cluster, applies what is in Git. This moment is the **hand-
 
 | Object | What it is |
 | --- | --- |
-| `KubernetesCluster/west` | OpenShift 4.22.22 on `node-01` (203.0.113.21) |
+| `KubernetesCluster/west` | OpenShift 4.22.26 on `node-01` (203.0.113.21) |
 | `gitops-engine` | Argo CD |
 | `cert-manager` | Makes and renews certificates for applications |
 | `load-balancer` | MetalLB: gives a service an address from 203.0.113.30 to 203.0.113.39 |

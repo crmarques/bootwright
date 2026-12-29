@@ -15,6 +15,7 @@ has one program for add-ons that install an operator. The rules are in
 | FIPS | At the install only. The controller must run in FIPS mode too. |
 | Disk encryption | TPM 2.0 of physical members, for the root disk |
 | Operators | `programs/approve-install-plan.py` approves the first version, and no later one |
+| Who may use operators | Administrators of the cluster, and whom you name ([below](#who-may-create-the-objects-of-an-operator)) |
 | Capture | Release, channel, members, addresses, pod and service networks, OVN and kubelet settings |
 | Not | New members, updates, a change of the network, release copies into a mirror, other platforms such as vSphere |
 
@@ -74,6 +75,36 @@ hour and run `apply` then. It finds the finished cluster and goes on.
 To look into a member: `ssh core@<address>` with the key of `ssh.keyPairRef`, then
 `journalctl -u agent.service` or, later, `journalctl -u kubelet.service`.
 
+## Who may create the objects of an operator
+
+By default, OLM lets everybody with the role `admin` or `edit` in one namespace create the
+objects of every operator there. Some operators then act for them with rights on the whole
+cluster ([RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022)).
+Bootwright turns this off right after the install, in `OLMConfig/cluster`. The vendor lists
+[the releases that can do it](https://access.redhat.com/kb/7151111). None of them does it by
+itself. With an older release, `apply` says in a note that it is still on.
+
+Afterwards the roles `admin`, `edit` and `view` neither change nor show these objects. An
+operator can still bring such rights itself, as cert-manager does with `cert-manager-edit`.
+Put exceptions into Git:
+
+| For | How |
+| --- | --- |
+| One team, one namespace | A `RoleBinding` there to the ClusterRole `<plural>.<group>-<version>-admin` that OLM keeps for each kind, for example `argocds.argoproj.io-v1beta1-admin`. The one with `-view` only reads, and the one with `-edit` cannot read. |
+| Every `admin` and `edit`, one kind | An entry with `group` and `kind` in `spec.features.roleAggregation.enableAPIs` of `OLMConfig/cluster` |
+| A program without `cluster-admin`, such as another Argo CD or the agent of ACM | A `ClusterRoleBinding` to the same ClusterRoles |
+
+A cluster with `managed: false`, and one that was installed with an older release, stays as
+it is, also after an update. Look who needs these rights, then turn them off there yourself:
+
+```
+oc patch olmconfig cluster --type merge -p '{"spec":{"features":{"roleAggregation":{"disable":true}}}}'
+```
+
+It takes no right that was given in another way, and changes nothing that was created before.
+All of this was tried on OpenShift 4.22.26, with Argo CD, MetalLB and cert-manager, except
+the `ClusterRoleBinding` for a program.
+
 ## Owner mark
 
 The ConfigMap `kube-system/bootwright-owner`. It is part of the install, so it also
@@ -127,6 +158,7 @@ external Ceph cluster.
 | Proof and channel | `ClusterVersion`, `Node`, `ClusterOperator` | [Updating clusters](https://docs.redhat.com/en/documentation/openshift_container_platform/4.14/html-single/updating_clusters/index) |
 | Shutdown of the members | `oc debug node/<node> -- chroot /host shutdown -h 2` | [Graceful shutdown](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/backup_and_restore/graceful-shutdown-cluster) |
 | Operators | `Subscription`, `InstallPlan`, `ClusterServiceVersion` | [OLM Subscription](https://olm.operatorframework.io/docs/concepts/crds/subscription/) |
+| Rights on operators | `OLMConfig`, `spec.features.roleAggregation` | [How to turn off the aggregation](https://access.redhat.com/kb/7151111) |
 
 ## Not proved yet
 
@@ -138,6 +170,8 @@ external Ceph cluster.
   OpenShift 4.22.22 was installed several times on one host, a virtual machine behind a
   stand-in for its hardware controller, through a mirror. It took 32 to 41 minutes. It was
   also interrupted and started again, removed, and built again after its disk was lost.
+  4.22.26 was installed there once. `apply` was killed while the cluster installed itself,
+  and the next one completed it.
 - The question to the service on the first control plane member which check a member did
   not pass. The path, the token and the answer come from the sources of the installer.
 - The shutdown of several members by `destroy`. One member alone was off 3 minutes after

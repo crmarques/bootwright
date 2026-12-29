@@ -6,18 +6,23 @@ from fake_api import Api
 from platform_input import MARK, VERSION
 
 CONFIG, OPERATOR, MACHINES = "config.openshift.io/v1", "operator.openshift.io/v1", "machineconfiguration.openshift.io/v1"
+OLM = "operators.coreos.com/v1"
 KINDS = {"v1": [("nodes", "Node", False)],
          CONFIG: [("clusterversions", "ClusterVersion", False), ("clusteroperators", "ClusterOperator", False),
                   ("networks", "Network", False),
                   ("infrastructures", "Infrastructure", False), ("ingresses", "Ingress", False)],
-         OPERATOR: [("networks", "Network", False)], MACHINES: [("kubeletconfigs", "KubeletConfig", False)]}
+         OPERATOR: [("networks", "Network", False)], MACHINES: [("kubeletconfigs", "KubeletConfig", False)],
+         OLM: [("olmconfigs", "OLMConfig", False)]}
 ID = "11111111-2222-4333-8444-555555555555"
 READY = [{"type": "Ready", "status": "True"}]
 
 
 class OpenShift(Api):
+    knows_aggregation = True  # whether its release can turn off the rights on the objects of operators
+
     def __init__(self, folder, key, cert, names):
         super().__init__(folder, key, cert, copy.deepcopy(KINDS))
+        self.make(OLM, "OLMConfig", "cluster")
         self.make(CONFIG, "ClusterVersion", "version", spec={"clusterID": ID, "channel": "stable-4.22"},
                   status={
             "history": [{"state": "Completed", "version": VERSION}],
@@ -53,6 +58,17 @@ class OpenShift(Api):
         if namespace:
             metadata["namespace"] = namespace
         return self.put(dict({"apiVersion": version, "kind": kind, "metadata": metadata}, **fields))
+
+    def put(self, one, **metadata):
+        """An API server drops a field that the definition of the kind does not have."""
+        if one["kind"] == "OLMConfig" and not self.knows_aggregation:
+            one.get("spec", {}).get("features", {}).pop("roleAggregation", None)
+        return super().put(one, **metadata)
+
+    @property
+    def aggregation(self):
+        """What the cluster says about the rights on the objects of operators."""
+        return self.find(OLM, "OLMConfig", "cluster").get("spec", {}).get("features", {}).get("roleAggregation")
 
     @property
     def version(self):

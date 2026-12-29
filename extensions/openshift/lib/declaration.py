@@ -24,7 +24,7 @@ def check(call):
     for name in sorted(set(call.spec) - FIELDS):
         refuse(name, "The extension `openshift` does nothing with this field.")
     if not re.fullmatch(r"\d+\.\d+\.\d+", call.spec["version"]):
-        refuse("version", "The version must be `<major>.<minor>.<patch>`, for example `4.22.22`.")
+        refuse("version", "The version must be `<major>.<minor>.<patch>`, for example `4.22.26`.")
     masters = len(documents.control_plane(call))
     if masters not in (1, 3, 4, 5):
         refuse("nodes", "OpenShift needs 1, 3, 4 or 5 nodes with the role `controlPlane`, and there are %d."
