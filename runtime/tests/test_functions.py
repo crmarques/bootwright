@@ -392,6 +392,16 @@ class Interrupted(Person):
         text, code, calls = presses(7, "0", "\x1c")  # Ctrl+\
         self.assertEqual((130, places[:7]), (code, calls), text)
 
+    # Proves: RUNBOOK-14
+    def test_a_pressed_key_stays_visible(self):
+        """While a program that died is cleaned up, the kernel shows for a moment that no signal came."""
+        for key in "INT", "QUIT", "HUP":
+            with self.subTest(key=key):
+                text = self.one("\nfinally cp \"/proc/$runbook_witness/status\" \"$STEPS/%s\"\nkill -%s \"$runbook_witness\"\n"
+                                "sleep 0.2\necho WRONG" % (key, key), "This block was stopped with Ctrl+C.\n", ends=False)
+                self.assertNotIn("This did not work", text)
+                self.assertRegex((self.folder / "steps" / key).read_text(), r"State:\tS[^$]*\nShdPnd:\t0*[1-9a-f]")
+
     # Proves: RUNBOOK-41
     def test_no_private_file_stays_when_the_shell_is_gone(self):
         self.start = ["secret LOGIN echo hidden"]

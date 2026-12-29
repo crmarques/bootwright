@@ -111,8 +111,11 @@ begin() { # NAME...: starts a block. It goes no further while one of these varia
   export TMPDIR=$FILES
   trap runbook_end EXIT
   trap 'exit 255' TERM
-  # On a terminal, bash forgets Ctrl+C when the program that it waits for does not die from it. This one does die.
-  read -r < <(trap - INT QUIT; echo; exec tail --follow --pid "$runbook_block" /dev/null &> /dev/null)
+  # On a terminal, bash forgets Ctrl+C when the program that it waits for does not die from it. This one blocks the signal,
+  # so that it stays visible there.
+  # shellcheck disable=SC2016 # the inner shell expands it
+  read -r < <(trap - INT QUIT
+    exec env --block-signal=INT,QUIT,HUP sh -c 'echo; exec tail --follow --pid "$1" /dev/null > /dev/null 2>&1' sh "$runbook_block")
   runbook_witness=$!
   runbook_guard
   for name in CONTEXT OWNER COMMIT WORK; do
@@ -656,7 +659,7 @@ runbook_look() { # after each program, before the next one
 
 runbook_pressed() { # whether somebody pressed Ctrl+C in this block
   # The terminal gives the signal to all programs of the block at once. So when one of them has ended because of it, the
-  # signal is already waiting at the witness, or the witness is gone.
+  # signal is already waiting at the witness. When the witness is gone, nobody knows, and the block ends too.
   local status=()
   { mapfile status < "/proc/$runbook_witness/status"; } 2> /dev/null || true
   [[ ${status[*]} != *ShdPnd:$'\t'0000000000000000* ]]

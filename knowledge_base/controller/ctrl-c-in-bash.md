@@ -23,10 +23,15 @@ well after Ctrl+C. So a block can still delete something or start an installer.
 
 ## What works
 
-Start a second program in the block that does nothing (`tail --follow --pid`). The signal
-reaches all programs of the group before the end of one of them can be seen. So after each
-program (`trap ... CHLD`), look at that second one: it is gone, or `ShdPnd` in its
-`/proc/<pid>/status` is not zero. Tried 3,500 times on bash 5.1.8 without a miss.
+Start a second program in the block that does nothing and blocks the signals
+(`env --block-signal=INT,QUIT,HUP`, then `tail --follow --pid`). The signal reaches all
+programs of the group before the end of one of them can be seen. So after each program
+(`trap ... CHLD`), look at that second one: `ShdPnd` in its `/proc/<pid>/status` is not
+zero.
+
+It must not die from the signal. When its parent cleans it up while another shell reads
+its status, the kernel shows `ShdPnd` as zero and `Threads: 0`. Seen on Linux 7.3 in 4 of
+8,000 tries, and with a busy computer in 3 of 2,400 blocks: the command after Ctrl+C ran.
 
 ## Two defects of bash 5.1
 
