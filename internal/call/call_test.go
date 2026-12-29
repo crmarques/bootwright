@@ -431,10 +431,10 @@ def create(call):
     sys.stderr.write("in two " + value[:9]); sys.stderr.flush()
     call.pause = None
     sys.stderr.write(value[9:] + " pieces\n")
-    print("printed", value, repr(call.secret("login", "username")))
+    sys.stdout.write("printed " + value + " " + repr(call.secret("login", "username")) + "\n") # one piece, so no step gets into it
     run.command(["cat"], input=value + " of a command\n")
     call.output_secret("made", "fixture-made-here")
-    print("made", "fixture-made-here")
+    sys.stdout.write("made fixture-made-here\n")
     call.step("Uses " + value)
     raise Failure("x.y", "It refused " + value, "line 1\nline 2 " + value)
 `, Output{Name: "made", Secret: true})
