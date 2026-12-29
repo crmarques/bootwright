@@ -1,0 +1,53 @@
+# Proves: CLUSTER-ADDONS-41
+#
+# What the chart makes of the values.
+- case: a gateway with its own port
+  step: storage
+
+  only:
+    - DataProtectionApplication/hub
+
+  values:
+    gateway: s3.example.test:8443
+    bucketName: hub-backups
+
+  objects:
+    - apiVersion: oadp.openshift.io/v1alpha1
+      kind: DataProtectionApplication
+      metadata:
+        name: hub
+        namespace: open-cluster-management-backup
+
+      spec:
+        backupImages: false
+
+        configuration:
+          velero:
+            defaultPlugins:
+              - openshift
+              - aws
+
+        backupLocations:
+          - name: default
+
+            velero:
+              provider: aws
+              default: true
+
+              config:
+                region: us-east-1
+                s3Url: https://s3.example.test:8443
+                s3ForcePathStyle: "true"
+                checksumAlgorithm: ""
+
+              credential:
+                name: cloud-credentials
+                key: cloud
+
+              objectStorage:
+                bucket: hub-backups
+                prefix: acm
+
+                caCertRef:
+                  name: backup-storage-trust
+                  key: ca.crt

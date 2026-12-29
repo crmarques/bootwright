@@ -34,6 +34,15 @@ spec:
         type: string
         description: The exact version (the CSV) of the multicluster engine.
 
+      - name: backupChannel
+        type: string
+        description: >-
+          The channel of the OADP operator, which ACM installs for the backups of the hub.
+
+      - name: backupStartingCSV
+        type: string
+        description: The exact version (the CSV) of the OADP operator.
+
   flow:
     - name: operator
       k8s:
@@ -64,21 +73,24 @@ spec:
             type: Established
       timeout: 30m
 
-    # An annotation of the MultiClusterHub holds the Subscription of the
-    # multicluster engine, with these values. This step is a Helm chart, because
-    # the annotation is one JSON text. It has no check: the hub cannot be ready
-    # before the next step. The time is for the removal: ACM needs up to 20 minutes to
-    # take itself back.
+    # Two annotations of the MultiClusterHub hold the Subscriptions of the multicluster
+    # engine and of OADP, with these values. This step is a Helm chart, because each
+    # annotation is one JSON text. It has no check: the hub cannot be ready before the
+    # next two steps. The time is for the removal: ACM needs up to 20 minutes to take
+    # itself back.
     - name: hub
       k8s:
         values:
           - catalogSource
           - engineChannel
           - engineStartingCSV
+          - backupChannel
+          - backupStartingCSV
       timeout: 45m
 
-    # The ACM operator creates that Subscription by itself, so it is not in Git.
-    # It is Manual too, and this step approves its install plan.
+    # The ACM operator creates both Subscriptions by itself, so they are not in Git.
+    # They are Manual too, and these steps approve their install plans. The one of OADP
+    # comes only when the engine runs.
     - name: approve-engine
       program:
         extension: openshift
@@ -91,6 +103,20 @@ spec:
 
           csvInputs:
             - engineStartingCSV
+      timeout: 45m
+
+    - name: approve-backup
+      program:
+        extension: openshift
+        path: approve-install-plan.py
+
+        config:
+          namespace: open-cluster-management-backup
+          subscription: redhat-oadp-operator-subscription
+          catalogInput: catalogSource
+
+          csvInputs:
+            - backupStartingCSV
       ready:
         - field:
             apiVersion: operator.open-cluster-management.io/v1

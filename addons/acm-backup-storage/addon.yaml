@@ -1,0 +1,96 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm-backup-storage
+
+spec:
+  description: >-
+    Connects the backup of an Advanced Cluster Management hub to a bucket. Each hub of a
+    pair needs it, with the same bucket.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - fleetHub
+
+  inputs:
+    values:
+      - name: gateway
+        type: string
+        description: >-
+          The DNS name of the object storage, with its port when that is not 443. It speaks
+          S3 over TLS.
+
+        schema:
+          type: string
+          description: A DNS name, and a port when it is not 443.
+          pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]{1,5})?$
+
+      - name: bucketName
+        type: string
+        description: The bucket. No other pair of hubs uses it.
+
+    objects:
+      - name: bucket
+        kind: Bucket
+        required: false
+        description: >-
+          The `Bucket` with this name, when Bootwright makes it. Then this add-on waits for
+          it.
+
+    secrets:
+      - name: storage
+        type: usernamePassword
+        description: The access key and the secret key of the owner of the bucket.
+
+      - name: trust
+        type: caBundle
+        description: The authorities that sign the certificate of the object storage.
+
+  flow:
+    # Velero reads the login from a file of its own form.
+    - name: login
+      program:
+        path: velero-login.py
+
+        outputs:
+          - name: login
+            type: opaque
+
+            parts:
+              - cloud
+
+    - name: credentials
+      secrets:
+        - step: login
+          output: login
+          namespace: open-cluster-management-backup
+          name: cloud-credentials
+
+        - input: trust
+          namespace: open-cluster-management-backup
+          name: backup-storage-trust
+          key: ca.crt
+
+    # `Available` means that Velero on this hub has listed the bucket.
+    - name: storage
+      k8s:
+        values:
+          - gateway
+          - bucketName
+      ready:
+        - field:
+            apiVersion: velero.io/v1
+            kind: BackupStorageLocation
+            namespace: open-cluster-management-backup
+            name: default
+            path: status.phase
+
+            values:
+              - Available
+      timeout: 20m
+
+  delivers:
+    - capability: hubBackupStorage

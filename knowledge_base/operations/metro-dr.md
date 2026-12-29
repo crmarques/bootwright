@@ -3,7 +3,8 @@
 Bootwright builds the clusters, the stretched Ceph and the hubs, and joins the clusters
 of a [group](../../specs/gitops/groups.md). Placing workloads with a product is step 10 of
 the [plan](../../PLAN.md). Fail-over and recovery stay the work of a person with the tools
-of the vendor. Nothing of this page was run.
+of the vendor. Of this page, only the backup of a hub and its restore were run, on [two
+small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
 
 - **Source:** documents and sources of the vendors, read in 2026. Check the releases
   again before you use it.
@@ -34,7 +35,7 @@ of the vendor. Nothing of this page was run.
 | Part | Who does it |
 | --- | --- |
 | Two clusters on two sites, one stretched pool, one export per site | FDF and Ceph. The exporter of the vendor runs once per site: the same `--rbd-data-pool-name`, another `--run-as-user`, the own `--rgw-endpoint`. |
-| One hub per site | ACM, OADP, FDF Multicluster Orchestrator. Only **one** hub writes backups, to a place outside of both sites. |
+| One hub per site | ACM, OADP, FDF Multicluster Orchestrator. Only **one** hub writes backups, to a place that outlives either site. |
 | Pair and policy | Orchestrator and DR Hub: `MirrorPeer`, `DRCluster`, `DRPolicy`. |
 | Protection of one application | An ApplicationSet with a `Placement` of one cluster, and a `DRPlacementControl` |
 
@@ -60,7 +61,11 @@ of the vendor. Nothing of this page was run.
 - An imported cluster comes back by itself only when the `BackupSchedule` has
   `useManagedServiceAccount: true`. Else it stays `Pending Import`.
 - A `BackupSchedule` does not start while a `Restore` works, and stops with
-  `BackupCollision` when another hub wrote last to the same place.
+  `BackupCollision` when another hub wrote last to the same place. So after an old hub came
+  back, both stop, one after the other
+  ([repair](../../addons/acm-backup-schedule/README.md#two-hubs-made-backups)).
+- A `Restore` does not start while a `BackupSchedule` works on the same hub. It ends at once
+  as `FinishedWithErrors`. It starts when the schedule is `Paused`.
 - The restore of the passive hub also brings Secrets. Before it, make sure that it
   cannot manage the clusters or write a second backup.
 - "Enabled" does not say that a backup is new. Look at the time of the last good one.
@@ -77,7 +82,7 @@ Example: site 1 had the active hub and the Git server. This order was never run.
 | 4 | Fail the Git server over first. When its volumes are on the new member, apply its content once from the copy on the controller. | The engine there cannot read Git before the Git server runs. |
 | | Then fail the other workloads over. | Their engines read Git again. |
 | 5 | See that its name leads to the new place. A shared address of a load balancer does this by itself. | A name in DNS can still lead to site 1. |
-| 6 | See that the new active hub makes backups. Its schedule comes with the content of the group. | The next loss needs one. |
+| 6 | See that the new active hub makes backups. Its schedule comes with the content of the group, when Git is back. | The next loss needs one. |
 | 7 | Name the members that took over in `primaryRef` of their groups. Drop with `bootwright forget` only what will not come back as it was, and take these clusters out of `clusterRefs` until they are built again. Then run `bootwright capture` and `bootwright apply`. | What named the old hub is connected to the new one. What was forgotten can only be built again. |
 
 Keep the fence until the machines of site 1 are off. What was forgotten is built again, and

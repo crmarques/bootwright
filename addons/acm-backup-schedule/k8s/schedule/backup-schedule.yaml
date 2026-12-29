@@ -1,0 +1,13 @@
+# A backup of the hub never holds this object. After a restore, the engine of the new
+# active hub applies it from Git.
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: BackupSchedule
+metadata:
+  name: acm
+  namespace: open-cluster-management-backup
+
+spec:
+  veleroSchedule: from-inputs
+  veleroTtl: from-inputs
+  # The managed clusters come to the other hub by themselves after a restore.
+  useManagedServiceAccount: true

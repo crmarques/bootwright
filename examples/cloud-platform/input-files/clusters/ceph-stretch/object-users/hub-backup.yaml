@@ -1,0 +1,10 @@
+# Who has this key can read the logins of every cluster that the hubs manage.
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectUser
+metadata:
+  name: hub-backup
+
+spec:
+  clusterRef: ceph-stretch
+  objectGatewayRef: rgw-default
+  accessKeyRef: hub-backup-object-key

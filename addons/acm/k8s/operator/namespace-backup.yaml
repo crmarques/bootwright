@@ -1,0 +1,6 @@
+# ACM would make it by itself for its backup component. It is here for the same reasons as
+# the one of the multicluster engine.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: open-cluster-management-backup

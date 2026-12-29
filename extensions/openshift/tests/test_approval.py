@@ -241,17 +241,19 @@ class AddOns(unittest.TestCase):
                 continue
             with self.subTest("/".join(folder)):
                 addon = yaml.safe_load((HERE.parents[2] / "addons" / folder[0] / "addon.yaml").read_text())["spec"]
-                self.assertEqual(["Manual"], re.findall(r"installPlanApproval\W+(\w+)", text))
+                self.assertEqual({"Manual"}, set(re.findall(r"installPlanApproval\W+(\w+)", text)))
                 source = file.parent / "kustomization.yaml"
                 wanted = re.findall(r"startingCSV\W+Values\.(\w+)", text) or [
                     one["source"]["fieldPath"].partition(".")[2] for one in yaml.safe_load(source.read_text())["replacements"]
                     if one["targets"][0]["fieldPaths"] == ["spec.startingCSV"]]
-                self.assertIn(wanted[0], [one["name"] for one in addon["inputs"]["values"]])
+                self.assertTrue(wanted, "no input gives startingCSV")
+                self.assertLessEqual(set(wanted), {one["name"] for one in addon["inputs"]["values"]})
                 after = [one["name"] for one in addon["flow"]].index(folder[2]) + 1
-                step = addon["flow"][after]["program"]
-                self.assertEqual(("approve-install-plan.py", wanted), (step["path"], step["config"]["csvInputs"]))
-                seen += 1
-        self.assertGreaterEqual(seen, 8)
+                steps = [one["program"] for one in addon["flow"][after:after + len(wanted)]]
+                self.assertEqual([("approve-install-plan.py", [one]) for one in wanted],
+                                 [(step["path"], step["config"]["csvInputs"]) for step in steps])
+                seen += len(wanted)
+        self.assertGreaterEqual(seen, 9)
 
     @unittest.skipUnless(shutil.which("rpm"), "no rpm, which has a Lua")
     def test_how_an_operator_is(self):

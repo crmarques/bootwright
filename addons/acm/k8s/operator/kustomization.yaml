@@ -4,6 +4,7 @@ kind: Component
 resources:
   - namespace.yaml
   - namespace-engine.yaml
+  - namespace-backup.yaml
   - operator-group.yaml
   - subscription.yaml
 

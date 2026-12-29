@@ -1,0 +1,24 @@
+# Proves: CLUSTER-ADDONS-43
+#
+# What the content makes of the values.
+- case: every four hours
+  step: schedule
+
+  only:
+    - BackupSchedule/acm
+
+  values:
+    schedule: 0 */4 * * *
+    keepFor: 240h
+
+  objects:
+    - apiVersion: cluster.open-cluster-management.io/v1beta1
+      kind: BackupSchedule
+      metadata:
+        name: acm
+        namespace: open-cluster-management-backup
+
+      spec:
+        veleroSchedule: 0 */4 * * *
+        veleroTtl: 240h
+        useManagedServiceAccount: true

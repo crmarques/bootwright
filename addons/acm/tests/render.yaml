@@ -1,0 +1,32 @@
+# Proves: CLUSTER-ADDONS-40
+#
+# What the chart makes of the values: ACM reads both annotations as JSON.
+- case: every operator has one version
+  step: hub
+
+  only:
+    - MultiClusterHub/multiclusterhub
+
+  values:
+    catalogSource: redhat-operators
+    engineChannel: stable-2.11
+    engineStartingCSV: multicluster-engine.v2.11.0
+    backupChannel: stable
+    backupStartingCSV: oadp-operator.v1.6.2
+
+  objects:
+    - apiVersion: operator.open-cluster-management.io/v1
+      kind: MultiClusterHub
+      metadata:
+        name: multiclusterhub
+        namespace: open-cluster-management
+
+        annotations:
+          installer.open-cluster-management.io/mce-subscription-spec: '{"channel":"stable-2.11","installPlanApproval":"Manual","source":"redhat-operators","sourceNamespace":"openshift-marketplace","startingCSV":"multicluster-engine.v2.11.0"}'
+          installer.open-cluster-management.io/oadp-subscription-spec: '{"channel":"stable","installPlanApproval":"Manual","name":"redhat-oadp-operator","source":"redhat-operators","sourceNamespace":"openshift-marketplace","startingCSV":"oadp-operator.v1.6.2"}'
+
+      spec:
+        overrides:
+          components:
+            - name: cluster-backup
+              enabled: true

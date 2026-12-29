@@ -1,0 +1,53 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: acm-backup-schedule
+
+spec:
+  description: >-
+    Makes the backups of an Advanced Cluster Management hub at fixed times, and proves that
+    the other hub of its pair can read them.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - hubBackupStorage
+
+  inputs:
+    values:
+      - name: schedule
+        type: string
+        description: >-
+          When a backup starts, as a cron line in UTC, at equal distances such as each hour or
+          each four hours. What the hub changes between two backups is lost with it.
+        default: 0 * * * *
+
+        schema:
+          type: string
+          description: A cron line with five fields of numbers.
+          pattern: ^[0-9*/,-]+( [0-9*/,-]+){4}$
+
+      - name: keepFor
+        type: string
+        description: How long a backup is kept, in hours.
+        default: 120h
+
+        schema:
+          type: string
+          description: A number of hours.
+          pattern: ^[1-9][0-9]*h$
+
+  flow:
+    - name: schedule
+      k8s:
+        values:
+          - schedule
+          - keepFor
+
+    # The first backup starts at once. The object alone says nothing about it.
+    - name: backups
+      program:
+        path: check-backups.py
+      timeout: 45m

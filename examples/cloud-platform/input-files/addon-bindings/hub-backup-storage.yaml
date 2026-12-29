@@ -1,0 +1,29 @@
+# Both hubs reach the bucket of the backups, so that the passive one can restore at once.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: hub-backup-storage
+
+spec:
+  addon: acm-backup-storage
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: hub
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      gateway: rgw-default.ceph-stretch.clusters.example.test
+      bucketName: hub-backups
+
+    objects:
+      bucket: hub-backups
+
+    secrets:
+      storage: hub-backup-object-key
+      trust: internal-ca-bundle

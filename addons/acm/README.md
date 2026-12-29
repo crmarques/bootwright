@@ -1,25 +1,34 @@
 # acm
 
 Installs Red Hat Advanced Cluster Management (ACM) with its standard settings, and with
-it the multicluster engine. The cluster becomes the hub that shows and manages other
-clusters. It delivers `fleetHub`.
+it the multicluster engine and OADP, which makes backups. The cluster becomes the hub that
+shows and manages other clusters. It delivers `fleetHub`.
 
 | Step | Does |
 | --- | --- |
-| `operator` | Namespace `open-cluster-management`, OperatorGroup, Subscription of ACM, and the namespace `multicluster-engine` for the engine |
+| `operator` | Namespace `open-cluster-management`, OperatorGroup, Subscription of ACM, and the namespaces `multicluster-engine` and `open-cluster-management-backup` |
 | `approve` | Approves exactly `startingCSV`, then waits for the CRD |
-| `hub` | `MultiClusterHub` `multiclusterhub`. An annotation tells ACM which version of the multicluster engine it must install, and that it must wait for an approval. |
-| `approve-engine` | ACM creates the Subscription `multicluster-engine` in the namespace of the same name. This step approves exactly `engineStartingCSV`, then waits until the hub is `Running`. |
+| `hub` | `MultiClusterHub` `multiclusterhub` with the component `cluster-backup`. Two annotations tell ACM which versions of the multicluster engine and of OADP it must install, and that it must wait for an approval. |
+| `approve-engine` | ACM creates the Subscription `multicluster-engine` in the namespace of the same name. This step approves exactly `engineStartingCSV`. |
+| `approve-backup` | The same for `redhat-oadp-operator-subscription` in `open-cluster-management-backup` and `backupStartingCSV`. Then it waits until the hub is `Running`. |
 
-ACM owns the multicluster engine. So its Subscription is not in Git, only its namespace.
+ACM owns the multicluster engine and OADP. So their Subscriptions are not in Git, only
+their namespaces.
+
+It makes no backup yet. For that, bind
+[`acm-backup-storage`](../acm-backup-storage/README.md) to each hub and
+[`acm-backup-schedule`](../acm-backup-schedule/README.md) to the active one. Until then, the
+policy `backup-restore-enabled` of ACM reports what is missing.
 
 ## What must exist before
 
-- The catalog of `catalogSource` offers `advanced-cluster-management` in `channel` and
-  `multicluster-engine` in `engineChannel`, with both CSVs. The vendor says which engine
-  belongs to which ACM release.
-- No multicluster engine of others. When its namespace is there before, the add-on
-  changes nothing (`safety.foreign`).
+- The catalog of `catalogSource` offers `advanced-cluster-management` in `channel`,
+  `multicluster-engine` in `engineChannel` and `redhat-oadp-operator` in `backupChannel`,
+  with the three CSVs. The vendor says which engine belongs to which ACM release, and which
+  OADP to which OpenShift release.
+- No multicluster engine and no OADP of others. When one of the namespaces is there before,
+  the add-on changes nothing (`safety.foreign`). A cluster can have only one version of
+  OADP: a backup product that brings its own does not belong on a hub.
 - For search and observability later: a default storage class, or one that you name. The
   add-on turns on nothing that needs one.
 
@@ -32,8 +41,8 @@ their `ManagedCluster` objects come from Git.
 | --- | --- |
 | Start | OLM and Kubernetes keep it running. |
 | Renew | It renews its own certificates. |
-| Upgrade | Change `channel`, `startingCSV`, `engineChannel` and `engineStartingCSV` in the folder of the cluster in Git. Then approve first the plan of ACM in `open-cluster-management`, then that of the engine in `multicluster-engine`: `oc patch installplan <name> -n <namespace> --type merge -p '{"spec":{"approved":true}}'` |
-| Backup | Turn on `cluster-backup` in `MultiClusterHub` and give it a place in object storage. The add-on does not do this. |
+| Upgrade | Change the channels and CSVs in the folder of the cluster in Git. Then approve first the plan of ACM in `open-cluster-management`, then that of the engine in `multicluster-engine`, then that of OADP in `open-cluster-management-backup`. Upgrade the passive hub of a pair first, and the active one right after it: the vendor supports a restore only between equal versions. `oc patch installplan <name> -n <namespace> --type merge -p '{"spec":{"approved":true}}'` |
+| Backup | The add-ons `acm-backup-storage` and `acm-backup-schedule` |
 | Restore | The vendor's restore of a hub. Without a backup: the same content from Git, then import each cluster again. |
 
 Vendor: [Advanced Cluster
@@ -44,14 +53,17 @@ Management](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_ma
 The mark is the label `bootwright.io/owner` on each object, except those that ACM
 makes. ACM refuses to go while the hub still manages other clusters, or while a
 `MultiClusterObservability`, `DiscoveryConfig` or `AgentServiceConfig` exists. Detach the
-clusters and delete these objects first. The clusters themselves keep running.
+clusters and delete these objects first. The clusters themselves keep running. Delete each
+`Restore` in `open-cluster-management-backup` too, while Velero still runs: else it can
+hold ACM back.
 
 A removal takes up to 20 minutes. ACM first takes back the hub and the engine, then its
-operator and both namespaces go. The CRDs stay, and some objects of ACM can stay too. The
+operator and its three namespaces go. The CRDs stay, and some objects of ACM can stay too. The
 vendor has a script for them, which a later install needs.
 
 ## Not proved yet
 
 - Channels and CSVs come from vendor documents. This package never ran on a cluster.
-- The approval of a Subscription that another operator created.
-- That ACM uses a namespace `multicluster-engine` that is there before it.
+- The approval of the two Subscriptions that ACM creates, and both annotations.
+- That ACM uses the namespaces `multicluster-engine` and `open-cluster-management-backup`
+  when they are there before it.

@@ -1,0 +1,13 @@
+# Both hubs. Only `primaryRef` works. A person changes this line after the other hub took
+# over.
+apiVersion: bootwright.io/v1alpha1
+kind: ClusterGroup
+metadata:
+  name: hubs
+
+spec:
+  clusterRefs:
+    - hub-east
+    - hub-west
+
+  primaryRef: hub-east

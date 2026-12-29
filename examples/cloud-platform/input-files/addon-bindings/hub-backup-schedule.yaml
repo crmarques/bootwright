@@ -1,0 +1,16 @@
+# A backup each hour, only on the active hub.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: hub-backup-schedule
+
+spec:
+  addon: acm-backup-schedule
+
+  targets:
+    kind: ClusterGroup
+    names:
+      - hubs
+
+  gitOps:
+    repositoryRef: management

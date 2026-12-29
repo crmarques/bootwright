@@ -5,8 +5,14 @@ metadata:
   namespace: open-cluster-management
 
   annotations:
-    # The ACM operator makes the Subscription of the multicluster engine from this
-    # text. Without it, the engine follows its channel without an approval.
+    # The ACM operator makes the Subscriptions of the multicluster engine and of OADP
+    # from these texts. Without them, both follow their channels without an approval.
     installer.open-cluster-management.io/mce-subscription-spec: {{ dict "channel" .Values.engineChannel "installPlanApproval" "Manual" "source" .Values.catalogSource "sourceNamespace" "openshift-marketplace" "startingCSV" .Values.engineStartingCSV | toJson | quote }}
+    installer.open-cluster-management.io/oadp-subscription-spec: {{ dict "channel" .Values.backupChannel "installPlanApproval" "Manual" "name" "redhat-oadp-operator" "source" .Values.catalogSource "sourceNamespace" "openshift-marketplace" "startingCSV" .Values.backupStartingCSV | toJson | quote }}
 
-spec: {}
+spec:
+  overrides:
+    # Every other component keeps the setting of the vendor.
+    components:
+      - name: cluster-backup
+        enabled: true

@@ -23,3 +23,5 @@ spec:
       startingCSV: advanced-cluster-management.v2.16.0
       engineChannel: stable-2.11
       engineStartingCSV: multicluster-engine.v2.11.0
+      backupChannel: stable
+      backupStartingCSV: oadp-operator.v1.6.2

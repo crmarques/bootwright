@@ -20,7 +20,7 @@ the other one. It is the largest example. Start with
 | --- | --- |
 | `ceph-stretch` | IBM Storage Ceph: disks for the clusters, shared files, and S3 at `https://rgw-default.ceph-stretch.clusters.example.test` |
 | `ocp-east`, `ocp-west` | OpenShift on physical hosts. They run applications and the virtual machines of the hubs. |
-| `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM) |
+| `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM). `hub-east` is the active one and makes a backup each hour into the S3 of Ceph. When it is lost, a person restores it on `hub-west` ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). GitLab is lost with it here, so step 7 needs the copy on the controller. The repository `management` has `selfHeal: false`: sync an application there by hand when its object is gone. |
 | GitLab | On `hub-east`, at `https://git.example.test`. It holds the content of all clusters. |
 | Argo CD | On each cluster. It applies what is in GitLab. |
 

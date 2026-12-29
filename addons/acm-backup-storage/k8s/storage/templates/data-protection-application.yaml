@@ -1,0 +1,41 @@
+apiVersion: oadp.openshift.io/v1alpha1
+kind: DataProtectionApplication
+metadata:
+  name: hub
+  namespace: open-cluster-management-backup
+
+spec:
+  # The backup of a hub holds objects of Kubernetes: no images and no volumes.
+  backupImages: false
+
+  configuration:
+    velero:
+      defaultPlugins:
+        - openshift
+        - aws
+
+  backupLocations:
+    - name: default
+
+      velero:
+        provider: aws
+        default: true
+
+        config:
+          region: us-east-1 # as in the login. The gateway takes any.
+          s3Url: {{ printf "https://%s" .Values.gateway | quote }}
+          s3ForcePathStyle: "true"
+          # Not every gateway takes the checksums that Velero sends otherwise.
+          checksumAlgorithm: ""
+
+        credential:
+          name: cloud-credentials
+          key: cloud
+
+        objectStorage:
+          bucket: {{ .Values.bucketName | quote }}
+          prefix: acm
+
+          caCertRef:
+            name: backup-storage-trust
+            key: ca.crt

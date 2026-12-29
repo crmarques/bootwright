@@ -18,7 +18,8 @@ is a folder `addons/<name>/` with its own `README.md`. An operator can put more 
 | `fdf-external-ceph` | Storage classes from a Ceph cluster of the same input | `KubernetesCluster` (`openshift`) | [data-foundation](data-foundation.md) |
 | `gitlab-services`, `gitlab` | The database and cache for GitLab; GitLab itself | `KubernetesCluster` (`openshift`) | [gitlab](../extensions/gitlab/gitlab.md) |
 | `openshift-gitops` | The engine for the hand-over | `KubernetesCluster` (`openshift`) | [argocd](../extensions/argocd/argocd.md) |
-| `acm` | The hub that shows and manages several clusters | `KubernetesCluster` (`openshift`) | None of its own |
+| `acm` | The hub that shows and manages several clusters | `KubernetesCluster` (`openshift`) | [hub-pair](hub-pair.md) |
+| `acm-backup-storage`, `acm-backup-schedule` | The backups of a hub, for the other hub of its pair | `KubernetesCluster` (`openshift`) | [hub-pair](hub-pair.md) |
 | `git-content` | A folder of the operator from a platform repository | `KubernetesCluster` | [git](../gitops/git.md) |
 | `tuned-profile` | The performance profile of a machine | `Machine` | None of its own |
 

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: acm-backup-storage
+description: Velero on a hub, with one bucket for its backups.
+type: application
+version: 1.0.0

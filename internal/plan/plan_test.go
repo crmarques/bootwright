@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -901,7 +902,7 @@ func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
 	delete(records, "KubernetesCluster/other")
 	git := m.Targets(m.Object("AddonBinding", m.Objects("GitServer")[0].Text("spec.addonBindingRef")))[0]
 	clusters := m.Objects("KubernetesCluster")
-	if len(clusters) != 4 || len(records) != 108 {
+	if len(clusters) != 4 || len(records) != 113 {
 		t.Fatalf("the example has %d clusters and %d units now", len(clusters), len(records))
 	}
 	for _, lost := range clusters {
@@ -929,7 +930,10 @@ func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
 		if unknown != nil {
 			t.Error(unknown)
 		}
-		for how, gone := range map[string][]*Removal{"destroy": removed(t, records, old, machines...), "forget": forgotten} {
+		// Before `destroy`, a person takes the cluster out of its group (DESTROY-90).
+		apart := maps.Clone(records)
+		maps.DeleteFunc(apart, func(id string, _ Record) bool { return strings.Contains(id, " on ClusterGroup/") })
+		for how, gone := range map[string][]*Removal{"destroy": removed(t, apart, old, machines...), "forget": forgotten} {
 			t.Logf("%s of %s takes %d units", how, lost.Name, len(gone))
 			goes := map[string]bool{}
 			for _, g := range gone {
