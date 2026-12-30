@@ -229,8 +229,7 @@ func TestAFetchThatRunsEndsWithItsTimer(t *testing.T) {
 	ok(t, h.KeepTimer(t.Context(), "lab", always(true)))
 	asked(t, h)
 	ok(t, h.KeepTimer(t.Context(), "lab", always(false)))
-	if calls := asked(t, h); !slices.Equal(calls, []string{"disable --now bootwright-copies@lab.timer", "stop bootwright-copies@lab.service",
-		"reset-failed bootwright-copies@lab.service", "daemon-reload"}) {
+	if calls := asked(t, h); !slices.Equal(calls, []string{"disable --now bootwright-copies@lab.timer", "stop bootwright-copies@lab.service", "daemon-reload"}) {
 		t.Fatal(calls)
 	}
 
@@ -288,6 +287,10 @@ func TestTheUnitsAreRight(t *testing.T) {
 	service := text(t, h.Root+"/etc/systemd/system/bootwright-copies@.service")
 	if !strings.Contains(service, "\nExecStart=/usr/local/libexec/bootwright/bootwright context fetch --context %i\n") {
 		t.Fatal(service)
+	}
+	// A timer that a command could not remove goes with its next fetch. This one fails, because the context is gone.
+	if !strings.Contains(service, "\nCollectMode=inactive-or-failed\n\n[Service]\n") {
+		t.Fatal("a failed unit stays without its timer:", service)
 	}
 	if unit := text(t, h.Root+"/etc/systemd/system/bootwright-copies@.timer"); !strings.Contains(unit, "\nWantedBy=timers.target\n") {
 		t.Fatal("it does not start with the host, and KeepTimer looks for its link there:", unit)

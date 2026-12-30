@@ -62,7 +62,7 @@ Then only the copies in the last export are left, and they are as old as it.
 - **COPIES-6** The timer MUST exist exactly while the context has a record of a
   `GitRepository`. Each command that changes the context, and `context fetch`, makes sure
   of that at its end, and that the timer starts the present build of Bootwright. With the
-  timer goes a fetch of it that still runs. When this
+  timer goes a fetch of it that still runs, and no failed unit stays. When this
   fails, the command gives a note (`copies.no-timer`) and does not fail: the platform
   never needs the timer.
 - **COPIES-9** A copy MUST remember the last commit that the input has: Bootwright made it,

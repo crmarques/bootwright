@@ -20,10 +20,12 @@ import (
 
 // The timer fetches the copies of the platform repositories (COPIES-1). Each context has one instance of the units. They
 // start a copy of this program, because with SELinux systemd may not start one from the home directory of an operator.
+// Without its timer, a fetch that failed does not stay in the list of failed units.
 const (
 	timer   = "bootwright-copies@"
 	service = `[Unit]
 Description=Fetch the platform repositories of the Bootwright context %i
+CollectMode=inactive-or-failed
 
 [Service]
 Type=oneshot
@@ -184,8 +186,6 @@ func (h Host) stopTimers(ctx context.Context, names ...string) error {
 		if err != nil {
 			return err
 		}
-		// A fetch that failed would stay in the list of failed units. Most did not.
-		_, _ = h.run(ctx, nil, "systemctl", "reset-failed", timer+name+".service")
 	}
 	if others, err := filepath.Glob(h.instance("*")); err != nil || len(others) > 0 {
 		return err
