@@ -73,16 +73,19 @@ class Use(Case):
         self.router = Router(self.of_openshift)
         self.addCleanup(self.router.server_close)
         self.addCleanup(self.router.shutdown)
-        self.stuck = 0  # so many pods keep what they had
+        self.stuck, self.seen = 0, 4  # so many pods keep what they had, and the state of the pods is about this generation
         for patch in (mock.patch.object(main, "PORT", self.router.server_address[1]),
                       mock.patch.object(main.socket, "create_connection", lambda place, limit: connect(
                           ("127.0.0.1", place[1]) if place[0].endswith(".example.test") else place, limit))):
             patch.start()
             self.addCleanup(patch.stop)
+        self.trusts(self.trust)
+        self.controller()
+
+    def trusts(self, authority):
         # Between the authorities stand names that are not all ASCII, as on a real cluster.
         self.api.put({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "trusted-ca-bundle", "namespace": "openshift-config-managed"},
-                      "data": {"ca-bundle.crt": "# Főtanúsítvány\n" + self.trust}})
-        self.controller()
+                      "data": {"ca-bundle.crt": "# Főtanúsítvány\n" + authority}})
 
     def controller(self, **spec):
         self.api.put({"apiVersion": "operator.openshift.io/v1", "kind": "IngressController", "metadata": {
@@ -105,7 +108,7 @@ class Use(Case):
         self.api.put({"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "router-default", "namespace": "openshift-ingress", "generation": 4},
                       "spec": {"replicas": 2, "template": {"spec": {"volumes": [{"name": "default-certificate", "secret": {"secretName": name}},
                                                                                {"name": "stats", "emptyDir": {}}]}}},
-                      "status": {"observedGeneration": 4, "replicas": 2, "updatedReplicas": 2 - self.stuck, "availableReplicas": 2}})
+                      "status": {"observedGeneration": self.seen, "replicas": 2, "updatedReplicas": 2 - self.stuck, "availableReplicas": 2}})
 
     def secrets(self, key=None):
         return {"tls": {"tls.crt": pathlib.Path(self.pairs[self.name][1]).read_text(), "tls.key": pathlib.Path(self.pairs[key or self.name][0]).read_text()}}
@@ -160,7 +163,10 @@ class Use(Case):
         self.assertEqual("partial", main.read(self.call("read")).name)
         self.refused("addons.not-ready", "1 of 2 pods of the controller are changed", operation="remove")
         self.assertNotIn("defaultCertificate", self.spec())
-        self.stuck = 0
+        self.stuck, self.seen = 0, 3  # all is well there, but it tells of the time before the change
+        self.operator()
+        self.refused("addons.not-ready", "all pods of the controller have the certificate")
+        self.seen = 4
         self.operator()
         main.remove(self.call("remove", limit=60))
 
@@ -219,15 +225,20 @@ class Use(Case):
         self.assertIn("The certificate does not fit its key.", self.follow(key="alone"))
         self.name = "*." + DOMAIN
         self.assertIn("The certificate is no good for", self.follow())
-        self.name = "alone"
-        self.assertIn("The certificate is no good for", self.follow())
         self.name = "localhost"
+        self.trusts(pathlib.Path(self.of_openshift[1]).read_text())
+        self.assertIn("The certificate is no good for", self.follow())
+        self.trusts(self.trust)
         self.controller(defaultCertificate={"name": "company"})
         self.assertIn("already has the certificate company", self.follow())
         self.assertEqual([], self.writes())
-        self.stuck = 1
         self.controller()
-        self.assertIn("Not every pod of the controller has the certificate yet.", self.follow(0))
+        self.api.before = lambda: self.controller(defaultCertificate={"name": "company"})  # between the look and the write
+        self.assertIn("already has the certificate company", self.follow())
+        self.assertEqual({"name": "company"}, self.spec()["defaultCertificate"])
+        for self.stuck, self.seen in ((1, 4), (0, 3)):
+            self.controller()
+            self.assertIn("Not every pod of the controller has the certificate yet.", self.follow(0))
 
 
 if __name__ == "__main__":
