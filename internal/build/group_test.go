@@ -163,8 +163,10 @@ func TestAWorkloadGoesOnFromEveryPoint(t *testing.T) {
 		one.build("AddonBinding/storage on "+hub, "AddonBinding/storage on "+west)
 	}
 	whole.build(moving, joined)
-	w.disturb(hurt(moving, joined)...)
-	w.walk(func(int) {}, "apply", moving, joined)
+	for _, unit := range []string{moving, joined} { // apart, because a kill at a point of one ends the other between its effect and its point
+		w.disturb(hurt(unit)...)
+		w.walk(func(int) {}, "apply", unit)
+	}
 	points := strings.Join(w.lines("disturbed"), "\n")
 	for _, point := range []string{"fail " + moving + " program", "kill " + moving + " program", "kill after write: " + moving, "kill " + joined + " program"} {
 		if !strings.Contains(points, point) {
