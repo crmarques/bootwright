@@ -1,7 +1,8 @@
 # Data Foundation is attached to external Ceph, but storage does not work
 
 - **Rules:** PACKAGES-52, PACKAGES-54, DATA-FOUNDATION-4, DATA-FOUNDATION-5,
-  DATA-FOUNDATION-8, DATA-FOUNDATION-17, DATA-FOUNDATION-20, DATA-FOUNDATION-21
+  DATA-FOUNDATION-8, DATA-FOUNDATION-17, DATA-FOUNDATION-20, DATA-FOUNDATION-21,
+  DATA-FOUNDATION-23
 - **Source:** seen on clusters with the add-on on main-v3; exporter and operator behaviour
   of Data Foundation
 - **Code on main-v3:** `addons/fdf-external-ceph/`
@@ -16,7 +17,8 @@ ODF and IBM's Fusion Data Foundation attach through
 | The exporter exits 0, but there is no `ceph-rgw` class or its keys are null | It prints Python `KeyError` and `OSError` and exits 0. A failed RGW check, fsid mismatch or missing pool leaves the endpoint empty; a later step overwrites the error. `ceph-rgw-tls-cert` is emitted even when `ceph-rgw` was dropped. | Never trust the exit code. Check endpoint, non-empty keys, and the certificate only with `ceph-rgw`. |
 | Attach fails: `failed to get controller publish secret ... not found`; DataVolumes stay `ImportScheduled` | `ocs-operator` names the RBD publish secret `rook-csi-rbd-provisioner` unless the entry names one. A suffixed secret has another name. | Name all four secret parameters in the entry. |
 | Claims stay Pending: `Both [name and namespace] must be specified` | `ocs-operator` sets the namespace of the provisioner, expand and node-stage secrets, never of the publish one. | Name `controller-publish-secret-namespace` too. |
-| Every snapshot fails | The lookup starts from `rook-csi-<type>-provisioner` and uses a details Secret only when its name holds that string. | Name the Secrets `rook-csi-{rbd,cephfs}-{node,provisioner}-<id>`. |
+| Every snapshot fails | The lookup starts from `rook-csi-<type>-provisioner` and uses a details Secret only when its name holds that string. | Name the Secrets `rook-csi-{rbd,cephfs}-{node,provisioner}`, with or without something behind it. |
+| A volume that Metro-DR moved does not attach: `failed to get controller publish secret ... not found` | The volume keeps the names of its Secrets. The exporter puts cluster and pool behind them. Ramen gives a moved volume the names of the new cluster, but not this one: `processPVSecrets` writes it into `ControllerExpandSecretRef` ([source](https://github.com/RamenDR/ramen/blob/main/internal/controller/vrg_volrep.go), December 2026; read, not seen). | The same names on each cluster, without the cluster (DATA-FOUNDATION-23). |
 | `StorageCluster` in `Error`: `dial tcp <mgr>:9283: i/o timeout`, no `CephCluster` | The operator pod dials the monitors and exporter. In OVN's default gateway mode pod egress leaves by `br-ex`, whatever the node's routes say. | `gatewayConfig.routingViaHost: true` and `ipForwarding: Global`, at install. A passing exporter on the Ceph host proves nothing about pods. |
 | NooBaa stays `Configuring`: `x509: certificate signed by unknown authority` | NooBaa's S3 client trusts the cluster trust bundle and service CA, not `ceph-rgw-tls-cert`, which only Rook uses. | Put the RGW certificate in the additional trust bundle at install. Editing the Proxy trust ConfigMap later reboots every node pool. |
 | `Malformed input [buffer:3]` | Type 2 CephX key | [CephX key types](cephx-key-types.md) |
@@ -30,6 +32,13 @@ More facts:
   cephadm. Give it a file with the authorities of the system and that of
   `ceph orch certmgr cert get cephadm_root_ca_cert` in `REQUESTS_CA_BUNDLE`.
 - A name with `.` or `_` breaks the script: it cuts at the first dot.
+- With `--upgrade` the exporter gives no result. It adds rights only to the users with its
+  own names and to the one of `--run-as-user`. So each restricted user needs a run of its
+  own, with `--restricted-auth-permission`: without it, the user gets rights on every pool.
+- `--cephx-key-rotate rotate` makes new volume users that end with `.1`, and the old ones
+  stay. A user that `--run-as-user` names keeps its name and key, but the result writes
+  `.1` into its `userID`, too, and Ceph has no such user. Both read in the script of 4.22
+  in December 2026, not run.
 - Two exports at the same time disturb each other at the shared user
   `rgw-admin-ops-user`.
 - After the first export, a host document without the label `_admin` removed the admin

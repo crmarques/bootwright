@@ -49,7 +49,8 @@ spec:
       - name: rbdPool
         kind: StoragePool
         description: >-
-          The block pool of this cluster. Each cluster has its own, so give it as an
+          The block pool for the volumes of the cluster. Clusters between which Metro-DR
+          moves volumes need the same one. All others get one of their own, as an
           override. Its name in Ceph has no `.` and no `_`.
 
       - name: filesystem

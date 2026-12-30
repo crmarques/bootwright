@@ -1,4 +1,5 @@
-# Volumes and buckets from the Ceph cluster. Each cluster has a block pool of its own.
+# Volumes and buckets from the Ceph cluster. The two clusters for workloads share a block
+# pool, so that a workload can move between them with its volumes. Each hub has its own.
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
@@ -36,16 +37,10 @@ spec:
     - targets:
         names:
           - ocp-east
-      inputs:
-        objects:
-          rbdPool: fdf-ocp-east-rbd
-
-    - targets:
-        names:
           - ocp-west
       inputs:
         objects:
-          rbdPool: fdf-ocp-west-rbd
+          rbdPool: fdf-production-rbd
 
     - targets:
         names:

@@ -1,0 +1,10 @@
+# The volumes of `ocp-east` and `ocp-west`. Metro-DR moves workloads between them, and a
+# volume stays in its pool then.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: fdf-production-rbd
+
+spec:
+  clusterRef: ceph-stretch
+  role: block

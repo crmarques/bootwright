@@ -39,7 +39,9 @@ The program works in this order:
 | `rgw-admin-ops-user`, a user of the object gateway | Buckets. All clusters that use the gateway share it. |
 
 `<cluster>` is the name of the `KubernetesCluster`. The rights of each user are limited
-to its pool or file system.
+to its pool or file system. Clusters can have the same pool, and Metro-DR needs that: a
+volume moves to a cluster only when this one may use its pool. Each cluster still has its
+own users and marks, so the export for one changes nothing of another.
 
 ## Rules
 
@@ -73,7 +75,8 @@ to its pool or file system.
 ### The export
 
 - **DATA-FOUNDATION-20** Only one export at a time MUST run for one Ceph cluster. The
-  lock is on the host, and it ends with the process.
+  lock is on the folder `/run/lock` of the host, for the program and for a person who
+  follows a runbook, and it ends with the process.
 - **DATA-FOUNDATION-4** Before the script runs, the program MUST write the owner mark
   for each user of the table, except the shared one, with `ceph config-key set`. A user
   that exists without this mark stops the step (`safety.foreign`). One with the mark is
@@ -112,6 +115,12 @@ to its pool or file system.
   `csi.storage.k8s.io/controller-publish-secret-namespace` to both storage classes in
   the result, with the values of the provisioner secret, where they are missing. Without
   them no block volume attaches. The parameters of a storage class cannot change later.
+
+- **DATA-FOUNDATION-23** In the result, the Secrets of the volume users MUST have the
+  names `rook-csi-rbd-node`, `rook-csi-rbd-provisioner`, `rook-csi-cephfs-node` and
+  `rook-csi-cephfs-provisioner`, also in the storage classes. The script puts the names of
+  the cluster and the pool behind them. A volume keeps the names, so on another cluster it
+  would ask for a Secret that is not there, and would not attach.
 
 - **DATA-FOUNDATION-22** The program MUST have no `remove`. So the add-on goes only with
   its cluster (ADDONS-44), and the users stay in Ceph, because its volumes stay there

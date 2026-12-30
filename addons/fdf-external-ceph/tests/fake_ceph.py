@@ -3,6 +3,7 @@
 `state` is the Ceph cluster, and says what goes wrong. The programs log each command in `state["calls"]`.
 """
 
+import configparser
 import json
 import os
 import pathlib
@@ -90,7 +91,11 @@ def cephadm(file, words):
 
 
 def vendor(file, words):
-    given = dict(word[2:].split("=", 1) for word in words)
+    given = dict(word[2:].partition("=")[::2] for word in words)
+    if "config-file" in given:
+        last = configparser.ConfigParser()
+        last.read_string(pathlib.Path(given["config-file"]).read_text().replace("/mnt/export", os.path.dirname(given["config-file"])))
+        given = dict(last["Configurations"], **given)
     state = json.loads(pathlib.Path(file).read_text())
     wrong, cluster, pool, filesystem = state["wrong"], given["k8s-cluster-name"], given["rbd-data-pool-name"], given["cephfs-filesystem-name"]
     # What it dialled, and with which authority.
@@ -101,19 +106,33 @@ def vendor(file, words):
         return state["auth"].setdefault(name, "%skey-of-%s==" % (kind, name.replace(".", "-")))
 
     checker = given["run-as-user"]
+    if "upgrade" in given:
+        # It gives no result. Without this option it would add the rights on every pool.
+        assert given["restricted-auth-permission"] == "true"
+        there = checker in state["auth"]
+        state["upgraded"] = state.get("upgraded", []) + [checker] * there
+        print("Updated user %s successfully." % checker if there else "user %s not found for upgrading." % checker)
+        pathlib.Path(file).write_text(json.dumps(state))
+        return
+    # Each renewal makes new volume users with the next number. That of the operator gets it only in the result.
+    first = "client.csi-rbd-node-%s-%s" % (cluster, pool)
+    number = max([int(name[len(first) + 1:] or 0) for name in state["auth"] if (name + ".").startswith(first + ".")], default=0)
+    number += "cephx-key-rotate" in given
+    suffix = ".%d" % number if number else ""
     # The real one runs in the container and knows no other folder.
-    line = " ".join(words).replace(os.path.dirname(given["output"]), "/mnt/export")
+    line = "[Configurations]\n" + "".join("%s = %s\n" % (name, value.replace(os.path.dirname(given["output"]), "/mnt/export"))
+                                         for name, value in given.items() if name not in ("config-file", "cephx-key-rotate"))
     result = [
         {"name": "external-cluster-user-command", "kind": "ConfigMap", "data": {"args": '"%s"' % line}},
         {"name": "rook-ceph-mon-endpoints", "kind": "ConfigMap", "data": {"data": "store-01=192.0.2.31:3300", "maxMonId": "0", "mapping": "{}"}},
         {"name": "rook-ceph-mon", "kind": "Secret", "data": {"admin-secret": "admin-secret", "fsid": FSID, "mon-secret": "mon-secret"}},
-        {"name": "rook-ceph-operator-creds", "kind": "Secret", "data": {"userID": checker, "userKey": user(checker)}},
+        {"name": "rook-ceph-operator-creds", "kind": "Secret", "data": {"userID": checker + suffix, "userKey": user(checker)}},
         {"name": "monitoring-endpoint", "kind": "CephCluster", "data": {"MonitoringEndpoint": "192.0.2.31,192.0.2.32", "MonitoringPort": "9283"}}]
     names = {}
     for kind, role, thing in (("rbd", "node", pool), ("rbd", "provisioner", pool), ("cephfs", "provisioner", filesystem), ("cephfs", "node", filesystem)):
         name = names[kind, role] = "csi-%s-%s-%s-%s" % (kind, role, cluster, thing)
         fields = ("adminID", "adminKey") if kind == "cephfs" and wrong == "older" else ("userID", "userKey")
-        result.append({"name": "rook-" + name, "kind": "Secret", "data": dict(zip(fields, (name, user("client." + name))))})
+        result.append({"name": "rook-" + name, "kind": "Secret", "data": dict(zip(fields, (name + suffix, user("client." + name + suffix))))})
     result.append({"name": "rook-ceph-dashboard-link", "kind": "Secret",
                    "data": {"userID": "ceph-dashboard-link", "userKey": "https://192.0.2.31:8443/"}})
     for name, kind, data in (("ceph-rbd", "rbd", {"pool": pool}), ("cephfs", "cephfs", {"fsName": filesystem, "pool": filesystem + "-data"})):

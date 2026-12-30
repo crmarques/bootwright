@@ -14,7 +14,7 @@
 #   notChecked  fields that must be in this list
 - name: each kind gets its real value
   edits:
-    - file: clusters/ceph-stretch/pools/fdf-ocp-east-rbd.yaml
+    - file: clusters/ceph-stretch/pools/fdf-production-rbd.yaml
       old: "  role: block\n"
       now: "  role: block\n\n  replicated:\n    size: 4\n"
     - file: infra/providers/virtual-east.yaml
@@ -77,7 +77,7 @@
     - units: [StorageCluster/ceph-stretch]
       at: StorageCluster.spec.ssh.user
       value: cephadm
-    - units: [StoragePool/fdf-ocp-east-rbd]
+    - units: [StoragePool/fdf-production-rbd]
       at: StoragePool.spec.replicated
       value: {size: 3}
     - units: [FileSystem/cephfs]
@@ -124,7 +124,7 @@
     clusters/ceph-stretch/object-gateways/rgw-default.yaml: |
       -      bindDN: CN=svc ceph,OU=Service Accounts,DC=example,DC=test
       +      bindDN: CN=svc s3,DC=example,DC=test
-    clusters/ceph-stretch/pools/fdf-ocp-east-rbd.yaml: |
+    clusters/ceph-stretch/pools/fdf-production-rbd.yaml: |
       -    size: 4
       +    size: 3
     clusters/hub-east/cluster.yaml: |
@@ -394,8 +394,8 @@
 
 - name: a cluster with an override for something else
   git:
-    - {file: infra-basic/fdf-external-ceph/clusters/ocp-east/operator/inputs.yaml, old: "channel: stable-4.22", now: "channel: stable-4.23"}
-    - {file: infra-basic/fdf-external-ceph/clusters/ocp-east/operator/inputs.yaml, old: odf-operator.v4.22.8, now: odf-operator.v4.23.0}
+    - {file: infra-basic/fdf-external-ceph/clusters/hub-east/operator/inputs.yaml, old: "channel: stable-4.22", now: "channel: stable-4.23"}
+    - {file: infra-basic/fdf-external-ceph/clusters/hub-east/operator/inputs.yaml, old: odf-operator.v4.22.8, now: odf-operator.v4.23.0}
   changes:
     addon-bindings/data-foundation.yaml: |
       +        values:

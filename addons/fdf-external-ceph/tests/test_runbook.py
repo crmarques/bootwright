@@ -1,14 +1,16 @@
 """What a person does instead of the program, against the same fake Ceph host.
 
 Proves: DATA-FOUNDATION-4, DATA-FOUNDATION-5, DATA-FOUNDATION-8, DATA-FOUNDATION-17, DATA-FOUNDATION-19, DATA-FOUNDATION-20,
-DATA-FOUNDATION-21, RUNBOOK-7, RUNBOOK-14, RUNBOOK-37, RUNBOOK-38, RUNBOOK-40, RUNBOOK-41, RUNBOOK-43, SECRETS-1.
+DATA-FOUNDATION-21, DATA-FOUNDATION-23, RUNBOOK-7, RUNBOOK-14, RUNBOOK-37, RUNBOOK-38, RUNBOOK-40, RUNBOOK-41, RUNBOOK-43, SECRETS-1.
 """
 
+import fcntl
 import json
 import os
 import pathlib
 import shutil
 import sys
+import threading
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -77,6 +79,8 @@ class ByHand(exports.CephCase):
     def test_the_same_as_the_program(self):
         data = self.same()
         self.assertEqual("openshift-storage", data["ceph-rbd"]["csi.storage.k8s.io/controller-publish-secret-namespace"])
+        self.assertEqual("rook-csi-rbd-node", data["ceph-rbd"]["csi.storage.k8s.io/node-stage-secret-name"])
+        self.assertIn("rook-csi-rbd-node", data)
 
     def test_without_a_gateway_and_with_a_certificate_of_the_monitoring(self):
         self.host.write(monitoring="https://192.0.2.31:9283/", wrong="older")
@@ -91,6 +95,18 @@ class ByHand(exports.CephCase):
         self.assertIn("The script failed", self.follow(book)[EXPORT])
         self.host.write(wrong="")
         self.assertEqual({}, self.follow(book))
+
+    def test_it_waits_for_an_export_of_the_program(self):
+        book, failed = self.book(), []
+        other = os.open(exports.LOCK, os.O_RDONLY)
+        fcntl.flock(other, fcntl.LOCK_EX)
+        thread = threading.Thread(target=lambda: failed.append(self.follow(book)))
+        thread.start()
+        waited = exports.waited_for()
+        self.assertEqual([], [one for one in self.host.read()["calls"] if "exporter.py" in one])
+        os.close(other)
+        thread.join(60)
+        self.assertEqual((True, [{}]), (waited, failed))
 
     def test_other_values_give_the_same_blocks(self):
         def rename(text):

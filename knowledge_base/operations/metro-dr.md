@@ -41,6 +41,10 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
 
 ## Traps
 
+- Both clusters need the same block pool **from the start**. A volume never changes its
+  pool. The product does not notice two pools: it compares only the id of Ceph. The
+  volume then does not attach on the other cluster
+  ([add-on](../../addons/fdf-external-ceph/README.md#one-pool-or-several)).
 - Use the default storage class and the default RADOS namespace for protected volumes. With
   an external Ceph, IBM supports [no other
   ones](https://www.ibm.com/docs/SSFETU_2.14.0/odf/openshift-workloads/unsupported_features_in_metro-dr.html).

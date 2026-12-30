@@ -22,6 +22,8 @@ OWNER = "owner/CephUser/"
 KEY_TYPES = {"aes": "AQ", "aes256k": "Ag"}
 SECRET = "csi.storage.k8s.io/%s-secret-%s"
 MOUNT = "/mnt/export"
+# This folder is on every host. The program and the page lock the same one (DATA-FOUNDATION-20).
+LOCK = "/run/lock"
 PHRASES = (
     ("unable to connect to endpoint", "an address of the monitoring or of the gateway did not answer with status 200"),
     ("Conversion of host", "the host cannot resolve the name of a Ceph manager"),
@@ -98,7 +100,7 @@ fi
 options=(
   %(options)s
 )
-on "$host" flock /run/lock cephadm shell --fsid "$fsid" --mount "$folder:/mnt/export:z" -- \\
+on "$host" flock %(lock)s cephadm shell --fsid "$fsid" --mount "$folder:/mnt/export:z" -- \\
   "${environment[@]}" python3 /mnt/export/exporter.py "${options[@]}" \\
   --format=json --output=/mnt/export/details.json > "$FILES/said" 2>&1 ||
   stop "The script failed. Its words can hold keys, so here is only what is known to hold none: $(known)"
@@ -131,8 +133,11 @@ RESULT_BY_HAND = """def given: . != null and . != "";
 %s
   } | [to_entries[] | select(.value | not).key] as $missing
 | if $missing != [] then error("The result does not have " + ($missing | join(", ")))
-  else $all | map(if .name == "ceph-rbd" or .name == "cephfs"
-    then .data |= {($publish + "name"): .[$secret], ($publish + "namespace"): "openshift-storage"} + .
+  else ([$ARGS.positional[] | select(startswith("client.csi-")) | "rook-" + ltrimstr("client.")
+      | {(.): (split("-")[:4] | join("-"))}] | add) as $names
+  | $all | map(.name |= ($names[.] // .) | if .name == "ceph-rbd" or .name == "cephfs"
+    then .data |= ({($publish + "name"): .[$secret], ($publish + "namespace"): "openshift-storage"} + .
+      | with_entries(if .key | endswith("-secret-name") then .value |= ($names[.] // .) else . end))
     else . end)
   end
 """
@@ -161,10 +166,12 @@ def declared(call):
     ceph, pool, filesystem = (call.objects[names[name]] for name in ("storageCluster", "rbdPool", "filesystem"))
     gateway = call.objects[names["objectGateway"]] if names.get("objectGateway") else None
     rbd, cephfs, config = pool["facts"]["nativeName"], filesystem["facts"]["name"], gateway and gateway["spec"]["config"]
-    volumes = [("rbd", rbd), ("cephfs", cephfs)]
+    # Each volume user, and what its Secret is called on every cluster (DATA-FOUNDATION-23).
+    volumes = {"csi-%s-%s-%s-%s" % (kind, role, cluster, name): "csi-%s-%s" % (kind, role)
+               for kind, name in (("rbd", rbd), ("cephfs", cephfs)) for role in ("node", "provisioner")}
     return {"fsid": ceph["facts"]["clusterID"], "cluster": cluster, "pool": rbd, "filesystem": cephfs,
-            "users": ["client.healthchecker-" + cluster] + ["client.csi-%s-%s-%s-%s" % (kind, role, cluster, name)
-                                                            for kind, name in volumes for role in ("node", "provisioner")],
+            "users": ["client.healthchecker-" + cluster] + ["client." + name for name in volumes],
+            "secrets": {"rook-" + name: "rook-" + short for name, short in volumes.items()},
             "keyType": call.inputs["values"].get("cephxKeyType"),
             "trust": call.secret("gatewayTrust") if "gatewayTrust" in call.secrets else None,
             "gateway": gateway and {
@@ -251,7 +258,7 @@ def runbook(call):
     gateway, key_type = wanted["gateway"], wanted["keyType"]
     words = {name: wanted[name] for name in ("fsid", "cluster", "pool", "filesystem")}
     words.update(
-        host=host, mark=call.mark, kubeconfig=call.inputs["cluster"]["kubeconfig"], details="${%s_FILE}" % details,
+        host=host, lock=LOCK, mark=call.mark, kubeconfig=call.inputs["cluster"]["kubeconfig"], details="${%s_FILE}" % details,
         users="\n  ".join('"%s"' % user for user in wanted["users"]),
         options="\n  ".join('"%s"' % one for one in options(wanted)),
         phrases=" \\\n    ".join("-e '%s'" % phrase for phrase, _ in PHRASES),
@@ -283,9 +290,7 @@ def runbook(call):
 
 def export(source, mark, wanted):
     """Gives the result of the script as it wrote it, or `None`, and in own words what the script complained about."""
-    # The lock is on a folder that every call has here, and ends with this process (DATA-FOUNDATION-20).
-    os.makedirs(unit.base(), mode=0o700, exist_ok=True)
-    lock = os.open(unit.base(), os.O_RDONLY)
+    lock = os.open(LOCK, os.O_RDONLY)  # it ends with this process
     fcntl.flock(lock, fcntl.LOCK_EX)
     shell = ["cephadm", "shell", "--fsid", wanted["fsid"]]
     authority = prove(shell, wanted)
@@ -384,10 +389,13 @@ def checked(found, wanted):
         differences = ["it has another form than expected"]
     if differences:
         raise Failure(INCOMPLETE, "The result of the script cannot be used: %s.%s" % ("; ".join(differences), hints))
+    names = wanted["secrets"]
     for one in entries:
-        if one["name"] in ("ceph-rbd", "cephfs"):  # DATA-FOUNDATION-21
-            one["data"].setdefault(SECRET % ("controller-publish", "name"), one["data"][SECRET % ("provisioner", "name")])
-            one["data"].setdefault(SECRET % ("controller-publish", "namespace"), NAMESPACE)
+        one["name"], data = names.get(one["name"], one["name"]), one["data"]
+        if one["name"] in ("ceph-rbd", "cephfs"):
+            data.setdefault(SECRET % ("controller-publish", "name"), data[SECRET % ("provisioner", "name")])  # DATA-FOUNDATION-21
+            data.setdefault(SECRET % ("controller-publish", "namespace"), NAMESPACE)
+            data.update({field: names.get(value, value) for field, value in data.items() if field.endswith("-secret-name")})
     return json.dumps(entries)
 
 

@@ -1,8 +1,8 @@
 """The export of the Ceph users, against a fake Ceph host with a script that answers like that of the vendor.
 
 Proves: DATA-FOUNDATION-4, DATA-FOUNDATION-5, DATA-FOUNDATION-6, DATA-FOUNDATION-7, DATA-FOUNDATION-8, DATA-FOUNDATION-17,
-DATA-FOUNDATION-18, DATA-FOUNDATION-19, DATA-FOUNDATION-20, DATA-FOUNDATION-21, DATA-FOUNDATION-22, PACKAGES-52, PACKAGES-54,
-SECRETS-1.
+DATA-FOUNDATION-18, DATA-FOUNDATION-19, DATA-FOUNDATION-20, DATA-FOUNDATION-21, DATA-FOUNDATION-22, DATA-FOUNDATION-23, PACKAGES-52,
+PACKAGES-54, SECRETS-1.
 """
 
 import base64
@@ -27,12 +27,25 @@ from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
 main = program(HERE.parent / "programs/export-ceph-details.py")
 
-UNIT = "AddonBinding/data-foundation on KubernetesCluster/west"
+BINDING = "AddonBinding/data-foundation on KubernetesCluster/"
+UNIT = BINDING + "west"
 # Another run of this file at the same time has other folders in memory.
-MARK, OTHER = secrets.token_hex(8) + "/" + UNIT, "fedcba9876543210/" + UNIT
+CONTROLLER = secrets.token_hex(8) + "/"
+MARK, OTHER = CONTROLLER + UNIT, "fedcba9876543210/" + UNIT
 USERS = ["client.healthchecker-west", "client.csi-rbd-node-west-west-rbd", "client.csi-rbd-provisioner-west-west-rbd",
          "client.csi-cephfs-node-west-shared", "client.csi-cephfs-provisioner-west-shared"]
+# The page and the program have the same lock, so that they wait for each other.
+LOCK = "/run/lock"
 TRUST = "-----BEGIN CERTIFICATE-----\ngateway\n-----END CERTIFICATE-----\n"
+
+
+def waited_for():
+    """Whether somebody waits for the lock. The kernel lists such a one with `->` and the number of the folder."""
+    for _ in range(600):
+        if any("->" in line and ":%d " % os.stat(LOCK).st_ino in line for line in pathlib.Path("/proc/locks").read_text().splitlines()):
+            return True
+        time.sleep(0.1)
+    return False
 
 
 @unittest.skipUnless(os.path.isdir(os.path.dirname(unit.base())), "this account has no folder in memory")
@@ -49,9 +62,9 @@ class CephCase(Case):
         self.api.put({"apiVersion": "v1", "kind": "ConfigMap", "data": {"script": script},
                       "metadata": {"name": "rook-ceph-external-cluster-script-config", "namespace": "openshift-storage"}})
 
-    def call(self, gateway=True, trust=TRUST, key_type=None, change=None):
+    def call(self, gateway=True, trust=TRUST, key_type=None, change=None, cluster="west"):
         objects = {
-            "KubernetesCluster/west": {"spec": {}, "facts": {"name": "west"}},
+            "KubernetesCluster/" + cluster: {"spec": {}, "facts": {"name": cluster}},
             "StorageCluster/main": {"facts": {"name": "main", "clusterID": fake_ceph.FSID}, "spec": {"nodes": [
                 {"machineRef": "store-00", "labels": ["osd"]}, {"machineRef": "store-01", "labels": ["osd", "_admin"]},
                 {"machineRef": "store-02", "labels": ["_admin"]}]}},
@@ -64,10 +77,10 @@ class CephCase(Case):
             names["objectGateway"] = "ObjectGateway/s3"
         if change:
             change(objects)
-        return FakeCall("program", UNIT, mark=MARK, limit=120, objects=objects, tools={"oc": CLIENT}, hosts={"store-01": {"local": True}},
+        return FakeCall("program", BINDING + cluster, mark=CONTROLLER + BINDING + cluster, limit=120, objects=objects, tools={"oc": CLIENT}, hosts={"store-01": {"local": True}},
                         secrets={"gatewayTrust": {"ca.crt": trust}} if trust else {}, inputs={
                             "values": {"cephxKeyType": key_type} if key_type else {}, "objects": names, "config": {},
-                            "target": "KubernetesCluster/west", "cluster": {"kubeconfig": self.api.kubeconfig}})
+                            "target": "KubernetesCluster/" + cluster, "cluster": {"kubeconfig": self.api.kubeconfig}})
 
 
 class Export(CephCase):
@@ -115,15 +128,33 @@ class Export(CephCase):
             "--format=json --output=/mnt/export/details.json", state["calls"][-1])
         self.assertEqual({"gateway-ca.crt": TRUST}, state["trust"])
         self.assertEqual(TRUST.strip(), data["ceph-rgw-tls-cert"]["cert"])
-        for name, secret in (("ceph-rbd", "rook-csi-rbd-provisioner-west-west-rbd"), ("cephfs", "rook-csi-cephfs-provisioner-west-shared")):
-            self.assertEqual(secret, data[name]["csi.storage.k8s.io/controller-publish-secret-name"])
+        for name, kind in (("ceph-rbd", "rbd"), ("cephfs", "cephfs")):
+            for use, role in (("provisioner", "provisioner"), ("controller-expand", "provisioner"), ("controller-publish", "provisioner"),
+                              ("node-stage", "node")):
+                self.assertEqual("rook-csi-%s-%s" % (kind, role), data[name]["csi.storage.k8s.io/%s-secret-name" % use])
             self.assertEqual("openshift-storage", data[name]["csi.storage.k8s.io/controller-publish-secret-namespace"])
+        self.assertEqual({"rook-" + "-".join(user[7:].split("-")[:3]): user[7:] for user in USERS[1:]},
+                         {name: fields["userID"] for name, fields in data.items() if name.startswith("rook-csi-")})
         # A new start uses the same users.
         again = self.export()
         self.assertEqual(data, again)
         self.assertEqual(state["auth"], self.host.read()["auth"])
         self.assertEqual(5, sum("config-key set" in one for one in self.host.read()["calls"]))
         self.assertFalse(hasattr(main, "remove"))
+
+    def test_two_clusters_with_one_pool(self):
+        west, before = self.export(), self.host.read()
+        east, after = self.export(cluster="east"), self.host.read()
+        for kind in ("auth", "marks"):
+            self.assertEqual(before[kind], {name: after[kind].get(name) for name in before[kind]})
+        self.assertEqual({user.replace("-west", "-east", 1) for user in USERS}, set(after["auth"]) - set(before["auth"]))
+        # A volume of one cluster names a pool, a file system and Secrets that the other one has, too.
+        for name in ("ceph-rbd", "cephfs"):
+            self.assertEqual(west[name], east[name])
+            for field in ("provisioner", "controller-expand", "controller-publish", "node-stage"):
+                secret = west[name]["csi.storage.k8s.io/%s-secret-name" % field]
+                self.assertNotEqual(west[secret], east[secret])
+        self.assertEqual(west, self.export())
 
     def test_without_a_gateway_and_with_a_certificate_of_the_monitoring(self):
         self.host.write(monitoring="https://192.0.2.31:9283/")
@@ -164,14 +195,15 @@ class Export(CephCase):
     def test_one_export_at_a_time(self):
         self.export()
         self.host.write(calls=[])
-        other = os.open(unit.base(), os.O_RDONLY)
+        other = os.open(LOCK, os.O_RDONLY)
         fcntl.flock(other, fcntl.LOCK_EX)
         thread = threading.Thread(target=self.export)
         thread.start()
-        time.sleep(1)
+        waited = waited_for()
         self.assertEqual([], self.host.read()["calls"])
         os.close(other)
-        thread.join(30)
+        thread.join(60)
+        self.assertTrue(waited)
         self.assertEqual(1, len(self.scripts()))
 
     # Refused before anything is made.
@@ -238,7 +270,7 @@ class Export(CephCase):
         data = self.export()
         for name, change, words in (
                 ("rook-ceph-mon-endpoints", None, "no monitor"), ("rook-ceph-mon-endpoints", {"data": "a="}, "no monitor"),
-                ("monitoring-endpoint", None, "the monitoring"), ("rook-" + USERS[2][7:], None, "not exactly those"),
+                ("monitoring-endpoint", None, "the monitoring"), ("rook-csi-rbd-provisioner", None, "not exactly those"),
                 ("rook-ceph-operator-creds", {"userID": "client.x"}, "not exactly"), ("rook-ceph-operator-creds", {"userKey": None}, "has no key"),
                 ("ceph-rbd", {"pool": "other"}, "for the pool `west-rbd`"), ("cephfs", {"fsName": "other"}, "for the file system `shared`"),
                 ("cephfs", {"csi.storage.k8s.io/provisioner-secret-name": "rook-x"}, "names no Secret"),
