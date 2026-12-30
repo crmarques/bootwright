@@ -10,6 +10,7 @@ import json
 import pathlib
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -428,6 +429,24 @@ class Connection(unittest.TestCase):
         self.assertTrue(self.proof())
         self.run_it()
         self.assertEqual([], self.proof())
+
+    def test_an_api_that_restarts_after_the_proof(self):
+        """What passes by itself ends nothing, as long as the step has time. A proof that failed would only get `CLEANING`."""
+        real, clean, back = main.Mesh.ready, main.Mesh.clean, []
+
+        def ready(cluster, name):
+            real(cluster, name)
+            if name.endswith("-client"):
+                back.append(time.monotonic() + 2 * main.CLEANING)
+
+        def restarts(mesh):
+            if back and time.monotonic() < back[0]:
+                raise kube.Unavailable("the API starts again")
+            return clean(mesh)
+        with mock.patch.object(main, "CLEANING", 0.5), mock.patch.object(main.Mesh, "ready", staticmethod(ready)), \
+                mock.patch.object(main.Mesh, "clean", restarts):
+            self.run_it()
+        self.assertEqual([1, []], [len(back), self.proof()])
 
     def test_a_stop_while_it_waits_for_a_lost_cluster(self):
         """It answers late or never, so this cluster is cleaned before."""

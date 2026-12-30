@@ -59,8 +59,9 @@ The gateway for users is content too, with its certificate and its routes. The
 - **CLUSTER-ADDONS-62** It MUST be done only when real traffic proved the way from its target
   to each other member: at the same time, a workload gets from there what a rule allows it,
   and is refused what no rule allows. What the proof needs MUST be gone afterwards on every
-  member that answers, also when it fails or is stopped. The next run MUST take away what a
-  killed one left, before it proves anything.
+  member that answers, also when it fails or is stopped. When the traffic proved the way, it
+  waits for this as long as the step has time: the API of a member can restart. The next run
+  MUST take away what a killed one left, before it proves anything.
 - **CLUSTER-ADDONS-63** It MUST take away the login for a cluster that is lost or left the
   group, so that no workload is sent there. It has no login on this cluster any more, so it
   MUST name what a person deletes there. Its removal MUST take away every login that it made

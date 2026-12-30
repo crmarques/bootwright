@@ -16,7 +16,7 @@ ACCOUNT, TOKEN = "istio-reader-service-account", "kubernetes.io/service-account-
 REMOTE, NAME = {"istio/multiCluster": "true"}, "networking.istio.io/cluster"  # by these, the control plane finds a login
 PREFIX = "istio-remote-secret-"
 GATEWAY = {"gateway.networking.k8s.io/gateway-name": "east-west"}
-PROOF, CLEANING = 600, 60  # the seconds until the traffic does what it should, and to take the proof away
+PROOF, CLEANING = 600, 60  # the seconds until the traffic does what it should, and to take the proof away when something failed
 
 
 def program(call):
@@ -168,7 +168,8 @@ class Mesh:
             self.until("a workload runs on %s" % name, lambda: self.ready(there, app + "-server"), left())
             self.until("a workload of this cluster gets from %s what the rule there allows, and nothing else" % name,
                        lambda: self.ready(self.here, app + "-client"), left())
-            self.until("nothing of the proof is left", self.clean, CLEANING)
+            # This has all the time that the step still has. When that is not enough, the rest stays for the next try.
+            self.until("nothing of the proof is left", self.clean)
         except BaseException:
             # Also when the call was stopped. The reason says more than a failure of this, and the next try begins with it.
             with contextlib.suppress(Failure):
