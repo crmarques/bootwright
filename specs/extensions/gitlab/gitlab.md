@@ -76,8 +76,11 @@ administration tool of the vendor, in the Toolbox pod of the server:
   else takes a number from the range of the namespace, which differs on each cluster.
 - **GITLAB-37** The keys that encrypt the database MUST be the same on each member. They
   come from the Secret of the input `encryptionKey`, so that they are the same after the
-  loss of everything. When a member has keys already, those of the primary count, then those
-  of another member. A member that does not answer is no member without keys.
+  loss of everything. Keys that a member has already count more, those of the primary first.
+  The step MUST stop before it writes over a key that only another member has, or that has
+  another value there: what it encrypted would be lost. A Secret without all keys stops it
+  too. It names members and fields, and no value. A member that does not answer is no member
+  without keys.
 - **GITLAB-38** Before anything is created, `gitlab` MUST prove what else shows only after
   an hour: `host` leads to the input `address`, or without it to the ingress of the
   primary; each certificate names its server or user, fits its key and is signed by

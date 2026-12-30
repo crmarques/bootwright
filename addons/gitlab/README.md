@@ -59,15 +59,22 @@ of use.
   after the loss of everything. **Never give this Secret another value**, and keep an
   `export` of the context at another place.
 - Every member of the group has them. When one has keys already, they win over the input.
-- An upgrade can add a key that no input gives. After each upgrade, compare the names of the
-  fields on both members, and copy the Secret when they differ:
+- An upgrade can add a key that no input gives, and only on the member where GitLab runs. So
+  copy the Secret to the other one **after each upgrade**, and save it at a place of your own.
+  Else GitLab makes another key after a move:
 
   ```sh
-  oc get secret gitlab-rails-secret -n gitlab-system -o jsonpath='{.data.secrets\.yml}' |
-    base64 -d | grep -o '^  [a-z_]*:'
+  oc --kubeconfig <where GitLab runs> get secret gitlab-rails-secret -n gitlab-system -o json |
+    jq '{data: {"secrets.yml": .data["secrets.yml"]}}' |
+    oc --kubeconfig <the other one> patch secret gitlab-rails-secret -n gitlab-system \
+      --type merge --patch-file /dev/stdin
   ```
 
-  Save it at a place of your own too.
+- `check` stops when another member has a key that the primary lacks, or has with another
+  value. Save the Secret of both first. When only one of them ran GitLab since the last copy,
+  its Secret is the right one: copy it as above. When both did, each has encrypted something,
+  and `gitlab-rake gitlab:doctor:secrets` in the pod of the Toolbox shows what the present
+  keys cannot read.
 
 All other Secrets of the chart can differ on each cluster. They only join its own parts.
 

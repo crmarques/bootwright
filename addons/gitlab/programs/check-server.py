@@ -3,8 +3,6 @@
 It changes nothing on the clusters. In each bucket it writes one small object and deletes it.
 """
 
-import base64
-import binascii
 import ipaddress
 import json
 import re
@@ -15,7 +13,7 @@ from bootwright import http, kube, run
 from bootwright.call import Failure
 from programs import keys, probe
 
-SPACE, KEYS, FILE = "gitlab-system", "gitlab-rails-secret", "secrets.yml"
+SPACE, KEYS = "gitlab-system", "gitlab-rails-secret"
 SERVERS = {"databaseTLS": "postgres.gitlab-system.svc", "redisTLS": "redis.gitlab-system.svc"}
 USER = "gitlab"  # of the database
 # Every name of the applications domain leads to the applications of the cluster, also through a load balancer before it.
@@ -63,8 +61,12 @@ def program(call):
     run.each(lambda bucket: check_bucket(client, gateway, login, bucket), sorted(buckets.values()))
 
     call.step("Looking for the keys of GitLab")
-    call.output_secret("encryptionKeys", {FILE: known(call) or keys.document(
-        call.secret("encryptionKey"), run.command(["openssl", "genrsa", "2048"], quiet=True).out)})
+    secrets = {name: kube.Cluster(call, call.inputs["clusters"][name]["kubeconfig"]).get("v1", "Secret", KEYS, SPACE) for name in members(call)}
+    signing = run.command(["openssl", "genrsa", "2048"], quiet=True).out
+    try:
+        call.output_secret("encryptionKeys", {keys.FILE: keys.wanted(secrets, call.secret("encryptionKey"), signing)})
+    except ValueError as error:
+        raise Failure("build.failed", str(error)) from None
     call.output_secret("databaseLogin", {
         "password": call.secret("database"), "client.crt": call.secret("clientTLS", "tls.crt"),
         "client.key": call.secret("clientTLS", "tls.key"), "ca.crt": trust})
@@ -91,19 +93,6 @@ def leads(call, cluster):
     declared = kube.field(call.objects[cluster], "spec.endpoints.ingress.address")
     domain = kube.field(call.objects[cluster], "facts.appsDomain")
     return [one for one in (declared, domain and PROBE + domain) if one], "the address for applications of `%s`" % cluster
-
-
-def known(call):
-    """The keys that a member has. The operator can have added one that the token does not give, after an upgrade."""
-    for name in members(call):
-        found = kube.Cluster(call, call.inputs["clusters"][name]["kubeconfig"]).get("v1", "Secret", KEYS, SPACE)
-        text = ((found or {}).get("data") or {}).get(FILE)
-        if text:
-            try:
-                return base64.b64decode(text, validate=True).decode("utf-8")
-            except (binascii.Error, UnicodeDecodeError):
-                raise Failure("build.failed", "Secret/%s in %s of `%s` is not valid." % (KEYS, SPACE, name)) from None
-    return None
 
 
 def meets(call, name, server, trust, client=False):
@@ -219,18 +208,16 @@ python3 -I "$FILES/probe.py" "%(gateway)s" "%(trust)s" \\
   %(buckets)s
 """
 SAVE = """
-for one in %(members)s; do
-  kubectl --kubeconfig "$one" --namespace gitlab-system get secret gitlab-rails-secret \\
-    --ignore-not-found --output 'jsonpath={.data.secrets\\.yml}' |
-    base64 --decode > "%(keys)s"
-  [ ! -s "%(keys)s" ] || break
-done
-if [ ! -s "%(keys)s" ]; then
-  openssl genrsa -out "$FILES/signing" 2048 2> /dev/null
-  python3 -I "$FILES/keys.py" \\
-    "%(token)s" "$FILES/signing" \\
-    > "%(keys)s"
-fi
+of() { # KUBECONFIG
+  kubectl --kubeconfig "$1" --namespace gitlab-system get secret gitlab-rails-secret \\
+    --ignore-not-found --output json
+}
+%(secrets)s
+openssl genrsa -out "$FILES/signing" 2048 2> /dev/null
+python3 -I "$FILES/keys.py" \\
+  "%(token)s" "$FILES/signing" \\
+  %(clusters)s \\
+  > "%(keys)s"
 """
 
 
@@ -242,21 +229,23 @@ def runbook(call):
     login = call.secret("storage", "username"), call.secret("storage", "password")
     given = {"databaseLogin": {"password": call.secret_file("database"), "client.crt": call.secret_file("clientTLS", "tls.crt"),
                                "client.key": call.secret_file("clientTLS", "tls.key"), "ca.crt": trust},
-             "objectStorage": {"connection": "$FILES/connection"}, "backupStorage": {"config": "$FILES/backup"}, "encryptionKeys": {FILE: ""}}
+             "objectStorage": {"connection": "$FILES/connection"}, "backupStorage": {"config": "$FILES/backup"}, "encryptionKeys": {keys.FILE: ""}}
     names = {(output, part): re.sub("[^A-Z0-9]", "_", "%s_%s_%s" % (prefix, output.upper(), part.upper()))
              for output, parts in given.items() for part in parts}
     words = dict(pairs, host=values["host"], trust=trust, client=call.secret_file("clientTLS", "tls.crt"),
                  right=" ".join('"%s"' % one for one in leads(call, clusters[0])[0]), gateway=gateway,
                  user=call.secret_file("storage", "username"), key=call.secret_file("storage", "password"),
                  buckets=" \\\n  ".join('"%s-%s"' % (values["bucketPrefix"], name.lower()) for name in sorted(call.inputs["objects"])),
-                 members=" ".join('"%s"' % call.inputs["clusters"][name]["kubeconfig"] for name in clusters),
-                 token=call.secret_file("encryptionKey"), keys="${%s_FILE}" % names["encryptionKeys", FILE])
+                 secrets="\n".join('of "%s" > "$FILES/secret-%d"' % (call.inputs["clusters"][name]["kubeconfig"], number)
+                                   for number, name in enumerate(clusters)),
+                 clusters=" \\\n  ".join('"%s" "$FILES/secret-%d"' % (name, number) for number, name in enumerate(clusters)),
+                 token=call.secret_file("encryptionKey"), keys="${%s_FILE}" % names["encryptionKeys", keys.FILE])
     code = {}
     for module in (probe, keys):
         with open(module.__file__, encoding="utf-8") as stream:
             code[module] = stream.read()
     return {
-        "programs": ["base64", "getent", "kubectl", "openssl", "python3"],
+        "programs": ["getent", "kubectl", "openssl", "python3"],
         "outputs": {output: {part: "${%s_FILE}" % names[output, part] for part in parts} for output, parts in given.items()},
         "instructions": [
             {"title": "Check the certificates", "run": CERTIFICATES % words,
@@ -271,6 +260,6 @@ def runbook(call):
              "files": {"connection": connection(login, gateway), "backup": BACKUP % (*login, gateway, gateway)},
              "run": "\n".join('cat "%s" > "${%s_FILE}"' % (source, names[output, part])
                               for output, parts in given.items() for part, source in parts.items() if source)},
-            {"title": "Save the keys of GitLab", "makes": [names["encryptionKeys", FILE]], "files": {"keys.py": code[keys]}, "run": SAVE % words,
-             "about": "They encrypt logins and tokens in the database. A cluster of the group that has them already gives them. Else they "
-                      "come from the token `encryptionKey`."}]}
+            {"title": "Save the keys of GitLab", "makes": [names["encryptionKeys", keys.FILE]], "files": {"keys.py": code[keys]}, "run": SAVE % words,
+             "about": "They encrypt logins and tokens in the database. A cluster of the group that has them already gives them. When another "
+                      "one has more or other keys, the block stops. Without any, they come from the token `encryptionKey`."}]}

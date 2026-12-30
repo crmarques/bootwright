@@ -35,6 +35,8 @@ UNIT, GROUP = "AddonBinding/git-server on ClusterGroup/production", "ClusterGrou
 OUTPUTS = ("databaseLogin", "objectStorage", "backupStorage", "encryptionKeys")
 PASSWORD, REDIS, KEY, TOKEN = "database-password'$x", "redis password", "example/secret+key", "example-token-" + "x" * 32
 INPUTS = {"tls": HOST, "databaseTLS": "postgres.gitlab-system.svc", "redisTLS": "redis.gitlab-system.svc", "clientTLS": "gitlab"}
+# As the job of the operator writes it. The key that signs has more than one line.
+FILE = keys.document("another-token-" + "x" * 32, "-----BEGIN\nabc\n-----END")
 real_names = socket.getaddrinfo
 
 
@@ -115,7 +117,7 @@ class Check(unittest.TestCase):
         return {name: {part: pathlib.Path(file).read_text() for part, file in parts.items()} for name, parts in self.call.kept.items()}
 
     def quiet(self, text):
-        for secret in (PASSWORD, REDIS, KEY, TOKEN, "PRIVATE KEY", keys.document(TOKEN, "").split()[2]):
+        for secret in (PASSWORD, REDIS, KEY, TOKEN, "PRIVATE KEY", "value-of", keys.document(TOKEN, "").split()[2]):
             self.assertNotIn(secret, self.log.getvalue() + text)
         self.assertEqual({}, self.stored)
 
@@ -129,7 +131,7 @@ class Check(unittest.TestCase):
 
     def has(self, name, text):
         self.clusters[name].put({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": main.KEYS, "namespace": main.SPACE},
-                                 "data": {main.FILE: base64.b64encode(text.encode()).decode()}})
+                                 "data": {keys.FILE: base64.b64encode(text if isinstance(text, bytes) else text.encode()).decode()}})
 
     def with_change(self, change):
         """One planted mistake. A value of a dict changes only this part."""
@@ -216,7 +218,7 @@ class Check(unittest.TestCase):
         self.check()
 
     def test_the_keys_come_from_the_token(self):
-        text = self.check()["encryptionKeys"][main.FILE]
+        text = self.check()["encryptionKeys"][keys.FILE]
         names = ["secret_key_base", "otp_key_base", "db_key_base", "encrypted_settings_key_base", "openid_connect_signing_key",
                  "active_record_encryption_primary_key", "active_record_encryption_deterministic_key", "active_record_encryption_key_derivation_salt"]
         self.assertEqual(names, re.findall(r"^  (\w+):", text, re.M))
@@ -229,21 +231,50 @@ class Check(unittest.TestCase):
             return re.sub(r"(?m)^    [^-\n].*\n|^    -----.*\n", "", one)
 
         # Everything was lost. Only the key that nothing stored needs is another one.
-        again = self.check()["encryptionKeys"][main.FILE]
+        again = self.check()["encryptionKeys"][keys.FILE]
         self.assertNotEqual(text, again)
         self.assertEqual(stays(text), stays(again))
         self.assertNotIn("BEGIN", stays(text))
         self.secrets["encryptionKey"] = {"token": TOKEN + "y"}
-        self.assertNotEqual(stays(text), stays(self.check()["encryptionKeys"][main.FILE]))
+        self.assertNotEqual(stays(text), stays(self.check()["encryptionKeys"][keys.FILE]))
 
     def test_the_keys_that_a_member_has_win(self):
         # After an upgrade the operator adds a field of its own. No token gives it.
-        self.has("ocp-west", "production:\n  added: west")
-        self.assertEqual({main.FILE: "production:\n  added: west"}, self.check()["encryptionKeys"])
-        self.has("ocp-east", "production:\n  added: east")
-        self.assertEqual({main.FILE: "production:\n  added: east"}, self.check()["encryptionKeys"])
+        self.has("ocp-west", FILE + "\n  added: west")
+        self.assertEqual({keys.FILE: FILE + "\n  added: west"}, self.check()["encryptionKeys"])
+        # The primary has all that the others have, and more.
+        self.has("ocp-west", FILE + "\n")
+        self.has("ocp-east", FILE + "\n  added: east")
+        self.assertEqual({keys.FILE: FILE + "\n  added: east"}, self.check()["encryptionKeys"])
+
+    # What the primary and the other member have, and what both ways say. Nothing of it may be written over.
+    LOSSES = [
+        (FILE, FILE + "\n  added: value-of-west", "`ocp-west` has `added`, which `ocp-east` lacks"),
+        (FILE + "\n  added:\n    - value-of-east", FILE + "\n  added:\n    - value-of-east\n    - value-of-west", "`ocp-west` has `added`"),
+        (FILE, FILE.replace("db_key_base: ", "db_key_base: value-of-west"), "`ocp-west` has `db_key_base`"),
+        ("production: {}", None, "of `ocp-east` lacks `secret_key_base`, `otp_key_base`"),
+        (FILE, "production: {}", "of `ocp-west` lacks `secret_key_base`"),
+        (None, "", "of `ocp-west` lacks `secret_key_base`"),
+        (None, FILE.replace("  otp_key_base: ", "  otp_key_base:\n  other: "), "of `ocp-west` lacks `otp_key_base`"),
+        (None, FILE.encode("utf-16"), "of `ocp-west` lacks `secret_key_base`")]
+
+    def lose(self, east, west, words):
+        for cluster, text in zip(self.clusters, (east, west)):
+            self.clusters[cluster].objects.clear()
+            if text is not None:
+                self.has(cluster, text)
+        return words.replace("`ocp-", "`KubernetesCluster/ocp-")
+
+    def test_no_keys_are_written_over(self):
+        for number, one in enumerate(self.LOSSES):
+            with self.subTest(number=number, words=one[2]):
+                self.refused("build.failed", self.lose(*one))
+        # A person named the other member. Now it counts first, and the old one has a key of its own.
+        self.clusters["ocp-west"].objects.clear()
+        self.has("ocp-west", FILE)
+        self.has("ocp-east", FILE + "\n  added: value-of-east")
         self.primary = "ocp-west"
-        self.assertEqual({main.FILE: "production:\n  added: west"}, self.check()["encryptionKeys"])
+        self.refused("build.failed", "`KubernetesCluster/ocp-east` has `added`, which `KubernetesCluster/ocp-west` lacks")
 
     def test_a_silent_member_gets_no_other_keys(self):
         busy = 403, {"Content-Type": "application/json"}, b'{"kind": "Status", "apiVersion": "v1", "status": "Failure", "code": 403, "reason": "Forbidden"}'
@@ -251,8 +282,13 @@ class Check(unittest.TestCase):
         with self.assertRaises(Failure):
             self.check()
         self.assertEqual({}, self.call.kept)
-        # The keys of the primary are enough. So the other member can be lost.
-        self.has("ocp-east", "production: {}")
+        # Not even when the primary has keys: the other one can have more.
+        self.has("ocp-east", FILE)
+        self.clusters["ocp-west"].broken = [("GET", busy)] * 20
+        with self.assertRaises(Failure):
+            self.check()
+        # One that is lost is not among the clusters.
+        del self.clusters["ocp-west"]
         self.check()
 
     @unittest.skipUnless(shutil.which("curl"), "`curl` is not installed")
@@ -308,12 +344,12 @@ file.write_text(json.dumps(kept))
         for name in ("", "ocp-west", "ocp-east"):
             with self.subTest(name):
                 if name:
-                    self.has(name, "production:\n  added: %s\n" % name)
+                    self.has(name, FILE + "\n  added: both\n")
                 failed, kept = self.follow(times=1 if name else 2, shells=not name)
                 self.assertEqual({}, failed)
                 want = self.check()
                 for one in (kept, want):  # the key that is a new one each time
-                    one["encryptionKeys"][main.FILE] = re.sub(r"(?m)^    [^-\n].*\n|^    -----.*\n", "", one["encryptionKeys"][main.FILE])
+                    one["encryptionKeys"][keys.FILE] = re.sub(r"(?m)^    [^-\n].*\n|^    -----.*\n", "", one["encryptionKeys"][keys.FILE])
                 self.assertEqual(want, kept)
 
     def test_by_hand_each_mistake(self):
@@ -324,6 +360,21 @@ file.write_text(json.dumps(kept))
                 self.assertEqual([title], list(failed), failed)
                 self.assertIn(said, failed[title])
                 self.with_change(before)
+
+    def test_by_hand_no_keys_are_written_over(self):
+        for one in (self.LOSSES[0], self.LOSSES[5]):  # the page runs the same file as the program
+            with self.subTest(words=one[2]):
+                words = self.lose(*one)
+                failed, kept = self.follow(times=1, shells=False)
+                self.assertEqual(["Save the keys of GitLab"], list(failed), failed)
+                self.assertIn(words, failed["Save the keys of GitLab"])
+                self.assertNotIn("encryptionKeys", kept)
+        # A member that gives no answer can have more.
+        self.lose(FILE, FILE, "")
+        self.clusters["ocp-west"].broken = [("GET", (403, {"Content-Type": "application/json"}, b"{}"))] * 20
+        failed, kept = self.follow(times=1, shells=False)
+        self.assertEqual(["Save the keys of GitLab"], list(failed), failed)
+        self.assertNotIn("encryptionKeys", kept)
 
     def test_by_hand_the_other_cases(self):
         self.secrets["encryptionKey"] = {"token": "short"}
