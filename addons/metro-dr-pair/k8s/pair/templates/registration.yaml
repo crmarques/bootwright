@@ -1,0 +1,47 @@
+{{- /* Argo CD on the hub knows both members, without a login of them: their own Argo CD does the work. */}}
+apiVersion: cluster.open-cluster-management.io/v1beta2
+kind: ManagedClusterSetBinding
+metadata:
+  name: global # it must have the name of the set
+  namespace: openshift-gitops
+
+spec:
+  clusterSet: global
+---
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: metro-dr
+  namespace: openshift-gitops
+
+spec:
+  predicates:
+    - requiredClusterSelector:
+        celSelector:
+          celExpressions:
+            - {{ printf "managedCluster.metadata.name in %s" (.Values.members | toJson) | quote }}
+
+  # A lost member stays registered. Else its applications would be deleted on the hub.
+  tolerations:
+    - key: cluster.open-cluster-management.io/unreachable
+      operator: Exists
+
+    - key: cluster.open-cluster-management.io/unavailable
+      operator: Exists
+---
+apiVersion: apps.open-cluster-management.io/v1beta1
+kind: GitOpsCluster
+metadata:
+  name: metro-dr
+  namespace: openshift-gitops
+
+spec:
+  argoServer:
+    argoNamespace: openshift-gitops
+
+  createBlankClusterSecrets: true
+
+  placementRef:
+    apiVersion: cluster.open-cluster-management.io/v1beta1
+    kind: Placement
+    name: metro-dr

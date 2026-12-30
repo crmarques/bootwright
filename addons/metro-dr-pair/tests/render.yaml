@@ -1,0 +1,177 @@
+# Proves: METRO-DR-4, METRO-DR-6
+#
+# What the chart makes of the values. The tests of `internal/addon` render each case.
+- case: two clusters
+  step: pair
+
+  values:
+    members:
+      - east
+      - west
+
+  objects:
+    # Without `clusterFence` anywhere: this list is everything that Git gets.
+    - apiVersion: ramendr.openshift.io/v1alpha1
+      kind: DRPolicy
+      metadata:
+        name: metro-dr
+
+      spec:
+        schedulingInterval: 0m
+
+        drClusters:
+          - east
+          - west
+
+    - apiVersion: apps.open-cluster-management.io/v1beta1
+      kind: GitOpsCluster
+      metadata:
+        name: metro-dr
+        namespace: openshift-gitops
+
+      spec:
+        createBlankClusterSecrets: true
+
+        argoServer:
+          argoNamespace: openshift-gitops
+
+        placementRef:
+          apiVersion: cluster.open-cluster-management.io/v1beta1
+          kind: Placement
+          name: metro-dr
+
+    - apiVersion: cluster.open-cluster-management.io/v1beta2
+      kind: ManagedClusterSetBinding
+      metadata:
+        name: global
+        namespace: openshift-gitops
+
+      spec:
+        clusterSet: global
+
+    - apiVersion: work.open-cluster-management.io/v1
+      kind: ManifestWork
+      metadata:
+        name: metro-dr-access
+        namespace: east
+
+      spec:
+        workload:
+          manifests:
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRole
+              metadata:
+                name: metro-dr-applications
+
+                labels:
+                  open-cluster-management.io/aggregate-to-work: "true"
+
+              rules:
+                - apiGroups:
+                    - argoproj.io
+
+                  resources:
+                    - applications
+                    - appprojects
+
+                  verbs:
+                    - get
+                    - list
+                    - watch
+                    - create
+                    - update
+                    - patch
+                    - delete
+
+    - apiVersion: work.open-cluster-management.io/v1
+      kind: ManifestWork
+      metadata:
+        name: metro-dr-access
+        namespace: west
+
+      spec:
+        workload:
+          manifests:
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRole
+              metadata:
+                name: metro-dr-applications
+
+                labels:
+                  open-cluster-management.io/aggregate-to-work: "true"
+
+              rules:
+                - apiGroups:
+                    - argoproj.io
+
+                  resources:
+                    - applications
+                    - appprojects
+
+                  verbs:
+                    - get
+                    - list
+                    - watch
+                    - create
+                    - update
+                    - patch
+                    - delete
+
+    - apiVersion: multicluster.odf.openshift.io/v1alpha1
+      kind: MirrorPeer
+      metadata:
+        name: metro-dr
+
+      spec:
+        type: sync
+        manageS3: true
+
+        items:
+          - clusterName: east
+
+            storageClusterRef:
+              name: ocs-external-storagecluster
+              namespace: openshift-storage
+
+          - clusterName: west
+
+            storageClusterRef:
+              name: ocs-external-storagecluster
+              namespace: openshift-storage
+
+    - apiVersion: cluster.open-cluster-management.io/v1beta1
+      kind: Placement
+      metadata:
+        name: metro-dr
+        namespace: openshift-gitops
+
+      spec:
+        predicates:
+          - requiredClusterSelector:
+              celSelector:
+                celExpressions:
+                  - managedCluster.metadata.name in ["east","west"]
+
+        tolerations:
+          - key: cluster.open-cluster-management.io/unreachable
+            operator: Exists
+
+          - key: cluster.open-cluster-management.io/unavailable
+            operator: Exists
+
+- case: one cluster is no pair
+  step: pair
+  refused: at least 2
+
+  values:
+    members:
+      - east
+
+- case: the same cluster twice
+  step: pair
+  refused: twice
+
+  values:
+    members:
+      - east
+      - east

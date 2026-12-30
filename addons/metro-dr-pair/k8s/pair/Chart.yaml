@@ -1,0 +1,5 @@
+apiVersion: v2
+name: metro-dr-pair
+description: Two clusters of a hub that stand in for each other.
+type: application
+version: 1.0.0

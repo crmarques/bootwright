@@ -1,0 +1,32 @@
+{{- /* The operator makes from this one DRCluster for each member. The addresses that a fence blocks come into it from the program of this add-on, and `clusterFence` only from a person. */}}
+apiVersion: multicluster.odf.openshift.io/v1alpha1
+kind: MirrorPeer
+metadata:
+  name: metro-dr
+
+spec:
+  type: sync
+  manageS3: true
+
+  items:
+{{- range .Values.members }}
+    - clusterName: {{ . | quote }}
+
+      storageClusterRef:
+        name: ocs-external-storagecluster
+        namespace: openshift-storage
+{{- end }}
+---
+apiVersion: ramendr.openshift.io/v1alpha1
+kind: DRPolicy
+metadata:
+  name: metro-dr
+
+spec:
+  # No copy at intervals: Ceph itself writes to both sites at once.
+  schedulingInterval: 0m
+
+  drClusters:
+{{- range .Values.members }}
+    - {{ . | quote }}
+{{- end }}

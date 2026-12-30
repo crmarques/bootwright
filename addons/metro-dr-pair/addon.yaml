@@ -1,0 +1,69 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: metro-dr-pair
+
+spec:
+  description: >-
+    Makes two clusters of a hub a pair whose workloads can move with their volumes, and
+    proves that one of them can be cut off from the storage.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - metroDrHub
+
+  inputs:
+    values:
+      - name: members
+        type: list
+        description: >-
+          The names of both clusters, the same as in the group of `pair`. Git needs
+          them, and they never change.
+
+        schema:
+          type: array
+          minItems: 2
+          maxItems: 2
+          uniqueItems: true
+
+          items:
+            type: string
+            pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+
+    objects:
+      - name: pair
+        kind: ClusterGroup
+        description: The two clusters.
+
+        requires:
+          - fleetMember
+          - dataFoundation
+
+  flow:
+    # It changes nothing. What is wrong here would let the next steps wait for ever.
+    - name: check
+      program:
+        path: check-members.py
+      timeout: 15m
+
+    # It has no check of its own: with a lost member, not everything here gets ready. The
+    # last step proves it.
+    - name: pair
+      k8s:
+        values:
+          - members
+
+      # The time is for the removal: the operators first take their parts off both clusters.
+      timeout: 30m
+
+    # It adds the addresses of the fence, which Git cannot know, and proves the whole pair.
+    - name: prove
+      program:
+        path: prove-pair.py
+      timeout: 45m
+
+  delivers:
+    - capability: metroDrPair
