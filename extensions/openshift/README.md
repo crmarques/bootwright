@@ -45,7 +45,8 @@ has one program for add-ons that install an operator. The rules are in
   of operators, for example `cp.icr.io`. A missing login shows only much later, as
   `ErrImagePull`.
 - In `trustBundleRefs`, each private authority that pods will need, for example that of
-  an object gateway. A later change restarts every node.
+  an object gateway. After a later change, each node is not ready for a short time. An older
+  release restarted each one.
 - With mirrors in `registries`: the signatures of the images too, as the tag
   `sha256-<digest>.sig` beside each image of the release. Without them, a member refuses
   the images and tries again without an end.

@@ -21,7 +21,11 @@
   (`user-ca-bundle`). `additionalTrustBundlePolicy` only decides whether
   `Proxy.spec.trustedCA` is set.
 - Put in the authorities of the mirror, the proxy **and the object gateway** at the
-  install. A later change restarts every node (seen).
+  install. An older release restarted every node after a later change (seen). The
+  [documents of
+  4.22](https://github.com/openshift/openshift-docs/blob/enterprise-4.22/modules/customize-certificates-replace-default-router.adoc)
+  say that no node restarts, and that each one is not ready for a short time, because its
+  kubelet and CRI-O start again.
 
 ## Mirrors
 
