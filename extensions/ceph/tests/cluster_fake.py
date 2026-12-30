@@ -31,7 +31,8 @@ import zlib
 
 # A program of a host: it leaves its arguments in a file, knocks at the door of the world, and waits for its exit
 # code. The world reads its input and writes its output through `/proc`, at numbers that no redirection uses. A test that
-# was killed answers nobody any more, and what its hosts still ran ends too.
+# was killed answers nobody any more, and what its hosts still ran ends too. The five seconds can be over in the middle of
+# the line, so what was read before counts too.
 CLIENT = r"""#!/bin/bash
 world=${0%/*/bin/*}
 printf '%s\0' "$0" "$@" >"$world/ask.$$"
@@ -39,7 +40,9 @@ printf '%s\0' "$0" "$@" >"$world/ask.$$"
 exec 3<>"$world/end.$$" 4<&0 5>&1 6>&2
 echo $$ 1<>"$world/door"
 read number <"$world/number"
-until read -t 5 code <&3; do [ -e "/proc/$number" ] || kill -9 0; done
+code=
+until read -t 5 part <&3; do code+=$part; [ -e "/proc/$number" ] || kill -9 0; done
+code+=$part
 [ "$code" != cut ] || kill -9 0
 exit "$code"
 """
