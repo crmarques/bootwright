@@ -243,11 +243,15 @@ class AddOns(unittest.TestCase):
                     one["source"]["fieldPath"].partition(".")[2] for one in yaml.safe_load(source.read_text())["replacements"]
                     if one["targets"][0]["fieldPaths"] == ["spec.startingCSV"]]
                 self.assertTrue(wanted, "no input gives startingCSV")
-                self.assertLessEqual(set(wanted), {one["name"] for one in addon["inputs"]["values"]})
+                inputs = {one["name"] for one in addon["inputs"]["values"]}
+                self.assertLessEqual(set(wanted), inputs)
                 after = [one["name"] for one in addon["flow"]].index(folder[2]) + 1
                 steps = [one["program"] for one in addon["flow"][after:after + len(wanted)]]
-                self.assertEqual([("approve-install-plan.py", [one]) for one in wanted],
-                                 [(step["path"], step["config"]["csvInputs"]) for step in steps])
+                # The version of the Subscription is the first one. Others are operators that this one brings with it.
+                self.assertEqual([("approve-install-plan.py", one) for one in wanted],
+                                 [(step["path"], step["config"]["csvInputs"][0]) for step in steps])
+                for step in steps:
+                    self.assertLessEqual(set(step["config"]["csvInputs"]), inputs)
                 seen += len(wanted)
         self.assertGreaterEqual(seen, 9)
 
