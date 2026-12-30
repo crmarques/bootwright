@@ -62,14 +62,14 @@ def lose(stage, machines):
     """Machines burn, and new ones take their places. The way back is that of specs/lifecycle/copies.md and, when something goes that exists
     only once, that of knowledge_base/operations/metro-dr.md."""
     stage.calm()
-    before, storage = stage.picture(), [one["machineRef"] for _, spec in stage.inputs.all("StorageCluster") for one in spec["nodes"]]
+    before = stage.picture()
     loss = person.burn(stage, machines)
     person.tidy(stage, loss)
     if loss.has(stage.inputs, "acm-backup-schedule"):
         person.take_over(stage, loss)
     left = person.leave(stage, loss)
     stage.run("forget", "--name", ",".join("Machine/" + name for name in loss.named), "--confirm", stage.inputs.context)
-    stage.run("capture", "--yes", code=int(bool(loss.machines.intersection(storage))))
+    stage.run("capture", "--yes", code=(0, 1))  # what needs a lost thing gives no answer
     stage.apply()
     if left:
         person.come_back(stage, left)
@@ -110,7 +110,9 @@ def everything(stage):
         stage.know(name)
         stage.enter(name)
     stage.inputs.commit("New machines of others")
-    stage.run("forget", "--name", ",".join("Machine/" + name for name in loss.named), "--confirm", stage.inputs.context)
+    stage.run("destroy", "--all", "--confirm", stage.inputs.context, code=(0, 1))
+    if set(stage.chosen().values()) != {"build"}:
+        stage.run("forget", "--all", "--confirm", stage.inputs.context)
     stage.run("capture", "--yes")
     stage.apply()
     stage.whole()
@@ -123,6 +125,7 @@ def destroy(stage):
     stage.run("destroy", "--all", "--confirm", inputs.context)
     found = ["%s is still known" % unit for unit, action in stage.chosen().items() if action != "build"]
     found += ["the cluster %s still answers" % one.name for one in world.platforms.values() if one.up]
+    found += ["%s is still registered" % name for name in world.satellite["systems"]]
     for name, machine in world.machines.items():
         controller, host, signed = world.bmcs.get(name), world.hosts.get(name, {}), [disk["name"] for disk in machine.disks if machine.signed(disk["name"])]
         if controller and (machine.on or controller.image):

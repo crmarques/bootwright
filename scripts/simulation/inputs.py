@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 
@@ -51,7 +52,7 @@ class Inputs:
         for _, spec in self.all("AddonBinding"):
             if spec["addon"] == addon:
                 name = spec["targets"]["names"][0]
-                yield self.spec("ClusterGroup", name)["primaryRef"] if spec["targets"]["kind"] == "ClusterGroup" else name, spec["inputs"]["values"]
+                yield self.spec("ClusterGroup", name)["primaryRef"] if spec["targets"]["kind"] == "ClusterGroup" else name, spec.get("inputs", {}).get("values", {})
 
     def bindings(self, addon):
         """Each binding of an add-on, with the clusters that it leads to by their names, their labels or their group."""
@@ -77,6 +78,15 @@ class Inputs:
 
     def endpoint(self, cluster, name):
         return "%s.%s.%s" % (name, cluster, self.all("Environment")[0][1]["domains"]["clusters"])
+
+    def renumber(self, others):
+        """Other numbers on the parts of a machine, by the old ones."""
+        for file in {path for (kind, _), path in self.files.items() if kind in ("Machine", "BareMetalHost")}:
+            old = file.read_text()
+            new = re.sub("|".join(map(re.escape, others)), lambda found: others[found[0]], old)
+            if new != old:
+                file.write_text(new)
+        self.load()
 
     def replace(self, kind, name, old, new):
         """What the README of the example tells a person to replace."""

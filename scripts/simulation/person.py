@@ -16,6 +16,7 @@ from fleet import STORE
 from git import QUIET
 from stage import Wrong
 
+LOGIN = pathlib.Path("/root/kubeconfig")
 RESTORE = """
 apiVersion: cluster.open-cluster-management.io/v1beta1
 kind: Restore
@@ -54,24 +55,27 @@ class Loss:
 # --- The hardware, and what other products still know of it ----------------------------------------------------------------------------
 
 def burn(stage, machines):
-    """They are lost, with everything on their disks. New ones take their places."""
+    """They are lost, with everything on their disks. New ones take their places, and their numbers go into the input."""
     loss = Loss(stage.inputs, machines)
     for name in loss.named:
         host = stage.inputs.below(name)
-        (stage.world.platforms[host].guests if host else stage.world.machines)[name].burn()
+        others = (stage.world.platforms[host].guests if host else stage.world.machines)[name].burn()
+        if name in stage.world.bmcs:
+            stage.world.bmcs[name].show()
+            stage.inputs.renumber(others)
+    if loss.machines.intersection(stage.world.bmcs):
+        stage.inputs.commit("New machines")
     return loss
 
 
 def tidy(stage, loss):
-    """What still knows the lost things. The Satellite refuses a host that it has already, and the central part of the security a cluster
-    (addons/acs-member/README.md). A virtual machine stays in the cluster that runs it."""
+    """What still knows the lost things. The central part of the security refuses a cluster that it has already
+    (addons/acs-member/README.md), and a virtual machine stays in the cluster that runs it."""
     for name in loss.machines:
         host = stage.inputs.below(name)
         if host and host not in loss.clusters:
             provider = stage.inputs.spec("MachineProvider", stage.inputs.spec("Machine", name)["hardware"]["providerRef"])
             oc(stage, host, "delete", "virtualmachines.kubevirt.io", name, "-n", provider["config"]["namespace"])
-    for name in loss.machines.intersection(stage.world.machines):
-        stage.world.satellite["systems"].pop(stage.world.machines[name].uuid, None)
     for one in stage.world.platforms.values():
         center = one.up and getattr(one, "center", None)
         for key in [key for key, entry in center.clusters.items() if entry["name"] in loss.clusters] if center else []:
@@ -115,9 +119,9 @@ def come_back(stage, left):
 
 def oc(stage, cluster, *words, input=None):
     """`oc` with the login that Bootwright keeps."""
-    login, client = pathlib.Path("/root/kubeconfig"), next(path for path in (box.WORLD / "oc", box.WORLD / "kubectl") if path.exists())
-    login.write_text(stage.reveal("KubernetesCluster/%s/kubeconfig" % cluster))
-    done = subprocess.run([client, "--kubeconfig", login, *words], input=input, capture_output=True, text=True, cwd=stage.inputs.folder)
+    client = next(path for path in (box.WORLD / "oc", box.WORLD / "kubectl") if path.exists())
+    LOGIN.write_text(stage.reveal("KubernetesCluster/%s/kubeconfig" % cluster))
+    done = subprocess.run([client, "--kubeconfig", LOGIN, *words], input=input, capture_output=True, text=True, cwd=stage.inputs.folder)
     if done.returncode:
         raise Wrong("`oc %s` on %s failed: %s" % (" ".join(words), cluster, done.stderr))
     return done.stdout
@@ -136,7 +140,8 @@ def take_over(stage, loss):
     binding = next(spec for _, spec in stage.inputs.all("AddonBinding") if spec["addon"] == "acm-backup-schedule")
     group = binding["targets"]["names"][0]
     hub = next(name for name in stage.inputs.spec("ClusterGroup", group)["clusterRefs"] if name not in loss.clusters)
-    restores, living = "restore.cluster.open-cluster-management.io", {name for _, names in stage.inputs.bindings("acm-member") for name in names if name not in loss.clusters}
+    restores = "restore.cluster.open-cluster-management.io"
+    living = {name for _, names in stage.inputs.bindings("acm-member") for name in names if name not in loss.clusters}
 
     def look(kind, *words):
         found = json.loads(oc(stage, hub, "get", kind, *words, "-o", "json"))
@@ -154,6 +159,10 @@ def take_over(stage, loss):
         # No Git server brings the schedule now. The content comes from the copy on the controller.
         stage.run("capture", "--yes", code=1)
         oc(stage, hub, "apply", "-k", "gitops-repos/%s/acm-backup-schedule/clusters/%s/schedule" % (binding["gitOps"]["repositoryRef"], group))
+        for center, _ in stage.inputs.bindings("acs-central"):
+            text = commands("addons/acs-central/README.md", "## After the loss of a hub")[0]
+            stage.bash("set -e\nexport KUBECONFIG=%s\ncd %s\n" % (LOGIN, stage.inputs.folder)
+                       + text.replace("<repository>", center["gitOps"]["repositoryRef"]).replace("<group>", group))
     wait("a new backup", lambda: any(name not in old and one.get("phase") == "Completed" for name, one in look("backups.velero.io", "-n", STORE).items()))
 
 

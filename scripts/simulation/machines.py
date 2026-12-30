@@ -116,7 +116,7 @@ class Machine(Computer):
         self.spec = inputs.spec("Machine", name)
         self.host = inputs.spec("BareMetalHost", self.spec["hardware"]["hostRef"]) if "hostRef" in self.spec.get("hardware", {}) else {}
         self.uuid, self.first = str(uuid.uuid5(uuid.NAMESPACE_DNS, name)), None
-        self.enters = None  # why a login over SSH is refused, or nothing when nobody listens
+        self.enters, self.host_keys = None, list  # why a login over SSH is refused, or nothing when nobody listens
         self.nics, self.disks = [nic["macAddress"] for nic in self.host.get("nics", [])], []
         self.hardware()
         world.machines[name] = self
@@ -166,14 +166,17 @@ class Machine(Computer):
         for path, text in {"size": "%d" % (disk["sizeBytes"] // 512), "dev": "240:%d" % (16 * number), "removable": "0", "ro": "0", "hidden": "0",
                            "device/model": "EXAMPLE SSD", "device/wwid": disk.get("wwn", "").replace("0x", "naa.")}.items():
             self.write(block + path, text + "\n")
-        serial = disk["serialNumber"].encode()
-        self.write(block + "device/vpd_pg80", b"\0\x80" + len(serial).to_bytes(2, "big") + serial)
         (self.folder / block / "holders").mkdir()
         (self.folder / "sys/dev/block" / ("240:%d" % (16 * number))).symlink_to("../../class/block/" + name)
         self.blank("dev/" + name, disk["sizeBytes"])
         if disk.get("wwn"):
             (self.folder / "dev/disk/by-id" / ("wwn-" + disk["wwn"])).symlink_to("../../" + name)
         self.disks.append({"name": name, "number": number, **disk})
+        self.label(self.disks[-1])
+
+    def label(self, disk):
+        serial = disk["serialNumber"].encode()
+        self.write("sys/class/block/%s/device/vpd_pg80" % disk["name"], b"\0\x80" + len(serial).to_bytes(2, "big") + serial)
 
     def blank(self, path, size):
         with open(self.folder / path, "wb") as stream:
@@ -210,9 +213,10 @@ class Machine(Computer):
         self.sign("sda")
 
     def burn(self):
-        """It is lost. What comes in its place has the same addresses, and new disks."""
+        """It is lost, and a new one takes its place, with the same address of its controller. Gives the numbers on its parts by the old ones. The
+        data disks keep theirs: a finished storage cluster names them (extensions/ceph/README.md, "Replace a host")."""
         self.power_off()
-        block = self.folder / "sys/class/block"
+        block, others = self.folder / "sys/class/block", {}
         for disk in self.disks:
             for part in block.glob(disk["name"] + "[0-9]*"):
                 (self.folder / "dev" / part.name).unlink()
@@ -223,6 +227,17 @@ class Machine(Computer):
             shutil.rmtree(volume)
         for holder in block.glob("*/holders/*"):
             holder.unlink()
+        root = self.disks[0]
+        others[root["serialNumber"]] = root["serialNumber"] = root["serialNumber"].partition("-NEW")[0] + "-NEW%d" % time.monotonic()
+        self.label(root)
+        for nic in self.host.get("nics", []):
+            old = nic["macAddress"]
+            others[old] = nic["macAddress"] = "%02x%s" % (int(old[:2], 16) + 4 | 2, old[2:])
+            self.write("sys/class/net/%s/address" % nic["name"], nic["macAddress"] + "\n")
+        self.nics = [nic["macAddress"] for nic in self.host.get("nics", [])]
+        self.uuid = str(uuid.uuid4())
+        self.write("sys/class/dmi/id/product_uuid", self.uuid.upper() + "\n")
+        return others
 
     def signed(self, name):
         path = self.folder / "dev" / name
@@ -273,13 +288,13 @@ class Bmc(redfish.FakeBmc):
         machine.choice = self.choice
         super().__init__(redfish.Clock())
         self.power_delay, self.eject_delay, self.fetch_delay = 1, 1, 1
-        self.uuid = machine.uuid
-        self.ports = {str(number): {"MACAddress": nic["macAddress"].upper()} for number, nic in enumerate(machine.host["nics"], 1)}
         self.show()
         threading.Thread(target=self.live, daemon=True).start()
 
     def show(self, authority=None):
-        """It answers with a certificate of this authority, or of the one that the input trusts."""
+        """It answers for the machine as that is now, with a certificate of this authority, or of the one that the input trusts."""
+        self.uuid = self.machine.uuid
+        self.ports = {str(number): {"MACAddress": address.upper()} for number, address in enumerate(self.machine.nics, 1)}
         world, provider, at = self.world, self.machine.inputs.spec("MachineProvider", self.machine.host["providerRef"]), self.machine.host["bmc"]["address"].split("/")[2]
         world.listen(world.names.get(at) or world.outside(at), 443, lambda handler, *request: self.answer(*request[:2], handler.headers, request[2]),
                      *world.certificate(authority or provider["defaults"]["bmc"]["tls"]["trustBundleRef"], at))

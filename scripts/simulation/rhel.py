@@ -54,7 +54,7 @@ class System:
                 "pki/ca-trust/extracted/pem/tls-ca-bundle.pem": machine.world.trust("internet")}.items():
             machine.write("etc/" + name, text)
         (machine.folder / "etc/localtime").symlink_to("../usr/share/zoneinfo/Etc/UTC")
-        machine.system, machine.enters, machine.host_keys, machine.stopped = self, self.enters, self.host_keys, self.stop
+        machine.system = self
 
     @property
     def state(self):
@@ -83,6 +83,7 @@ class System:
                 subprocess.run(["ssh-keygen", "-q", "-t", kind, "-N", "", "-C", "", "-f", machine.folder / ("etc/ssh/ssh_host_%s_key" % kind)], check=True)
         tidy(machine.folder / "run")
         (machine.folder / "run/systemd/system").mkdir(parents=True)
+        machine.enters, machine.host_keys, machine.stopped = self.enters, self.host_keys, self.stop
         machine.begin()
         with machine.world.lock:
             state = self.state
@@ -195,7 +196,7 @@ def install(machine, medium):
         (tree / place).mkdir(exist_ok=True)
         if not os.listdir(tree / place):
             box.do("mount", "--rbind", machine.folder / place, tree / place)
-    machine.system, machine.enters, machine.stopped = None, None, lambda: None
+    machine.system, machine.enters, machine.host_keys, machine.stopped = None, None, list, lambda: None
     machine.begin(tree)
     lines, parts = sections(medium["kickstart"])
 
@@ -211,7 +212,7 @@ def install(machine, medium):
         script("%pre")
         lines = [more for line in lines for more in (included(tree, line) if line.startswith("%include") else [line]) if more.strip()]
         found = {line.split()[0]: line for line in lines if not line.startswith("#")}
-        register(machine, tree, words(found["rhsm"]))
+        register(machine, tree, words(found["network"])["hostname"], words(found["rhsm"]))
         divide(machine, found)
         packages = [name for head, text in parts if head.startswith("%packages") for name in text.splitlines() if name]
         system = System(machine, words(found["network"])["hostname"], medium["version"], MINIMAL + packages, "encrypted" in words(found["autopart"]))
@@ -243,23 +244,22 @@ def included(tree, line):
     return path.read_text().splitlines()
 
 
-def register(machine, tree, options):
-    """The Satellite takes a host once, with the right organization and key."""
-    world, given = machine.world, {name: value.strip('"') for name, value in options.items()}
+def register(machine, tree, name, options):
+    """The Satellite takes a host with the right organization and key. It knows a host by its name: one with the same name takes the place of
+    the old one, and only another name with the same UUID is refused (Katello 4.16, `registration_manager.rb`)."""
+    world, given = machine.world, {option: value.strip('"') for option, value in options.items()}
     answers = tree / "var/log/rhsm/rhsm.log"
     answers.parent.mkdir(parents=True, exist_ok=True)
     problem = ""
     if (given["organization"], given["activation-key"]) != world.satellite["login"]:
         problem = "HTTP error (404 - Not Found): Couldn't find activation key"
-    elif machine.uuid in world.satellite["systems"]:
-        problem = "HTTP error (422 - Unprocessable Entity): the DMI UUID of this host (%s) matches other registered hosts" % machine.uuid
     if json.loads((tree / "run/rhsm.json").read_text()).get("server.prefix") != "/rhsm":
         problem = "HTTP error (404 - Not Found): no such path"
     if problem:
         answers.write_text(problem + "\n")
         (tree / "tmp/anaconda.log").write_text("00:00:00,000 ERR RegistrationError: it failed\n")
         raise Broken(problem)
-    world.satellite["systems"][machine.uuid] = machine.name
+    world.satellite["systems"][name] = machine.uuid
 
 
 def divide(machine, found):
@@ -377,7 +377,7 @@ def nmstatectl(world, action, *rest):
 def subscription_manager(world, action, *rest):
     machine, state = world.machines[world.host], world.here
     systems, consumer = world.satellite["systems"], "/etc/pki/consumer/cert.pem"
-    if action in ("identity", "refresh", "unregister") and not (world.read(consumer) and machine.uuid in systems):
+    if action in ("identity", "refresh", "unregister") and not (world.read(consumer) and systems.get(state["fqdn"]) == machine.uuid):
         raise End(1, err="This system is not yet registered.")
     if action == "identity":
         return "system identity: %s\nname: %s\norg name: Example\norg ID: %s\nenvironment name: Library/rhel-9\n" % (
@@ -390,7 +390,7 @@ def subscription_manager(world, action, *rest):
         return "Available Releases\n9.7\n9.8\n9\n"
     if action == "unregister":
         world.effect("subscription-manager unregister")
-        del systems[machine.uuid]
+        del systems[state["fqdn"]]
         world.remove(consumer)
 
 

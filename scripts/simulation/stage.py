@@ -101,7 +101,7 @@ class Stage:
 
     def bash(self, script):
         """Commands of a page, as a person starts them."""
-        done = subprocess.run(["bash", "-c", script], env={**PERSON, "PATH": "%s:/usr/bin" % BOOTWRIGHT.parent}, stdin=subprocess.DEVNULL,
+        done = subprocess.run(["bash", "-c", script], env={**PERSON, "PATH": "%s:%s:/usr/bin" % (BOOTWRIGHT.parent, box.WORLD)}, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if done.returncode:
             raise Wrong("these commands ended with %d:\n%s\n%s" % (done.returncode, script, done.stdout))
@@ -209,5 +209,7 @@ class Stage:
 
     def end(self):
         for machine in self.world.machines.values():
+            if machine.on:
+                machine.life.set()  # what still runs on it fails now, and that is no fault
             machine.end()
         self.world.end()
