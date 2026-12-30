@@ -11,6 +11,7 @@ shows and manages other clusters. It delivers `fleetHub`.
 | `hub` | `MultiClusterHub` `multiclusterhub` with the component `cluster-backup`. Two annotations tell ACM which versions of the multicluster engine and of OADP it must install, and that it must wait for an approval. |
 | `approve-engine` | ACM creates the Subscription `multicluster-engine` in the namespace of the same name. This step approves exactly `engineStartingCSV`. |
 | `approve-backup` | The same for `redhat-oadp-operator-subscription` in `open-cluster-management-backup` and `backupStartingCSV`. Then it waits until the hub is `Running`. |
+| `agents` | `KlusterletConfig` `global`: the agent of every cluster keeps for 24 hours what a lost hub brought. The default is one hour, and that is short in a disaster. |
 
 ACM owns the multicluster engine and OADP. So their Subscriptions are not in Git, only
 their namespaces.
@@ -65,5 +66,6 @@ vendor has a script for them, which a later install needs.
 
 - Channels and CSVs come from vendor documents. This package never ran on a cluster.
 - The approval of the two Subscriptions that ACM creates, and both annotations.
+- The 24 hours. In a lab with the open-source parts, the setting reached a cluster in 4 seconds.
 - That ACM uses the namespaces `multicluster-engine` and `open-cluster-management-backup`
   when they are there before it.

@@ -129,5 +129,10 @@ spec:
               - Running
       timeout: 45m
 
+    # The kind comes with the engine. No cluster can join before this step, because
+    # `fleetHub` is there only when all steps are done.
+    - name: agents
+      k8s: {}
+
   delivers:
     - capability: fleetHub

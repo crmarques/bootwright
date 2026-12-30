@@ -1,0 +1,10 @@
+# The name `global` means: for the agent of every cluster. When a hub is lost, the agent
+# deletes what it brought after this time, except what the new hub brings too. The default is
+# one hour, and that is too short for people who are in the middle of a disaster.
+apiVersion: config.open-cluster-management.io/v1alpha1
+kind: KlusterletConfig
+metadata:
+  name: global
+
+spec:
+  appliedManifestWorkEvictionGracePeriod: 24h

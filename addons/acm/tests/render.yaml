@@ -1,4 +1,4 @@
-# Proves: CLUSTER-ADDONS-40
+# Proves: CLUSTER-ADDONS-40, METRO-DR-1
 #
 # What the chart makes of the values: ACM reads both annotations as JSON.
 - case: every operator has one version
@@ -30,3 +30,16 @@
           components:
             - name: cluster-backup
               enabled: true
+
+- case: a cluster keeps for a day what a lost hub brought
+  step: agents
+  values: {}
+
+  objects:
+    - apiVersion: config.open-cluster-management.io/v1alpha1
+      kind: KlusterletConfig
+      metadata:
+        name: global
+
+      spec:
+        appliedManifestWorkEvictionGracePeriod: 24h
