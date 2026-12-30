@@ -44,6 +44,7 @@ def moment(hours=0):
 
 class World:
     def __init__(self, call, module=""):
+        self.core = os.getppid()
         self.call, self.module = call, module  # a Machine has two modules, and each one proves its own part
         with open(os.path.join(HERE, "root"), encoding="utf-8") as stream:
             self.folder = os.path.join(stream.read().strip(), call.context)
@@ -124,9 +125,10 @@ class World:
                 self.call.note("The test has\na note.", "demo.note")
                 continue
             if rule["do"] == "kill":
-                if os.getppid() != load(self.path("core")):
+                if self.core != load(self.path("core")):
                     self.broken("the test must run the core as a program of its own")
-                os.kill(os.getppid(), signal.SIGKILL)
+                if os.getppid() == self.core:  # else it has just died by itself (dieAfterWrites)
+                    os.kill(self.core, signal.SIGKILL)
             try:
                 time.sleep(600)
             finally:  # an interrupt takes the publications away before it waits for a call
