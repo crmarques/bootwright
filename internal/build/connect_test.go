@@ -399,6 +399,38 @@ func TestACompleteRunUsesANewThing(t *testing.T) {
 	}
 }
 
+// A cluster is lost, and the operator gives an add-on another value before it is built again. Git still has the old one, and
+// nobody ever captured that folder. The run is refused before its work, and not only when the engine takes over.
+//
+// Proves: GIT-89
+func TestGitHasTheValueOfBefore(t *testing.T) {
+	t.Parallel()
+	const values = "probe/clusters/west/base/values.yaml"
+	other := edit{"input-files/addons/probe.yaml", "    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n", "    values:\n      class: other\n"}
+	w := newWorld(t)
+	w.build()
+	w.lose("west")
+	w.input(other)
+	for _, command := range []string{"plan", "apply"} {
+		r := w.run(t.Context(), command)
+		if note := r.noted("git.behind")[probeOnWest]; note == nil || !strings.Contains(note.Message, "`class` in `gitops-repos/base/"+values+"`") {
+			t.Errorf("`%s` does not say it: %s %q", command, r.failures(), r.notes())
+		}
+		if command == "apply" && (r.code(probeOnWest) != "git.behind" || r.code(storageOnWest) != "") {
+			t.Errorf("it ends with %s", r.failures())
+		}
+	}
+	file := strings.ReplaceAll(w.branch(w.path("git/platform/base.git"))[values], `\n`, "\n")
+	w.people("platform/base", map[string]string{values: strings.Replace(file, "class: fast", "class: other", 1)})
+	w.capture("base", "platform/base")
+	w.input(other)
+	w.build()
+	settings := w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "ConfigMap", Namespace: "probe", Name: "settings"})
+	if kube.Text(settings, "data.class") != "other" || w.record(probeOnWest).HandedOver.IsZero() {
+		t.Errorf("after the correction in Git, it has %v", settings["data"])
+	}
+}
+
 // People changed Git after the hand-over, and nobody captured it. The program of an add-on works with the values of the
 // input, so connecting it now would take the change back.
 //

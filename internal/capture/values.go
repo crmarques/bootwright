@@ -20,7 +20,7 @@ func (l *look) fromGit(u *unit) (wrong fail.List) {
 	run := l.resolved(l.files, u.Unit)
 	next := *u.Run
 	next.Inputs = maps.Clone(u.Run.Inputs)
-	u.held = run.Held()
+	u.held = run.Held(nil)
 	for _, h := range u.held {
 		if h.Err != nil {
 			u.leave(Unreadable, "", "The values of the step `%s` were not compared: %s", h.Step.Name, fail.All(h.Err)[0].Error())

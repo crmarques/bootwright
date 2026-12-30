@@ -35,10 +35,11 @@ func (t *try) captured(ctx context.Context) error {
 	if t.Run == nil || plan.Repository(t.model, t.Run) == nil {
 		return nil
 	}
-	if err := t.behind(ctx, plan.Repository(t.model, t.Run)); err != nil {
+	branch, err := t.behind(ctx, plan.Repository(t.model, t.Run))
+	if err != nil {
 		return err
 	}
-	notes, err := t.inBinding(true) // the push of this command has the folder, or an earlier one
+	notes, err := t.inBinding(branch, true) // the push of this command has the folder, or an earlier one
 	for _, note := range notes {
 		t.note(note)
 	}
@@ -74,8 +75,8 @@ func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, 
 // inBinding tells which values the binding of a run lacks, because nobody captured them yet. A run that is only connected
 // gets them already (BUILD-22). One that is built is refused: its programs would install the old ones. pushed says that the
 // branch has the folders too. Until then, the first push makes one again that the input lacks (COPIES-10).
-func (t *try) inBinding(pushed bool) (notes fail.List, err error) {
-	newer, notes := t.fromGit(t.resolved(t.Run))
+func (t *try) inBinding(branch fs.FS, pushed bool) (notes fail.List, err error) {
+	newer, notes := t.fromGit(t.resolved(t.Run), branch)
 	if len(newer) == 0 {
 		return notes, nil
 	}
@@ -112,13 +113,13 @@ type gitValue struct {
 
 // fromGit compares the folders of a run with its values (CAPTURE-10). For one that `capture` cannot write into the binding
 // there is only a note, and the value of the binding counts. For one of another run its new output counts (BUILD-22).
-func (t *try) fromGit(run *addon.Run) (newer []gitValue, notes fail.List) {
+func (t *try) fromGit(run *addon.Run, branch fs.FS) (newer []gitValue, notes fail.List) {
 	note := func(format string, args ...any) {
 		e := fail.New("git.behind", format, args...)
 		e.Next = "Correct it in Git or in the binding, then run `bootwright capture`."
 		notes = append(notes, e)
 	}
-	held := run.Held()
+	held := run.Held(branch)
 	for _, h := range held {
 		if h.Err != nil {
 			note("The values of the step `%s` cannot be compared with those of the binding: %s", h.Step.Name, fail.All(h.Err)[0].Error())
@@ -313,7 +314,7 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 	run.Build, run.Mark, run.Tools, run.Last = t.Files, t.mark(t.ID), t.Render, last
 	run.Cluster, run.Members = clusters[t.Run.Primary().ID()], clusters
 	if last.State == store.Done { // its binding is locked since, so only Git can have changed them (BUILD-22)
-		newer, _ := t.fromGit(run)
+		newer, _ := t.fromGit(run, nil)
 		for _, one := range newer {
 			run.Values[one.name] = one.value
 		}

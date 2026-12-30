@@ -702,7 +702,7 @@ func TestAPushWhileARunLooks(t *testing.T) {
 		})
 		plain.ServeHTTP(answer, r)
 	})
-	if err := one.behind(t.Context(), one.Object); err != nil {
+	if _, err := one.behind(t.Context(), one.Object); err != nil {
 		t.Error("it takes a push of this command for one of people:", err)
 	}
 }

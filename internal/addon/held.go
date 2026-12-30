@@ -23,13 +23,22 @@ type Held struct {
 	Err    error          // why nothing can be read. It names the file, and nothing that it holds
 }
 
-// Held reads back what generate wrote for each step that takes a value or a fact and has a folder of its own in Git.
-func (r *Run) Held() []Held {
+// Held reads back what generate wrote for each step that takes a value or a fact and has a folder of its own in Git. For one
+// that the input lacks, the folder of the branch counts, when the caller knows this one.
+func (r *Run) Held(branch fs.FS) []Held {
 	var all []Held
 	for _, s := range r.InGit() {
-		// The content of the operator takes nothing, and has no such folder.
-		if there, _ := fs.ReadDir(r.Repository, r.Path(s)); len(there) > 0 && len(s.K8s.Values)+len(s.K8s.Facts) > 0 {
-			all = append(all, r.held(s))
+		if len(s.K8s.Values)+len(s.K8s.Facts) == 0 { // as the content of the operator, which has no such folder
+			continue
+		}
+		for _, files := range []fs.FS{r.Repository, branch} {
+			if files == nil {
+				continue
+			}
+			if there, _ := fs.ReadDir(files, r.Path(s)); len(there) > 0 {
+				all = append(all, r.held(s, files))
+				break
+			}
 		}
 	}
 	return all
@@ -48,12 +57,12 @@ func Found(all []Held, in *definition.ValueInput) (values []any) {
 	return values
 }
 
-func (r *Run) held(s *definition.Step) Held {
+func (r *Run) held(s *definition.Step, files fs.FS) Held {
 	h := Held{Step: s, Values: map[string]any{}, Facts: map[string]any{}}
 	read := func(name string) []*yamltext.Document {
 		name = r.Path(s) + "/" + name
 		h.File = "gitops-repos/" + r.Git.Name + "/" + name
-		data, err := fs.ReadFile(r.Repository, name)
+		data, err := fs.ReadFile(files, name)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}

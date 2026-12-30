@@ -128,6 +128,7 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 		}
 		t := b.try(w.source, plan.Find(w.source.model, all[i].ID()))
 		r, _ := b.record(t.ID)
+		var branch fs.FS
 		if r.Outputs["commit"] == nil && (users != nil || works) {
 			copied, late, err := t.older(ctx, t.Object)
 			if err == nil && works {
@@ -138,7 +139,8 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 				return nil
 			}
 		} else if users != nil {
-			if err := t.behind(ctx, t.Object); err != nil {
+			files, err := t.behind(ctx, t.Object)
+			if branch = files; err != nil {
 				for _, user := range users {
 					noted[i] = append(noted[i], about(user.ID, err)...)
 				}
@@ -146,7 +148,7 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 			}
 		}
 		for _, user := range users {
-			notes, err := b.try(w.source, user).inBinding(r.Outputs["commit"] != nil)
+			notes, err := b.try(w.source, user).inBinding(branch, r.Outputs["commit"] != nil)
 			noted[i] = append(noted[i], about(user.ID, errors.Join(notes.Err(), err))...)
 		}
 		return nil
@@ -155,35 +157,38 @@ func (b *Builder) stale(ctx context.Context, w *Work) (problems, notes fail.List
 }
 
 // behind refuses to use a repository while the branch is one that somebody else moved: `gitops-repos/` no longer says what
-// the platform has (GIT-89). The copy takes the place of a branch that nobody can read.
-func (t *try) behind(ctx context.Context, o *input.Object) error {
+// the platform has (GIT-89). The copy takes the place of a branch that nobody can read. It gives the files of the branch.
+func (t *try) behind(ctx context.Context, o *input.Object) (files fs.FS, err error) {
 	r, _ := t.record(o.ID())
 	if r.Outputs["commit"] == nil { // nothing was pushed yet
 		_, _, err := t.older(ctx, o)
-		return err
+		return nil, err
 	}
 	copied, copies, broken := t.copyOf(ctx, o.Name) // first, so that a fetch in between does not make the server look old
-	commit, _, err := t.branch(ctx, o)
+	commit, files, err := t.branch(ctx, o)
 	if ctx.Err() != nil {
-		return context.Cause(ctx)
+		return nil, context.Cause(ctx)
 	}
 	if err != nil || commit == "" {
 		if t.instead(o, copied, err); broken != nil || copied.Commit == "" {
-			return broken
+			return nil, broken
 		}
 		if late, err := isLate(ctx, copied, copies); err != nil || late { // it does not say what the input lacks
-			return err
+			return nil, err
 		}
 		commit = copied.Commit
+		if files, err = t.Context.CopyFiles(ctx, commit); err != nil {
+			return nil, err
+		}
 	} else if err := t.restored(ctx, o, copied, copies, commit); err != nil {
-		return err
+		return nil, err
 	}
 	r, _ = t.record(o.ID()) // once more, because another unit can have pushed meanwhile
 	// The last commit can be one of Bootwright, on top of one of people that the input lacks (COPIES-9).
 	if slices.Contains(Pushed(r), commit) && (commit != copied.Commit || commit == copied.Input) {
-		return nil
+		return files, nil
 	}
-	return captureFirst("Somebody else moved the branch of %s since Bootwright pushed to it.", o.ID())
+	return nil, captureFirst("Somebody else moved the branch of %s since Bootwright pushed to it.", o.ID())
 }
 
 // instead notes that the copy takes the place of a branch. Without a reason, the server answers and has no branch.

@@ -42,7 +42,7 @@ func (w *world) inRepository(changed map[string]string) {
 // heldBy gives what each step has in Git: its values and facts as JSON, or its error.
 func (w *world) heldBy() map[string]string {
 	all := map[string]string{}
-	for _, h := range w.run().Held() {
+	for _, h := range w.run().Held(nil) {
 		values, err := json.Marshal(h.Values)
 		facts, err2 := json.Marshal(h.Facts)
 		if all[h.Step.Name] = string(values) + " " + string(facts); h.Err != nil {
@@ -133,7 +133,7 @@ func TestHeldOnlyInGit(t *testing.T) {
 	r := w.run()
 	step(t, r, "base").K8s.KeepOutOfGit = true
 	step(t, r, "instance").K8s = &definition.K8sStep{Source: "repository"}
-	if got := r.Held(); len(got) > 0 {
+	if got := r.Held(nil); len(got) > 0 {
 		t.Error("values that nobody gave:", got)
 	}
 }
