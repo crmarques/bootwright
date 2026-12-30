@@ -80,8 +80,9 @@ All other Secrets of the chart can differ on each cluster. They only join its ow
 
 ## Move it to the other member
 
-**Nobody has done this yet.** It is for a planned move and for the loss of a cluster, until
-a product of the vendor does it.
+**Nobody has done this with the real products yet**, only against stand-ins
+([simulation](../../scripts/simulation/README.md)). It is for a planned move and for the loss
+of a cluster, until a product of the vendor does it.
 
 Do this right after the build. It saves which volume belongs to which claim: when the cluster
 is lost, nobody else knows it. And from then on, a claim that is deleted does not delete the

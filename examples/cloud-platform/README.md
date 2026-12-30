@@ -174,10 +174,11 @@ one of `export`. When the site is lost, a person does this first, in this order:
    ([how](../../addons/gitlab/README.md#the-lost-cluster-comes-back)), and run `apply` again.
 
 [One site is lost](../../knowledge_base/operations/metro-dr.md#one-site-is-lost) says more. Nobody
-has followed this order yet.
+has followed this order with the real products yet, only against stand-ins.
 
 ## Not proved
 
 The versions of Ceph ran together in a test, but without an arbiter. The sign-on, LDAP,
-the add-ons, GitLab and the hand-over never ran in this form. Try it with spare machines
-first.
+the add-ons, GitLab and the hand-over never ran in this form: the whole platform was only
+built, lost and built again against stand-ins of the products
+([simulation](../../scripts/simulation/README.md)). Try it with spare machines first.
