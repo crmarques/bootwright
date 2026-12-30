@@ -247,7 +247,8 @@ func (t *try) remade(ctx context.Context, run *addon.Run) error {
 	if e.Detail == nil {
 		return nil
 	}
-	e.Object, e.Next = t.ID, "Run `bootwright apply`. It connects the workload again, and the record gets these objects. Then repeat this command."
+	e.Object, e.Next = t.ID, "Run `bootwright apply`. It connects the workload again, and the record gets these objects. Then repeat this command. "+
+		"When an object is made anew all the time, take it out of Git instead, until it is gone."
 	return errors.Join(e, t.change(t.ID, func(r *store.Record) {
 		if r.State == store.Done { // else the next `apply` starts it again
 			r.Uses = used(r)

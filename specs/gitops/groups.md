@@ -180,7 +180,7 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
 | --- | --- | --- |
 | `groups.invalid` | GROUPS-1, GROUPS-3 | Correct the named field. |
 | `groups.differs` | GROUPS-5 | Give the named members the same value, or give the input a value of its own. |
-| `groups.primary` | GROUPS-10, GROUPS-11, GROUPS-12 | Name in `primaryRef` the member that has the root. When several have it, delete the root and its applications on the wrong one. When none has it, finish the change to the primary with the tools of the vendor. Only when no member runs a workload any more, and its data is lost too, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. When `destroy` finds content that is not the one of the record, run `apply` first. |
+| `groups.primary` | GROUPS-10, GROUPS-11, GROUPS-12 | Name in `primaryRef` the member that has the root. When several have it, delete the root and its applications on the wrong one. When none has it, finish the change to the primary with the tools of the vendor. Only when no member runs a workload any more, and its data is lost too, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. When `destroy` finds content that is not the one of the record, run `apply` first. When something makes that content anew all the time, take it out of Git before `destroy`. |
 
 ## Kinds
 

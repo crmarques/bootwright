@@ -317,6 +317,13 @@ func TestAnUnfinishedWorkloadHasOtherContent(t *testing.T) {
 	}
 	w.build()
 	w.inGit("hub", "west")
+
+	// Something makes the object anew all the time. Without it, nothing holds `destroy` up, also with no `apply` before.
+	w.anew("hub", space)
+	if r := w.run(t.Context(), "destroy", moving, engineOnHub); r.Code != "groups.primary" || !strings.Contains(r.Next, "take it out of Git") {
+		t.Errorf("it ends with %s, and says %q", r.Error, r.Next)
+	}
+	w.APIs["hub"].Remove(space)
 	if r := w.run(t.Context(), "destroy", moving, engineOnHub); r.Error+r.failures() != "" || w.runs() != nil {
 		t.Errorf("it ends with %s %s, and the content is on %q", r.Error, r.failures(), w.runs())
 	}
