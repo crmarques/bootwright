@@ -376,6 +376,9 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 					t.given[name] = true
 				}
 				err = cluster.do(ctx, "create", nil)
+				if err == nil { // last, because `wait` gives it only when nothing but `create` is missing
+					err = cluster.save(map[string]any{"clusterID": found.Outputs["clusterID"]})
+				}
 			}
 		}
 		if err == nil {

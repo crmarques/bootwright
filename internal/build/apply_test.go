@@ -459,6 +459,33 @@ func TestAClusterThatIsFinishedAfterAllGetsItsLastStep(t *testing.T) {
 	}
 }
 
+// The cluster went on alone after a cut `wait`, so nothing gave its identity. The record gets it from `read`: later calls
+// tell by it that this is the same cluster, and that all its steps ran.
+//
+// Proves: BUILD-19, CLUSTERS-14
+func TestAClusterThatWentOnAloneIsKnownByItsIdentity(t *testing.T) {
+	t.Parallel()
+	const unit = "KubernetesCluster/hub"
+	w := newWorld(t)
+	w.disturb(rule{Unit: unit, Operation: "wait", At: "begin", Do: "kill"})
+	if r := w.own("apply", unit); r.Error != "killed" || w.record(unit).Outputs["clusterID"] != nil {
+		t.Fatalf("%s, and its record is %+v", r.failures(), w.record(unit))
+	}
+	for i := 0; i < 500 && w.Thing("cluster/hub") == nil; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	w.disturb(rule{Unit: unit, Operation: "create", At: "begin", Do: "fail", Always: true})
+	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" || w.record(unit).Outputs["clusterID"] != nil {
+		t.Errorf("%s: its last step is missing, and its record is %+v", r.failures(), w.record(unit))
+	}
+	w.disturb()
+	w.fresh("calls")
+	w.build(unit)
+	if r := w.record(unit); r.State != store.Done || r.Outputs["clusterID"] == nil || r.Outputs["clusterID"] != w.Thing("cluster/hub")["id"] {
+		t.Errorf("its record is %+v, after %v", r, w.called(unit))
+	}
+}
+
 // asked gives what the question says about one unit.
 func asked(work *Work, unit string) *plan.Unit {
 	return work.Units[slices.IndexFunc(work.Units, func(u *plan.Unit) bool { return u.ID == unit })]

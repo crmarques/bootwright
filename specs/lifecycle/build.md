@@ -124,7 +124,8 @@ A unit waits for the units that it needs. A need comes only from this table.
   the same input and with every output saved, it is complete and only gets its record:
   the work went on after the command ended, or a person repaired it. Only a boot medium
   that is still in a member goes out, and `create` of a cluster runs once more, because
-  the command could have ended before it. When it uses something that is new by now, the same
+  the command could have ended before it. After that, the record has the identity that
+  `read` gave. When it uses something that is new by now, the same
   `apply` also connects it (BUILD-21). The look before the question (BUILD-2) finds the
   same as soon as everything that the unit needs is `done`: a complete unit loses
   nothing, and another one that loses something is shown with the reason why it is not
