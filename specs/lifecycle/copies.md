@@ -27,8 +27,10 @@ therefore keeps a **copy** of the branch of each repository, with its history.
 It is always the same context. So everything that survived is still known as ours, and the
 units that use a lost one are [connected again](build.md#connecting-again). New hardware
 gets its new addresses and disks in the input files before the `apply`. A disk that still
-has old content needs `onInstall: overwrite`. A storage cluster that lost a member answers
-only in part: `capture` names it, ends with exit code 1, and takes everything else. An
+has old content needs `onInstall: overwrite`. As long as a storage cluster has a member that
+is lost, it does not answer: `capture` names it, ends with exit code 1, and takes everything
+else. When this member never comes back, take it out of the cluster with the tools of its
+vendor. The next `capture` then takes it out of the input files too. An
 add-on can also give no answer as long as something that it needs is lost. `apply` connects
 it with the values that Git has, and a later `capture` takes them into its binding.
 

@@ -222,16 +222,15 @@ In a stretch cluster also:
   monitors in the quorum, CEPH-189 holds, each service runs as many daemons as it
   wants, stretch mode and sign-on are on where declared, and the health is `HEALTH_OK`.
   `create` waits for it and names what is missing (`ceph.not-ready`). `read` takes the
-  members and services that Ceph has now: other declared ones are a difference
-  (CALLS-4).
+  members and services that Ceph has now: other declared ones differ (CALLS-4).
 - **CEPH-192** Else `read` MUST answer by the first row that fits:
 
   | Found | Answer |
   | --- | --- |
-  | A member does not answer. | `unknown` |
+  | A member that Ceph still has is silent. | `unknown` |
   | A member has things of others, or CEPH-32 shows another mark. | `foreign` |
   | Every member is clean (CEPH-196). | `absent` |
-  | Anything else | `partial` |
+  | Else | `partial` |
 
   With an FSID in the record, `read` and `remove` pass by a member that only has things
   of others. `remove` names it in a note (`safety.foreign`).

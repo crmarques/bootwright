@@ -25,6 +25,14 @@ def fault(name, value=True):
     return lambda world, cluster: world.faults.update({name: value})
 
 
+def without_a_member(world, cluster):
+    cluster["hosts"].pop(THIRD)
+    cluster["specs"].pop("osd.data-3")
+    cluster["osds"].pop(next(number for number, one in cluster["osds"].items() if one["host"] == "ceph-03"))
+    world.hosts["ceph-03"].update(containers=[], volumes=[])
+    world.hosts["ceph-03"]["packages"]["cephadm"] = "20.1.0-0.el9"
+
+
 def settling(*states, **warnings):
     """One placement group in each of these states, and what the health says."""
     return lambda world, cluster: world.faults.update(health=warnings, groups=states)
@@ -76,13 +84,6 @@ class Read(Case):
         # Proves: CEPH-40, CEPH-192, CEPH-193, CEPH-209, CALLS-4
         self.standing()
         nodes = given.platform()["StorageCluster/ceph"]["spec"]["nodes"]
-
-        def without_a_member(world, cluster):
-            cluster["hosts"].pop(THIRD)
-            cluster["specs"].pop("osd.data-3")
-            cluster["osds"].pop(next(number for number, one in cluster["osds"].items() if one["host"] == "ceph-03"))
-            world.hosts["ceph-03"].update(containers=[], volumes=[])
-            world.hosts["ceph-03"]["packages"]["cephadm"] = "20.1.0-0.el9"
 
         def of_others_since(world, cluster):
             """Somebody took this one out of the cluster and cleaned it, and another context has it."""
@@ -254,15 +255,25 @@ class Read(Case):
 
         def another_machine(hosts):
             (hosts.folder / "ceph-02/sys/class/net/eno2/address").write_text("02:00:00:00:99:99\n")
-        cases = {"safety.unknown": silent, "safety.identity": another_machine}
 
-        def check(code):
+        def gone(hosts):
+            """The machine is lost, and somebody took it out of the cluster."""
+            hosts.read_after(without_a_member)
+            silent(hosts)
+
+        def nobody_says_it(hosts):
+            hosts.world.faults["silent"] = 200
+            gone(hosts)
+        cases = [("safety.unknown", silent), ("safety.identity", another_machine), ("present", gone), ("safety.unknown", nobody_says_it)]
+
+        def check(case):
+            code, change = case
             hosts = self.standing()
-            cases[code](hosts)
+            change(hosts)
             try:
                 found = hosts.read().name
             except Failure as failure:
-                found = failure.code
+                found = failure.code if "ceph-0" in failure.message else failure.message  # it names the member
             return (code, []), (found, hosts.effects())
         self.together(check, cases)
 

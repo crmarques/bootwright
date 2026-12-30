@@ -44,7 +44,7 @@ def runbook(call):
 
 def read(call):
     fsid = call.record.get("clusterID", "")
-    found = survey(call, fsid)
+    found = survey(call, fsid, gone=True)
     if strangers(found, fsid):
         return call.answer("foreign", strangers(found, fsid))
     if not any(there["ours"] for _, there in found):
@@ -74,11 +74,30 @@ def read(call):
     return call.answer("partial", "The cluster is not ready: %s.%s" % ("; ".join(missing), health.settles(missing)))
 
 
-def survey(call, fsid):
-    """What each member has of others, and what of this cluster. It ends when one does not answer."""
+def survey(call, fsid, gone=False):
+    """What each member has of others, and what of this cluster. It ends when one does not answer. With `gone`, one that
+    the cluster does not have as a host any more is left out then."""
+    silent = {}
+
+    def look(one):
+        try:
+            return shell.everywhere(call, [one], member.look, lambda one: {"mark": call.mark, "fsid": fsid})[0]
+        except NoAnswer as failure:
+            silent[one.fqdn] = failure
     members = layout.members(call)
-    return list(zip(members, shell.everywhere(call, members, member.look, lambda one: {
-        "mark": call.mark, "fsid": fsid})))
+    found = [(one, there) for one, there in zip(members, run.each(look, members)) if there]
+    if silent and gone and any(there["ours"] for _, there in found):
+        try:
+            hosts = shell_of(call, fsid, found).inventory()
+            silent = {name: failure for name, failure in silent.items() if name in hosts}
+        except Failure:
+            pass  # a cluster that does not name its hosts can still have them
+    run.each(refuse, silent.values())  # the first one, with the others in its detail
+    return found
+
+
+def refuse(failure):
+    raise failure
 
 
 def strangers(found, fsid):
