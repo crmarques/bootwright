@@ -40,21 +40,84 @@ exec sleep infinity
 SITE = "/usr/lib/python%d.%d/site-packages" % __import__("sys").version_info[:2]
 
 
-class Machine:
-    """One physical machine. `systems` says what its root disk holds, as the class or function that runs it."""
+class Computer:
+    """What can be turned on. Then its firmware starts a medium when somebody chose it, and else what the root disk holds."""
+
+    def __init__(self, world, name):
+        self.world, self.name, self.on, self.life = world, name, False, None
+        self.system = None  # what the root disk starts: a function that gets this computer
+        self.runs = None  # the cluster that it is a node of now
+        self.addresses = []
+
+    def choice(self):
+        """The medium that starts instead of the disk, as such a function."""
+
+    def hold(self, system):
+        """An installer wrote this system on the root disk."""
+        self.system = system
+
+    def answer_at(self, *addresses):
+        """From now on it is there, at these addresses."""
+        box.address("add", *addresses)
+        self.addresses += [one for one in addresses if one not in self.addresses]
+
+    def power_on(self):
+        if self.on:
+            return
+        self.on, life = True, threading.Event()
+        self.life = life
+
+        def start():
+            if life.wait(FIRMWARE):
+                return
+            medium = self.choice()
+            run = medium or self.system
+            self.world.say("%s starts %s" % (self.name, "the medium" if medium else "its disk" if run else "nothing: no system"))
+            if run:
+                try:
+                    run(self)
+                except Exception as error:
+                    if not life.is_set():
+                        self.world.wrong("%s: %r" % (self.name, error))
+        threading.Thread(target=start, daemon=True).start()
+
+    def power_off(self):
+        if self.on:
+            self.life.set()
+            with self.world.lock:
+                self.on = False
+                self.stopped()
+                self.end()
+            self.world.say("%s is off" % self.name)
+
+    def stopped(self):
+        """What a kind of computer does before its processes end."""
+
+    def end(self):
+        """The power goes: every process ends at once, and nobody answers any more."""
+        box.address("del", *self.addresses)
+        self.addresses, self.runs = [], None
+
+    def shut_down(self):
+        """Its own system turns it off."""
+        self.power_off()
+
+    def restart(self):
+        self.power_off()
+        self.world.soon(1, self.power_on)
+
+
+class Machine(Computer):
+    """One physical machine."""
 
     def __init__(self, world, name, inputs):
-        self.world, self.name, self.inputs = world, name, inputs
-        self.folder = box.WORLD / name
+        super().__init__(world, name)
+        self.inputs, self.folder = inputs, box.WORLD / name
         self.spec = inputs.spec("Machine", name)
         self.host = inputs.spec("BareMetalHost", self.spec["hardware"]["hostRef"]) if "hostRef" in self.spec.get("hardware", {}) else {}
-        self.uuid, self.first, self.on = str(uuid.uuid5(uuid.NAMESPACE_DNS, name)), None, False
-        self.system = None  # what the root disk starts: a function that gets this machine
-        self.choice = lambda: None  # what the firmware starts instead: a medium, as such a function
-        self.runs = None  # the cluster that this machine is a node of now
+        self.uuid, self.first = str(uuid.uuid5(uuid.NAMESPACE_DNS, name)), None
         self.enters = None  # why a login over SSH is refused, or nothing when nobody listens
-        self.nics = [nic["macAddress"] for nic in self.host.get("nics", [])]
-        self.addresses, self.disks = [], []
+        self.nics, self.disks = [nic["macAddress"] for nic in self.host.get("nics", [])], []
         self.hardware()
         world.machines[name] = self
 
@@ -133,10 +196,28 @@ class Machine:
     def sign(self, name):
         subprocess.run(["mkswap", str(self.folder / "dev" / name)], check=True, capture_output=True)
 
+    @property
+    def system(self):
+        """The root disk starts nothing any more once somebody cleared it."""
+        return self.held if self.signed("sda") else None
+
+    @system.setter
+    def system(self, system):
+        self.held = system
+
     def hold(self, system):
-        """An installer wrote this system on the root disk."""
-        self.system = system
+        super().hold(system)
         self.sign("sda")
+
+    def burn(self):
+        """It is lost. What comes in its place has the same addresses, and new disks."""
+        self.power_off()
+        for disk in self.disks:
+            for part in (self.folder / "sys/class/block").glob(disk["name"] + "[0-9]*"):
+                (self.folder / "dev" / part.name).unlink()
+                part.unlink()
+                shutil.rmtree(self.folder / "sys/class/block" / disk["name"] / part.name)
+            self.blank("dev/" + disk["name"], disk["sizeBytes"])
 
     def signed(self, name):
         path = self.folder / "dev" / name
@@ -157,11 +238,6 @@ class Machine:
         if self.first.stdout.readline() != b"ready\n":
             raise RuntimeError("%s does not start: %s" % (self.name, self.first.stderr.read().decode()))
 
-    def answer_at(self, *addresses):
-        """From now on the machine is there, at these addresses."""
-        box.address("add", *addresses)
-        self.addresses += [one for one in addresses if one not in self.addresses]
-
     def inside(self):
         """Every process of what runs now."""
         space, found = os.readlink("/proc/%d/ns/mnt" % self.first.pid), []
@@ -172,9 +248,7 @@ class Machine:
         return found
 
     def end(self):
-        """The power goes: every process ends at once, and nobody answers any more."""
-        box.address("del", *self.addresses)
-        self.addresses, self.runs = [], None
+        super().end()
         if self.first and self.first.poll() is None:
             for _ in range(3):
                 for pid in self.inside() if self.first.poll() is None else []:
@@ -184,44 +258,6 @@ class Machine:
             self.first.kill()
             self.first.wait()
         self.first = None
-
-    # Power. The firmware starts a medium when somebody chose it, and else what the root disk holds.
-
-    def power_on(self):
-        if self.on:
-            return
-        self.on, life = True, threading.Event()
-        self.life = life
-
-        def start():
-            if life.wait(FIRMWARE):
-                return
-            medium = self.choice()
-            run = medium or (self.system if self.signed("sda") else None)
-            self.world.say("%s starts %s" % (self.name, "the medium" if medium else "its disk" if run else "nothing: no system"))
-            if run:
-                try:
-                    run(self)
-                except Exception as error:
-                    if not life.is_set():
-                        self.world.wrong("%s: %r" % (self.name, error))
-        threading.Thread(target=start, daemon=True).start()
-
-    def power_off(self):
-        if self.on:
-            self.life.set()
-            with self.world.lock:
-                self.on = False
-                self.stopped()
-                self.end()
-            self.world.say("%s is off" % self.name)
-
-    def stopped(self):
-        """What a kind of machine does before its processes end."""
-
-    def restart(self):
-        self.power_off()
-        self.world.soon(1, self.power_on)
 
 
 class Bmc(redfish.FakeBmc):

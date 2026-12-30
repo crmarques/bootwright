@@ -12,14 +12,17 @@ import types
 import urllib.parse
 
 import box
+import products
+from cluster import OPERATOR, decoded, encoded, rule
 from rhel import allowed
 from world import End, ceph, fake
 
-objects = fake("extensions/ceph", "objects_fake")
+objects, exporter = fake("extensions/ceph", "objects_fake"), fake("addons/fdf-external-ceph", "fake_ceph")
 OBJECTS = ("rbd ", "radosgw-admin ", "ceph osd pool ", "ceph osd crush rule dump ", "ceph fs ", "ceph config show ", "ceph config-key rm ",
            "ceph orch ps", "ceph orch rm ")
 RULE = 9  # the number that `objects_fake` gives to the rule of a stretch cluster
-command, no_login = ceph.ceph, ceph.no_login
+command, no_login, shell = ceph.ceph, ceph.no_login, ceph.PROGRAMS["cephadm"]
+SPACE, DETAILS = "openshift-storage", "rook-ceph-external-cluster-details"
 
 
 class Objects(objects.Ceph):
@@ -31,6 +34,8 @@ class Objects(objects.Ceph):
         super().__init__(folder)
         self.world, self.fsid, self.cluster = world, fsid, world.clusters[fsid]
         self.before = lambda argv: world.effect(" ".join(argv))
+        self.auth = {"client.admin": ceph.SECRETS["administrator"]}  # the logins of Ceph itself, with their keys
+        self.stored = {}  # by bucket and name, what somebody stored
 
     def run(self, argv, text):
         objects.given.FSID, objects.given.MEMBERS = self.fsid, [""] + ceph.quorum(self.world, self.fsid)
@@ -73,14 +78,48 @@ class Objects(objects.Ceph):
             pool["crush_rule"] = rules["stretch_rule"] if pool["crush_rule"] == RULE else pool["crush_rule"]
         return found
 
-    def answer(self, handler, *_):
-        """S3 at a gateway: anybody may look, and only who signs makes a bucket."""
+    def answer(self, handler, method, path, body):
+        """S3 at a gateway: anybody may look, who signs makes a bucket, and only its owner uses it."""
+        bucket, _, name = path.strip("/").partition("/")
         with self.world.lock:
-            if handler.command == "PUT":
+            if name:
+                return self.store(handler, method, path, body, bucket)
+            if method == "PUT":
                 status, text = objects.Gateway.make(types.SimpleNamespace(ceph=self), handler)
             else:
                 status, text = 200, "<ListAllMyBucketsResult><Owner><ID>anonymous</ID></Owner></ListAllMyBucketsResult>"
         return status, {}, text.encode()
+
+    def store(self, handler, method, path, body, bucket):
+        state, region = self.load(), handler.headers.get("Authorization", "").split("/")[2:3]
+        user = objects.signer(method, path, handler.headers, state["users"], region)
+        if not user or user != state["buckets"].get(bucket, {}).get("owner"):
+            return 403, {}, b"<Error><Code>AccessDenied</Code></Error>"
+        if method == "PUT":
+            self.stored[path] = body
+        elif path not in self.stored:
+            return 404, {}, b"<Error><Code>NoSuchKey</Code></Error>"
+        elif method == "DELETE":
+            del self.stored[path]
+            return 204, {}, b""
+        return 200, {}, self.stored[path] if method == "GET" else b""
+
+    def owner(self, bucket, key, secret):
+        """Whether these keys are those of the owner of a bucket."""
+        state = self.load()
+        owner = state["users"].get(state["buckets"].get(bucket, {}).get("owner"), {"keys": []})
+        return any((one["access_key"], one["secret_key"]) == (key, secret) for one in owner["keys"])
+
+
+def reach(world, host, trust, bucket, *keys):
+    """The storage behind a gateway, for who trusts these authorities and has the keys of the owner of a bucket. Or why not."""
+    place = world.names.get(host), 443
+    if place not in world.doors:
+        return None, "dial tcp: lookup %s: no answer" % host
+    if not world.trusts(trust, *place):
+        return None, "tls: failed to verify certificate: x509: certificate signed by unknown authority"
+    here = world.doors[place][1].__self__
+    return (here, "") if here.owner(bucket, *keys) else (None, "AccessDenied: Access Denied")
 
 
 def of(world, fsid):
@@ -93,6 +132,14 @@ def of(world, fsid):
 def play(world, fsid, cluster, words):
     """One command in `cephadm shell`."""
     here, line = of(world, fsid), " ".join(words) + " "
+    if line.startswith("ceph auth ls "):
+        return {"auth_dump": [{"entity": name, "key": key, "caps": {}} for name, key in here.auth.items()]}
+    if line.startswith("ceph mgr services "):
+        # Behind the gateway for people, the exporter has a certificate of cephadm.
+        secure = any(one["service_type"] == "mgmt-gateway" for one in cluster["specs"].values())
+        return {"prometheus": "http%s://%s:9283/" % ("s" * secure, world.hosts[ceph.manager(world, fsid)]["address"])}
+    if line.startswith("ceph orch certmgr cert get cephadm_root_ca_cert "):
+        return world.state["own"][0]
     if line.startswith(OBJECTS) or "mon_allow_pool_delete" in line:
         here.run([word for word in words if word != "--format" and word != "json"], world.given() if "-" in words else "")
     pools = here.state["pools"]
@@ -104,6 +151,79 @@ def play(world, fsid, cluster, words):
             pools[name].update(size=one["size"], min_size=one["min_size"], crush_rule=one["rule"])
         if any(name.startswith("rgw.") for name in cluster["specs"]) and not here.state["master_zone"]:
             here.gateway_of_its_own()
+
+
+# --- What OpenShift wants of it --------------------------------------------------------------------------------------------------
+
+def look_for_monitor(world, fsid, own, err, known=ceph.look_for_monitor):
+    """`ceph` without a limit waits for ever until a monitor answers."""
+    try:
+        known(world, fsid, own, err)
+    except StopIteration:
+        if not ceph.quorum(world, fsid):
+            raise ceph.Hangs from None
+
+
+def export(world, *words):
+    """`cephadm shell` with a folder of the host. Only the script of the operator of OpenShift wants that."""
+    if "--mount" not in words:
+        return shell(world, *words)
+    fsid, folder = words[words.index("--fsid") + 1], world.path(words[words.index("--mount") + 1].partition(":")[0])
+    here, given = of(world, fsid), [word for word in words[words.index("--") + 1:] if word.startswith("--")]
+    options = dict(word[2:].partition("=")[::2] for word in given)
+    if pathlib.Path(folder, "exporter.py").read_text() != SCRIPT:
+        raise End(1, err="SyntaxError: this is not the script of the operator")
+    if options["rbd-data-pool-name"] not in here.load()["pools"] or options["cephfs-filesystem-name"] not in here.state["filesystems"]:
+        raise End(1, err="Execution Failed: The provided pool, '%s', does not exist" % options["rbd-data-pool-name"])
+    gateway, _, port = options["rgw-endpoint"].partition(":")
+    if (world.names.get(gateway), int(port)) not in world.doors:
+        raise End(1, err="unable to connect to endpoint: %s, failed error: timed out" % options["rgw-endpoint"])
+    monitor, manager = ceph.quorum(world, fsid)[0], world.hosts[ceph.manager(world, fsid)]["address"]
+    file, said = here.file.with_name("exporter"), []
+    file.write_text(json.dumps({"wrong": "", "monitoring": "", "auth": here.auth, "change": {
+        "rook-ceph-mon-endpoints": {"data": "%s=%s:3300" % (monitor, world.hosts[monitor.partition(".")[0]]["address"])},
+        "monitoring-endpoint": {"MonitoringEndpoint": manager}}}))
+    exporter.FSID, exporter.print = fsid, said.append
+    world.effect("the script of the operator")
+    exporter.vendor(str(file), [word.replace("/mnt/export", folder) for word in given])
+    here.auth = json.loads(file.read_text())["auth"]
+    return "\n".join(said) + "\n"
+
+
+SCRIPT = "# The script of the operator, which makes the logins of one cluster.\n"
+products.PACKAGES["odf-operator"] = """
+ocs.openshift.io/v1 StorageCluster
+odf.openshift.io/v1alpha1 StorageSystem
+ceph.rook.io/v1 CephCluster CephBlockPool CephFilesystem CephObjectStore"""
+
+
+@products.starts("odf-operator")
+def storage_operator(here, _):
+    here.have("v1", "ConfigMap", "rook-ceph-external-cluster-script-config", SPACE, data={"script": encoded(script=SCRIPT)["script"]})
+
+
+@rule("StorageCluster.ocs.openshift.io", "odf-operator")
+def storage_cluster(here, one):
+    """It is ready when it reaches the storage with the logins that it got, and then the storage classes come."""
+    secret, network = here.find("v1", "Secret", DETAILS, SPACE), here.find(OPERATOR, "Network", "cluster")["spec"]["defaultNetwork"]
+    way = network["ovnKubernetesConfig"]["gatewayConfig"]
+    if here.age(one) < 3 or not secret:
+        return here.tell(one, phase="Progressing")
+    given = {each["name"]: each["data"] for each in json.loads(decoded(secret, "external_cluster_details"))}
+    monitor = given["rook-ceph-mon-endpoints"]["data"].partition("=")[2].partition(":")[0]
+    storage = of(here.world, given["rook-ceph-mon"]["fsid"]) if given["rook-ceph-mon"]["fsid"] in here.world.clusters else None
+    if not storage or not ceph.quorum(here.world, storage.fsid) or not way["routingViaHost"] or way.get("ipForwarding") != "Global":
+        return here.tell(one, phase="Error", message="dial tcp %s:3300: i/o timeout" % monitor)
+    logins = {each.get("userID"): each.get("userKey") for name, each in given.items() if name.startswith("rook-csi-") or name == "rook-ceph-operator-creds"}
+    wrong = [name for name, key in logins.items() if storage.auth.get("client." + name.removeprefix("client.")) != key]
+    if wrong:
+        return here.tell(one, phase="Error", message="failed to get external ceph mon: %s is not permitted" % ", ".join(wrong))
+    for name, driver in (("ceph-rbd", "rbd"), ("cephfs", "cephfs")):
+        here.have("storage.k8s.io/v1", "StorageClass", "%s-%s" % (one["metadata"]["name"], name), owner=one, provisioner=SPACE + ".%s.csi.ceph.com" % driver,
+                  parameters=dict(given[name], clusterID=SPACE), reclaimPolicy="Delete", allowVolumeExpansion=True, volumeBindingMode="Immediate")
+    here.have("ceph.rook.io/v1", "CephCluster", one["metadata"]["name"] + "-cephcluster", SPACE, owner=one, spec={"external": {"enable": True}},
+              status={"phase": "Connected"})
+    return here.tell(one, "Available", "Progressing=False", "Degraded=False", phase="Ready")
 
 
 # --- The way from one host to another ----------------------------------------------------------------------------------------------
@@ -169,7 +289,7 @@ def serve(world):
 
 def furnish(world, inputs):
     """The registry of the vendor, the names, and the two fakes as one."""
-    ceph.ceph, ceph.unreachable = play, unreachable
+    ceph.ceph, ceph.unreachable, ceph.look_for_monitor, ceph.PROGRAMS["cephadm"] = play, unreachable, look_for_monitor, export
     ceph.no_login = lambda world, host, user, public: shut(world, world.host, host) or no_login(world, host, user, public)
     world.storage, world.doors = {}, {}
     world.after.append(serve)

@@ -39,6 +39,13 @@ class Inputs:
     def spec(self, kind, name):
         return self.objects[kind, name]["spec"]
 
+    def bound(self, addon):
+        """The values that each binding of an add-on has, once for each of its overrides."""
+        for _, spec in self.all("AddonBinding"):
+            if spec["addon"] == addon:
+                values = spec.get("inputs", {}).get("values", {})
+                yield from [dict(values, **more.get("inputs", {}).get("values", {})) for more in spec.get("overrides", [{}])]
+
     def fqdn(self, machine):
         return "%s.%s" % (machine, self.all("Environment")[0][1]["domains"]["machines"])
 

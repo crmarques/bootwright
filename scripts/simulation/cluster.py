@@ -12,6 +12,7 @@ import secrets
 import ssl
 import threading
 import time
+import traceback
 import uuid
 
 import yaml
@@ -45,20 +46,22 @@ console.openshift.io/v1 ConsolePlugin! ConsoleLink!
 monitoring.coreos.com/v1 ServiceMonitor PrometheusRule
 k8s.cni.cncf.io/v1 NetworkAttachmentDefinition
 k8s.ovn.org/v1 ClusterUserDefinedNetwork! UserDefinedNetwork
+gateway.networking.k8s.io/v1 GatewayClass! Gateway HTTPRoute
 """
 NAMESPACES = ["default", "kube-system", "kube-public", "openshift", "openshift-config", "openshift-config-managed", "openshift-ingress",
               "openshift-ingress-operator", "openshift-marketplace", "openshift-monitoring", "openshift-operators"]
 OPERATORS = ["authentication", "console", "etcd", "ingress", "kube-apiserver", "machine-config", "marketplace", "network", "storage"]
 CATALOGS = ["certified-operators", "community-operators", "redhat-operators"]
 OLM, CONFIG, OPERATOR = "operators.coreos.com/v1alpha1", "config.openshift.io/v1", "operator.openshift.io/v1"
-RULES = {}  # by `<kind>.<group>`: the operator that must run, and the function
+ACCOUNT = "kubernetes.io/service-account-token"
+RULES = {}  # by `<kind>.<group>`: for each rule the operator that must run, and the function
 MARK = "node-role.kubernetes.io/"
 
 
 def rule(kind, operator=None):
     """`rule("MetalLB.metallb.io", "metallb-operator")` over a function: it acts only while that operator runs."""
     def take(function):
-        RULES[kind] = operator, function
+        RULES.setdefault(kind, []).append((operator, function))
         return function
     return take
 
@@ -79,7 +82,7 @@ def served(text):
 
 
 def group(one):
-    return one["kind"] + "." + one["apiVersion"].rpartition("/")[0]
+    return (one["kind"] + "." + one["apiVersion"].rpartition("/")[0]).rstrip(".")
 
 
 def addresses(host):
@@ -93,6 +96,11 @@ def now():
 
 def decoded(secret, key):
     return base64.b64decode(secret["data"][key]).decode()
+
+
+def encoded(**values):
+    """The data of a Secret. `_` in a name stands for a dot."""
+    return {name.replace("_", "."): base64.b64encode(str(value).encode()).decode() for name, value in values.items()}
 
 
 class Cluster(kubevirt.Host, argocd.FakeCluster):
@@ -116,8 +124,12 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         held = self.config["platform"].get("baremetal", {"apiVIPs": [self.agent["rendezvousIP"]], "ingressVIPs": [self.agent["rendezvousIP"]]})
         self.api, self.ingress = held["apiVIPs"][0], held["ingressVIPs"][0]
         self.first = next(name for name, machine in members.items() if self.agent["rendezvousIP"] in machine.addresses)
-        self.stage, self.up, self.doors = "bootstrap", False, {}
-        self.sites = {}  # by host name, what answers behind the router: `answer(handler, method, path, body)`
+        self.stage, self.up, self.on = "bootstrap", False, set()
+        # What `products`, `virtual`, `fleet` and `git` keep here.
+        self.operators, self.guests, self.agents, self.centers, self.gitlabs, self.databases, self.redis = set(), {}, {}, {}, {}, {}, None
+        self.silent, self.slow = set(), 1  # catalogs that give no answer, and how many seconds an operator needs
+        self.sites, self.gates = {}, {}  # what answers behind the router by host name, and at which more addresses the cluster answers
+        self.programs = {}  # what `oc exec` finds in a pod: by namespace and start of the name, `answer(command, input)`
         self.birth(files)
         world.platforms[self.name] = self
         threading.Thread(target=self.live, daemon=True).start()
@@ -209,16 +221,18 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
 
     def knows(self, handler):
         """The administrator has a certificate, and everybody else a token of a service account."""
-        token = (handler.headers.get("Authorization") or "").removeprefix("Bearer ")
-        return handler.connection.getpeercert() or any(
-            one["kind"] == "Secret" and one.get("type") == "kubernetes.io/service-account-token" and decoded(one, "token") == token
-            for one in list(self.objects.values()) if token)
+        return handler.connection.getpeercert() or self.takes((handler.headers.get("Authorization") or "").removeprefix("Bearer "))
+
+    def takes(self, token):
+        return any(one.get("type") == ACCOUNT and "token" in one.get("data", {}) and decoded(one, "token") == token for one in self.every("v1", "Secret"))
 
     def _answer(self, method, path, query, body, content):
         if path == "/readyz":
             return {"kind": "Status", "status": "Success"}
         if method == "POST" and path.endswith("/selfsubjectaccessreviews"):
             return dict(json.loads(body), status={"allowed": True})
+        if method == "POST" and path.endswith("/subjectaccessreviews"):
+            return argocd.FakeCluster._answer(self, method, path, query, body, content)
         if path.partition("/namespaces/")[2].count("/") > 1 and method in ("POST", "PATCH", "PUT"):
             space = path.partition("/namespaces/")[2].partition("/")[0]
             if not self.find("v1", "Namespace", space):
@@ -239,6 +253,16 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         """An object that a controller makes when it is missing, and leaves alone when it is there."""
         return self.find(version, kind, name, namespace) or self.make(version, kind, name, namespace, **more)
 
+    def site(self, name, answer, *pair):
+        """The router leads this name to `answer(handler, method, path, body)`, with a certificate of its own or with that of all.
+        A rule says so in every round. Else it ends, like a gate."""
+        self.sites_now[name] = answer, pair
+
+    def gate(self, address, port, answer, *pair):
+        """The cluster answers at one more address, unless another cluster does it already."""
+        if (address, port) in self.gates or (address, port) not in self.world.servers:
+            self.gates_now[address, port] = answer, pair
+
     def tell(self, one, *conditions, **status):
         """A controller writes what it sees. A condition is a text such as `Available` or `Degraded=False`."""
         before = one.get("status") or {}
@@ -256,10 +280,6 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
             self.count += 1
             one["metadata"]["resourceVersion"] = str(self.count)
 
-    def runs(self, package):
-        """Whether an operator is installed and works."""
-        return any(one["status"].get("phase") == "Succeeded" and one["spec"]["package"] == package for one in self.every(OLM, "ClusterServiceVersion"))
-
     # What happens by itself.
 
     def live(self):
@@ -270,9 +290,8 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
                     self.power()
                     if self.up:
                         self.work()
-                except Exception as error:
-                    self.world.wrong("the cluster %s: %r" % (self.name, error))
-                    raise
+                except Exception:
+                    self.world.wrong("the cluster %s: %s" % (self.name, traceback.format_exc()))
 
     def power(self):
         """Which nodes are on, and with it whether the API and the router answer."""
@@ -287,7 +306,10 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
                 self.secure(self.world.listen(self.api, 6443, self.answer, *self.pair), self.folder / "admin.crt")
             else:
                 self.world.close(self.api, 6443)
+                self.open({})
         self.on = on
+        for guest in self.guests.values():
+            guest.settle()
 
     @staticmethod
     def secure(server, clients):
@@ -297,11 +319,55 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
 
     def work(self):
         self.nodes()
+        self.sites_now, self.gates_now = {}, {}
+        if self.stage == "done":
+            self.gate(self.ingress, 443, self.route, *self.world.certificate("ingress-" + self.name, "*.apps." + self.domain))
+        self.operators = {one["spec"]["displayName"] for one in self.every(OLM, "ClusterServiceVersion") if one["status"].get("phase") == "Succeeded"}
         for one in list(self.objects.values()):
-            operator, function = RULES.get(group(one), (None, None))
-            if function and self.find(one["apiVersion"], one["kind"], one["metadata"]["name"], one["metadata"].get("namespace")) is one:
-                if not operator or self.runs(operator):
+            for operator, function in RULES.get(group(one), []):
+                if self.objects.get(self.path(one)) is one and (not operator or operator in self.operators):
                     function(self, one)
+        self.sites = self.sites_now
+        self.open(self.gates_now)
+
+    def open(self, gates):
+        """Opens and closes what leads into the cluster, beside its API."""
+        for address, port in set(self.gates) - set(gates):
+            self.world.close(address, port)
+            if address not in [other for other, _ in gates]:
+                box.address("del", address)
+        for (address, port), (answer, pair) in gates.items():
+            if (address, port) not in self.gates:
+                box.address("add", address)
+                server = self.world.listen(address, port, answer, *pair)
+                if pair:
+                    server.socket.context.sni_callback = self.show
+        self.gates = gates
+
+    def show(self, connection, name, _):
+        """A route can have a certificate of its own."""
+        pair = self.sites.get(name, (None, ()))[1]
+        if pair:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(pair[1], pair[0])
+            connection.context = context
+
+    def route(self, handler, method, path, body):
+        """The router finds a server by its name."""
+        answer, _ = self.sites.get(handler.headers.get("Host", "").partition(":")[0], (None, None))
+        return answer(handler, method, path, body) if answer else (503, {}, b"<h1>Application is not available</h1>")
+
+    def pair_of(self, secret):
+        """The files of the key and the certificate in a Secret."""
+        files = [self.folder / (secret["metadata"]["uid"] + end) for end in (".key", ".crt")]
+        for file, name in zip(files, ("tls.key", "tls.crt")):
+            file.write_text(decoded(secret, name))
+        return files
+
+    def take(self, *request):
+        """The service that takes the content of a volume."""
+        with self.world.lock:
+            return self.upload(*request)
 
     def nodes(self):
         """The nodes, and how far the install is."""
@@ -334,16 +400,21 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
 
 # --- What only a node or a pod answers ---------------------------------------------------------------------------------------------
 
-def behind(world, words):
-    """The cluster that the kubeconfig of this command leads to."""
-    file = next(word.partition("=")[2] for word in words if word.startswith("--kubeconfig="))
-    server = yaml.safe_load(pathlib.Path(file).read_text())["clusters"][0]["cluster"]
+def led(world, kubeconfig):
+    """The cluster that a kubeconfig leads to, when it answers. Else what the client says."""
+    server = yaml.safe_load(kubeconfig)["clusters"][0]["cluster"]
     for one in world.platforms.values():
         if server["server"] == "https://api.%s:6443" % one.domain and one.up:
             if base64.b64decode(server["certificate-authority-data"]).decode() != one.keys["server"][1]:
                 raise End(1, err="error: tls: failed to verify certificate: x509: certificate signed by unknown authority")
             return one
     raise End(1, err="Unable to connect to the server: dial tcp: connect: no route to host")
+
+
+def behind(world, words):
+    """The one of the kubeconfig in a command."""
+    given = [word.partition("=")[2] or words[place + 1] for place, word in enumerate(words) if word.startswith("--kubeconfig")]
+    return led(world, pathlib.Path(given[0]).read_text())
 
 
 def debug(world, *words):
@@ -353,11 +424,16 @@ def debug(world, *words):
     if name not in one.on:
         raise End(1, err='Error from server (NotFound): nodes "%s" not found' % name)
     if command[0] == "shutdown":
-        world.soon(int(command[2]) * 60 - 10, one.members[name].power_off)
+        world.soon(int(command[2]) * 60 - 10, one.members[name].shut_down)
     elif command[0] != "true":
         world.wrong("nobody knows `%s` on a node" % " ".join(command))
 
 
 def execute(world, *words):
     """`oc exec -i --namespace NAMESPACE POD -- COMMAND`."""
-    raise End(1, err="Error from server (NotFound): pods not found")
+    one, options, command = behind(world, words), words[:words.index("--")], words[words.index("--") + 1:]
+    space = next(options[place + 1] for place, word in enumerate(options) if word in ("-n", "--namespace"))
+    for (where, start), answer in one.programs.items():
+        if where == space and any(word.startswith(start) for word in options):
+            return answer(command, world.given() if {"-i", "--stdin"} & set(options) else "")
+    raise End(1, err='Error from server (NotFound): pods "%s" not found' % options[-1])

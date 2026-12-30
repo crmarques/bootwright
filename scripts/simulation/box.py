@@ -56,11 +56,18 @@ def furnish(keep):
             do("mount", "-o", "remount,bind," + ",".join(options), place)
     for name in ("bin", "sbin", "lib", "lib64"):
         (root / name).symlink_to("usr/" + name)
+    # `/usr` itself is a new folder, so that it belongs to the administrator of the box.
+    (root / "usr").mkdir()
+    for one in pathlib.Path("/usr").iterdir():
+        if one.is_symlink():
+            (root / "usr" / one.name).symlink_to(os.readlink(one))
+        else:
+            bring(one, one)
     for name in ("var/tmp", "var/lib", "var/log", "run/systemd/system", "boot", "home", "root", "srv", "tmp", "opt", "old", "etc/systemd/system", WORLD):
         (root / str(name).lstrip("/")).mkdir(parents=True)
     for name in ("tmp", "var/tmp"):
         (root / name).chmod(0o1777)
-    for name in ("/usr", "/proc", "/sys", "/dev"):
+    for name in ("/proc", "/sys", "/dev"):
         bring(name, name)
     bring("/usr/bin", REAL)
     bring(pathlib.Path(__file__).resolve().parent.parent.parent, REPOSITORY, "ro")
@@ -81,8 +88,8 @@ def furnish(keep):
     do("pivot_root", root, root / "old")
     os.chdir("/")
     do("umount", "--lazy", "/old")
-    for place in ("/usr/local", "/dev/shm"):
-        do("mount", "-t", "tmpfs", "tmpfs", place)
+    for place, mode in ("/usr/local", "755"), ("/dev/shm", "1777"):
+        do("mount", "-t", "tmpfs", "-o", "mode=" + mode, "tmpfs", place)
     do("ip", "link", "set", "lo", "up")
     # Nobody waits for the answer of a machine that is off.
     do("ip", "route", "add", "unreachable", "default")

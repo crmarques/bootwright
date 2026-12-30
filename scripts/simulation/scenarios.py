@@ -54,6 +54,13 @@ class Stage:
         for name, spec in self.inputs.all("KubernetesCluster"):
             for kind, names in (("api", ["api", "api-int"]), ("ingress", ["*.apps"])):
                 self.world.name(spec["endpoints"][kind]["address"], *(self.inputs.endpoint(name, one) for one in names))
+        for values in self.inputs.bound("ingress-controller"):
+            self.world.name(values["address"], "*." + values["domain"])
+        for values in self.inputs.bound("global-load-balancer"):
+            self.world.name(values["address"], *(one["host"] for one in values["applications"]))
+        first = self.inputs.spec("KubernetesCluster", self.inputs.spec("ClusterGroup", "hubs")["primaryRef"])
+        for addon in "gitlab", "acs-central":
+            self.world.name(first["endpoints"]["ingress"]["address"], *(values["host"] for values in self.inputs.bound(addon)))
 
     def run(self, *words, code=0, input=None, quiet=False):
         """One command of the program, as a person types it. Its output comes at once."""
@@ -124,6 +131,8 @@ class Stage:
         if left:
             raise Wrong("after `apply`, `plan` still has something to do: %s" % left)
         self.run("status")
+        if not self.only:
+            self.run("capture", "--yes")  # The first one after the hand-over takes the content of the repositories.
         self.run("capture", "--check")
 
     def end(self):
@@ -171,8 +180,8 @@ def play(given):
         SCENARIOS[given.scenario](stage)
     except Wrong as wrong:
         print("\nWRONG: %s" % wrong, flush=True)
-        for unit in sorted(set(re.findall(r"^error \S+: ([A-Z]\w+/[^\s:]+)", str(wrong), re.M))):
-            subprocess.run("%s logs --name %s | tail -n 60" % (BOOTWRIGHT, unit), shell=True)
+        for unit, cluster in sorted(set(re.findall(r"^error \S+: ([A-Z]\w+/[^\s:]+)(?: on \w+/([^\s:]+))?", str(wrong), re.M))):
+            subprocess.run("%s logs --name %s | tail -n 60" % (BOOTWRIGHT, unit + ("@" + cluster if cluster else "")), shell=True)
         code = 1
     except Exception:
         traceback.print_exc()

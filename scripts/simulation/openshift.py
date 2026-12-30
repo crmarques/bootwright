@@ -12,6 +12,10 @@ import yaml
 
 import box
 import outside
+import products  # noqa: F401  Its rules
+import virtual  # noqa: F401
+import fleet  # noqa: F401
+import git  # noqa: F401
 from cluster import Cluster, addresses, debug, execute
 from world import CONTROLLER, End, ceph
 
@@ -21,10 +25,17 @@ RELEASE = "quay.io/openshift-release-dev/ocp-release@sha256:" + "ab" * 32
 KEY = pathlib.Path("/etc/bootwright/keys/openshift.asc")
 # The real client of this computer. Only what a node or a registry must answer goes to the world.
 OC = r"""#!/bin/sh
+value=
 for word; do
+    [ -z "$value" ] || { value=; continue; }
     case $word in
+        --kubeconfig | --namespace | -n) value=follows ;;
         -*) ;;
-        exec | debug | image | port-forward) exec /mnt/world/controller/bin/oc-$word "$@" ;;
+        exec | debug | image) exec /mnt/world/controller/bin/oc-$word "$@" ;;
+        port-forward)
+            port=$(/mnt/world/controller/bin/oc-port-forward "$@") || exit
+            echo "Forwarding from 127.0.0.1:$port -> 6379"
+            exec sleep 600 ;;
         *) break ;;
     esac
 done
@@ -143,7 +154,7 @@ while True:
             say("info", 'Login to the console with user: "kubeadmin", and password: "%s"' % password)
             break
     time.sleep(1)
-write("auth/kubeconfig", "apiVersion: v1\nkind: Config\n" + yaml.safe_dump(login))
+write("auth/kubeconfig", yaml.safe_dump(dict(login, apiVersion="v1", kind="Config")))
 '''
 
 
@@ -268,4 +279,4 @@ def furnish(world, inputs):
     if clusters:
         outside.SITES[SITE] = site(sorted({spec["version"] for spec in clusters}))
     ceph.PROGRAMS.update({"oc-image": image, "oc-debug": debug, "oc-exec": execute})
-    world.give(CONTROLLER, "oc-image", "oc-debug", "oc-exec")
+    world.give(CONTROLLER, "oc-image", "oc-debug", "oc-exec", "oc-port-forward")

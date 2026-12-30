@@ -16,7 +16,7 @@ from machines import PLACES, systemd_run, tidy, words
 from world import End, ceph
 
 # The only real programs of an installed system, and those of the world. So what is not there is missed.
-REAL = ["awk", "bash", "cat", "env", "grep", "mkdir", "mv", "openssl", "python3", "rm", "sed", "sh", "ssh-keygen", "timeout", "wipefs"]
+REAL = ["awk", "bash", "cat", "env", "getent", "grep", "mkdir", "mv", "openssl", "python3", "rm", "sed", "sh", "ssh-keygen", "timeout", "wipefs"]
 PROGRAMS = ["blockdev", "clevis", "cryptsetup", "dnf", "firewall-cmd", "findmnt", "getenforce", "lsblk", "nmstatectl", "passwd", "restorecon",
             "rpm", "ss", "ssh", "sshd", "subscription-manager", "systemctl", "systemd-run", "timedatectl", "tuned-adm", "umount",
             "update-crypto-policies", "useradd"]

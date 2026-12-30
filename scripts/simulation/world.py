@@ -63,8 +63,9 @@ class World(ceph.World):
 
     def wrong(self, text):
         """Something that a stand-in did not expect. The scenario fails at its end."""
-        self.odd.append(text)
-        self.say("ODD: " + text)
+        if text not in self.odd:
+            self.odd.append(text)
+            self.say("ODD: " + text)
 
     def soon(self, seconds, action, *arguments):
         """Something that happens by itself after a while."""
@@ -138,6 +139,14 @@ class World(ceph.World):
                            check=True, capture_output=True)
         return folder / (names[0] + ".key"), folder / (names[0] + ".crt")
 
+    def trusts(self, bundle, address, port):
+        """Whether who has these authorities trusts the certificate that is shown there."""
+        server = self.servers.get((address, port))
+        if not server or not server.cert:
+            return False
+        words = ["openssl", "verify", "-no-CAfile", "-no-CApath", "-partial_chain", "-trusted", "/dev/stdin", server.cert]
+        return subprocess.run(words, input=bundle, text=True, capture_output=True).returncode == 0
+
     def listen(self, address, port, answer, key=None, cert=None):
         """`answer(handler, method, path, body)` gives the status, the headers and the body, or nothing to break off."""
         def guarded(handler, method, path, body):
@@ -153,8 +162,9 @@ class World(ceph.World):
                 super().server_bind()
 
         self.close(address, port)
-        self.servers[address, port] = Server(guarded, key, cert)
-        return self.servers[address, port]
+        server = self.servers[address, port] = Server(guarded, key, cert)
+        server.cert = cert
+        return server
 
     def close(self, address, port):
         server = self.servers.pop((address, port), None)

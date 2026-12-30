@@ -21,8 +21,10 @@ It ends with `Good.`, or with what was wrong, the log of the unit that failed, a
 line `ODD:` for something that a stand-in did not expect. `simulate.py --keep FOLDER`
 also gives you all logs and the files of all machines.
 
-It needs no root, no network and 8 GB of free memory: `unshare`, `ip`, `python3` with
-`yaml`, `openssl`, `ssh`, `git`, `podman`, `mkksiso`, `nmstatectl`, and `oc` or `kubectl`.
+It needs no root, no network, and 4 GB of free memory. Everything takes about 15 minutes.
+These programs must be there: `unshare`, `ip`, `python3` with `yaml`, `openssl`, `ssh`,
+`gpg`, `git`, `podman`, `mkksiso`, `nmstatectl`, `helm`, `kustomize`, and `oc` or
+`kubectl`.
 
 ## How it works
 
@@ -42,7 +44,11 @@ rest of the world. It has the addresses of a machine only while the machine runs
 | `rhel.py` | The installer of RHEL, a host with it, and the Satellite |
 | `storage.py` | Ceph: hosts, pools, gateways, users and buckets as one cluster |
 | `openshift.py` | `openshift-install`, and the machines that start its medium |
-| `cluster.py` | One OpenShift cluster: its API, nodes, operators and workloads |
+| `cluster.py` | One OpenShift cluster: its API, its nodes and its router |
+| `products.py` | What the operators of the add-ons bring, and when each thing is ready |
+| `virtual.py` | OpenShift Virtualization. Its machines become the nodes of another cluster |
+| `fleet.py` | What clusters do with each other: management with backups, security, mesh |
+| `git.py` | GitLab with a real Git behind it, its database and Redis, and Argo CD |
 
 A stand-in is the fake of the tests of its extension wherever there is one, so both learn
 from what a real product did. When a stand-in is wrong, correct it there.
