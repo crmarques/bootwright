@@ -14,10 +14,12 @@ it, because the virtual machines need it before anything else creates it. The ad
 `repeatable`: one binding for each namespace. A second binding with the same namespace
 stops with `safety.foreign`.
 
-A machine can send only from its own MAC address, unless `macSpoofCheck` is `false`.
-With the check, a virtual IP address that moves between machines does not work. Turn it
-off only for machines that need it: such a machine can take over the address of any
-other host of the segment.
+A machine can send only from its own MAC address, unless `macSpoofCheck` is `false`. The
+[check](https://github.com/containernetworking/plugins/blob/main/pkg/link/spoofcheck.go)
+looks at nothing else. So a virtual IP address works with it when each machine announces it
+with its own MAC address, as `keepalived` does by default. One with a MAC address of its
+own (VRRP) needs `false`. Turn the check off only for such machines: they can then take
+over the MAC address of any other host of the segment.
 
 ## What must exist before
 
@@ -72,4 +74,4 @@ This package never ran on a cluster. Only a fake API and a render have shown it.
   nodes with the bridge. That a node shows this resource in `status.allocatable` follows
   from it, but nobody looked at a real node. When the step `offered` finds no bridge at
   all, compare with the command above.
-- `cnv-bridge` with `macspoofchk`, and that `false` lets a virtual IP address work
+- `cnv-bridge` with `macspoofchk`, and a virtual IP address with and without it

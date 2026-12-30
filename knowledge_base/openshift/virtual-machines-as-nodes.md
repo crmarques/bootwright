@@ -67,8 +67,10 @@
 
 - `masquerade` hides every guest behind one address. It cannot carry node addresses,
   virtual IPs or the first member of the install.
-- A guest also holds virtual IPs. A `cnv-bridge` with `macspoofchk: true` blocks them. A
-  `Localnet` network with `ipam.mode: Disabled` checks only the MAC ([secondary
+- A guest also holds virtual IPs. A `cnv-bridge` with `macspoofchk: true` compares only the
+  sending MAC ([source](https://github.com/containernetworking/plugins/blob/main/pkg/link/spoofcheck.go)),
+  so it blocks only a virtual IP that has a MAC of its own. A `Localnet` network with
+  `ipam.mode: Disabled` checks only the MAC, too ([secondary
   networks](secondary-networks.md)).
 - KubeMacPool can report a declared MAC as outside of its range. That is only a note.
 
