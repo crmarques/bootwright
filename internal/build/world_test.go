@@ -82,6 +82,7 @@ type report struct {
 	Notes    fail.List
 	Error    string // of the whole command
 	Code     string
+	Next     string // of its first problem
 }
 
 // open gives the builder of a command, and what ends it.
@@ -126,7 +127,7 @@ func (c core) open(command string) (*Builder, func(), error) {
 // run is one command as the CLI does it. Without units, it takes all.
 func (c core) run(ctx context.Context, command string, units ...string) (r report) {
 	stop := func(err error) report {
-		r.Error, r.Code = err.Error(), fail.Code(err)
+		r.Error, r.Code, r.Next = err.Error(), fail.Code(err), fail.All(err)[0].Next
 		return r
 	}
 	var mu sync.Mutex

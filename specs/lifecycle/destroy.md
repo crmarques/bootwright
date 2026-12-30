@@ -91,7 +91,8 @@ again](build.md#connecting-again).
 - **DESTROY-90** `destroy` MUST refuse a machine that is a member of a cluster which stays
   (`destroy.member`): only the tools of the cluster can take a member out without harm.
   `forget` takes it. It MUST also refuse a cluster while it is a member of a group with a
-  workload that stays.
+  workload that stays. One that was built anew since the workload was last connected to it,
+  and is not `done`, has nothing of the workload, and can go.
 
 ## Diagnostics
 

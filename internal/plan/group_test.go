@@ -284,6 +284,15 @@ func TestWhatDestroyTakesOfAGroup(t *testing.T) {
 	if _, err := remove([]string{first}, second); !strings.Contains(fmt.Sprint(err), "it is a member of ClusterGroup/pair, and "+moving+" stays") || !strings.Contains(fail.All(err)[0].Next, "`primaryRef`") {
 		t.Errorf("nobody says how the cluster leaves the group: %v", err)
 	}
+	// The other member was lost and is built anew. As long as that is not finished, it has nothing of the workload.
+	saved := records[second]
+	change(records, second, func(r *Record) { r.Done = false })
+	refused("destroy.member", []string{first}, second)
+	change(records, second, func(r *Record) { r.Made = "anew" })
+	goes([]string{first}, []string{second, "Machine/west-01"}, second, "")
+	change(records, second, func(r *Record) { r.Done = true }) // the next `apply` connects it, or did it and was cut
+	refused("destroy.member", []string{first}, second)
+	records[second] = saved
 	refused("destroy.in-git", []string{first}, moving)
 	goes([]string{first}, []string{moving, engine + hub}, moving, "", engine+hub)
 	// It is on another member than the record says.

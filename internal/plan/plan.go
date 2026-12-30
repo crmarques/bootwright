@@ -123,6 +123,7 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 			locked = append(locked, lock(&Unit{ID: id, Input: m.Input(o)}, records[id], records, old)...)
 		}
 	}
+	together(locked, records)
 	p.extend(m, records)
 	return p, locked.Err()
 }
@@ -251,14 +252,13 @@ func lock(u *Unit, r Record, records map[string]Record, old Old) fail.List {
 	}
 	e := fail.New("build.locked", "it stands, and its input is not the one that it was built from any more")
 	e.Object = u.ID
-	again := func(units string) string {
-		return "run `bootwright destroy --name " + units + "`, then `bootwright apply`."
-	}
 	e.Next = "Take the old values back. Or change the real thing with the tools of its vendor and run `bootwright capture`. " +
-		"Only when nobody needs it and its data, " + again(input.Short(u.ID))
-	if cluster := unfinished(records, u.ID); cluster != "" {
-		e.Next = "Take the old values back. Or, only when nobody needs its cluster, which Bootwright did not see finished, build both anew: " +
-			again(input.Short(cluster)+","+input.Short(u.ID))
+		"Only when nobody needs it and its data, " + anew(input.Short(u.ID))
+	if r.Offered && !r.HandedOver { // `destroy` refuses it (DESTROY-84)
+		e.Next = "Take the old values back. Then run `bootwright apply`: the engine of its cluster was not finished, and can have this add-on already. " +
+			"After that, make the change in Git, or move a workload with the tools of its vendor. " +
+			"When this `apply` cannot end with the old values, change them in Git first, run `bootwright capture`, then `bootwright apply`. " +
+			"When its cluster is lost, run `bootwright forget` for this cluster instead."
 	}
 	before, err := old(r.Commit)
 	if err != nil {
@@ -269,6 +269,29 @@ func lock(u *Unit, r Record, records map[string]Record, old Old) fail.List {
 		return nil
 	}
 	return fail.List{e}
+}
+
+func anew(units string) string {
+	return "run `bootwright destroy --name " + units + "`, then `bootwright apply`."
+}
+
+// together names all locked machines of a cluster that is not finished in one command: they only go with the cluster.
+func together(locked fail.List, records map[string]Record) {
+	members := map[string]fail.List{}
+	for _, e := range locked {
+		if cluster := unfinished(records, e.Object); cluster != "" && e.Code == "build.locked" {
+			members[cluster] = append(members[cluster], e)
+		}
+	}
+	for cluster, all := range members {
+		units := input.Short(cluster)
+		for _, e := range all {
+			units += "," + input.Short(e.Object)
+		}
+		for _, e := range all {
+			e.Next = "Take the old values back. Or, only when nobody needs its cluster, which Bootwright did not see finished, build them anew: " + anew(units)
+		}
+	}
 }
 
 // unfinished gives the cluster of which a machine is a member, when its record is not finished. Else it gives nothing.

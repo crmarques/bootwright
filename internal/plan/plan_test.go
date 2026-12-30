@@ -402,11 +402,16 @@ func TestTheLockSaysHowToGoOn(t *testing.T) {
 	change(records, "KubernetesCluster/west", func(r *Record) { r.Done = false })
 	for _, removing := range []bool{false, true} {
 		change(records, "KubernetesCluster/west", func(r *Record) { r.Removing = removing })
-		says(fmt.Sprint("a cluster that is not finished, removing: ", removing), "only when nobody needs its cluster, which Bootwright did not see finished, build both anew: "+
+		says(fmt.Sprint("a cluster that is not finished, removing: ", removing), "only when nobody needs its cluster, which Bootwright did not see finished, build them anew: "+
 			"run `bootwright destroy --name KubernetesCluster/west,Machine/west-01`, then `bootwright apply`.", usual)
 	}
 	if _, err := Remove(records, []string{"KubernetesCluster/west", "Machine/west-01"}, old, nil); err != nil {
 		t.Errorf("the way that the message names is refused: %v", err)
+	}
+	_, err := Make(platform(t, [3]string{"machines/west-01.yaml", "address: 192.0.2.22", "address: 192.0.2.24"},
+		[3]string{"machines/west-02.yaml", "address: 192.0.2.23", "address: 192.0.2.25"}), records, old)
+	if all := fail.All(err); len(all) != 2 || !strings.Contains(all[0].Next, " KubernetesCluster/west,Machine/west-01,Machine/west-02`") || all[0].Next != all[1].Next {
+		t.Errorf("two members of one cluster: %v", all)
 	}
 	// What only serves the cluster can serve others too.
 	m, changed = platform(t, [3]string{"services/media.yaml", "port: 8443", "port: 9443"}), "ArtifactServer/media"
@@ -414,6 +419,12 @@ func TestTheLockSaysHowToGoOn(t *testing.T) {
 	m, changed = platform(t, [3]string{"machines/west-01.yaml", "address: 192.0.2.22", "address: 192.0.2.24"}), "Machine/west-01"
 	delete(records, "KubernetesCluster/west") // forgotten: nobody knows what is on it
 	says("a forgotten cluster", usual, anew)
+
+	// The first hand-over was cut. So `destroy` refuses the add-on.
+	records, old = built(t, platform(t))
+	m, changed = platform(t, [3]string{"addons/consumer.yaml", "repositoryRef: shared", "repositoryRef: base"}), "AddonBinding/consumer"+west
+	change(records, changed, func(r *Record) { r.HandedOver, r.Offered = false, true })
+	says("an engine that was not finished", "Then run `bootwright apply`: the engine of its cluster was not finished", "destroy")
 }
 
 // Proves: BUILD-6, BUILD-7, BUILD-8

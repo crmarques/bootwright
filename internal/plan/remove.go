@@ -195,7 +195,7 @@ func (g *going) leaves(u *Unit) (problems fail.List) {
 		members = place(g.models[u.ID], u.Object, u.Target)
 	}
 	for _, member := range members {
-		if g.all[member] == nil {
+		if g.all[member] == nil || workload(u) && g.fresh(u.ID, member) {
 			continue
 		}
 		e := fail.New("destroy.member", "it is a member of %s, which stays", u.ID)
@@ -210,6 +210,12 @@ func (g *going) leaves(u *Unit) (problems fail.List) {
 		problems = append(problems, e)
 	}
 	return problems
+}
+
+// fresh says that a member of a group was built anew since the workload was last connected to it, and is not finished. So it
+// has nothing of the workload.
+func (g *going) fresh(workload, member string) bool {
+	return !g.records[member].Done && g.records[workload].Uses[member] != g.records[member].Made
 }
 
 // place names what a thing stands in directly, as the table "What a removal takes" of destroy.md. Something on its own has

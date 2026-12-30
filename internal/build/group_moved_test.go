@@ -566,6 +566,31 @@ func TestAMemberIsDestroyedAfterTheHandOver(t *testing.T) {
 	}
 }
 
+// A member is lost, and its next build fails. A person then corrects its machines. The command that the refusal names takes the
+// cluster and these machines, and leaves the workload, which was never on the new cluster.
+//
+// Proves: BUILD-6, DESTROY-90, GROUPS-10
+func TestAMemberFailsAfterItsLoss(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build()
+	before := w.record(moving)
+	w.lose("west")
+	w.disturb(rule{Unit: west, Operation: "create", At: "begin", Do: "fail"})
+	w.run(t.Context(), "apply")
+	w.disturb()
+	w.grouped(pair, nil, edit{"input-files/machines/west-01.yaml", "192.0.2.22", "192.0.2.24"}, edit{"input-files/machines/west-02.yaml", "192.0.2.23", "192.0.2.25"})
+	r := w.run(t.Context(), "apply")
+	if r.Code != "build.locked" || !strings.Contains(r.Next, "`bootwright destroy --name KubernetesCluster/west,Machine/west-01,Machine/west-02`") {
+		t.Fatalf("it ends with %s, and says %q", r.Error, r.Next)
+	}
+	w.removed(west, "Machine/west-01", "Machine/west-02")
+	w.moved(before, "hub")
+	w.build()
+	w.inGit("hub", "west")
+}
+
 // Only Git has an application in the folder of the group, from a repository that no workload uses. Every member can read it, so
 // that the root can move. No other folder may have an application of this name.
 //

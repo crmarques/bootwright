@@ -85,8 +85,10 @@ A unit waits for the units that it needs. A need comes only from this table.
   effect. The message names each field with both values and the three ways on:
   take the value back, change the real thing and run `capture`, or `destroy` the
   object, as a whole command. For a member of a KubernetesCluster whose record is not
-  `done`, the ways are to take the value back, or to `destroy` cluster and member
-  together. A `GitRepository` or `GitOpsEngine` stays locked while Git owns a run that
+  `done`, the ways are to take the value back, or to `destroy` the cluster and all its
+  changed members together. For an add-on that an unfinished engine may already have
+  (DESTROY-84), the way is to take the value back and to finish the hand-over with `apply`,
+  or to `forget` its cluster when that is lost. A `GitRepository` or `GitOpsEngine` stays locked while Git owns a run that
   uses it, also when its last try failed. A [workload](../gitops/groups.md) uses the
   engines of all members.
 - **BUILD-7** The input of a unit MUST be its effective `spec` (with defaults and
@@ -182,7 +184,7 @@ and the new one does not know it.
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `build.circle` | BUILD-3 | Remove one of the named needs from the input. |
-| `build.locked` | BUILD-6 | Choose one of the three ways that the message names. |
+| `build.locked` | BUILD-6 | Choose one of the ways that the message names. |
 | `build.failed` | BUILD-13 | Read the message and `bootwright logs --name <unit>`, fix the cause, and run `apply` again. |
 | `build.waits` | BUILD-9: a unit that it needs is not done. | Handle the named unit first. |
 | `build.undeclared` | BUILD-8 | Declare the object again. Run the named `destroy` only when nobody needs it. |

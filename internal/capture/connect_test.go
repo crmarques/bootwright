@@ -143,6 +143,45 @@ func TestAValueThatTheBindingLacks(t *testing.T) {
 	}
 }
 
+// The first hand-over was cut, and it can never end with the old value. So people change it in Git first, as `build.locked` says.
+//
+// Proves: BUILD-6, BUILD-22, CAPTURE-10
+func TestAnotherValueAfterACutHandOver(t *testing.T) {
+	t.Parallel()
+	const west = "GitOpsEngine/engine on KubernetesCluster/west"
+	w := newWorld(t)
+	w.Input(withCache)
+	w.Commit()
+	w.answers(in{"unit": west, "operation": "activate", "at": "begin", "do": "fail"})
+	if _, err := w.apply(t.Context()); !strings.Contains(everything(err), west) {
+		t.Fatal("the hand-over is not cut:", everything(err))
+	}
+	w.answers()
+	if r := w.records()[cacheOnWest]; !r.Offered || !r.HandedOver.IsZero() {
+		t.Fatalf("the record is %+v", r)
+	}
+	w.edit(cacheFile, `version: "4.20"`, `version: "4.21"`)
+	w.Commit()
+	if _, err := w.apply(t.Context()); !strings.Contains(everything(err), "change them in Git first, run `bootwright capture`, then `bootwright apply`") {
+		t.Error("it does not name this way:", everything(err))
+	}
+
+	w.edit(cacheFile, `version: "4.21"`, `version: "4.20"`)
+	w.Commit()
+	w.upgrade("west", "4.20", "4.21")
+	found, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) {
+		t.Error(got)
+	}
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	if r := w.records()[cacheOnWest]; r.Offered || r.HandedOver.IsZero() {
+		t.Errorf("it is not handed over: %+v", r)
+	}
+	w.has("4.21")
+}
+
 // Without an end, a value that `capture` only lists would refuse the run for ever.
 //
 // Proves: GIT-89, CAPTURE-10

@@ -529,6 +529,42 @@ func TestThePrimaryChanges(t *testing.T) {
 	}
 }
 
+// The first hand-over of a workload is cut, and then `primaryRef` changes. The old value finishes it. When the old primary is
+// lost, `forget` of that cluster is enough, and the workload is built on the new one.
+//
+// Proves: GROUPS-6, GROUPS-10, BUILD-6, DESTROY-84
+func TestThePrimaryChangesAfterACutHandOver(t *testing.T) {
+	t.Parallel()
+	for _, lost := range []bool{false, true} {
+		t.Run(fmt.Sprint("lost: ", lost), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.grouped(ofWest, nil)
+			w.disturb(rule{Unit: engineOnWest, Operation: "activate", At: "begin", Do: "fail"})
+			w.run(t.Context(), "apply")
+			w.disturb()
+			if r := w.record(moving); !r.Offered || !r.HandedOver.IsZero() {
+				t.Fatalf("the record is %+v", r)
+			}
+			w.grouped(pair, nil)
+			if r := w.run(t.Context(), "apply"); r.Code != "build.locked" || !strings.Contains(r.Next, "Then run `bootwright apply`: the engine of its cluster was not finished") ||
+				!strings.Contains(r.Next, "`bootwright forget` for this cluster") {
+				t.Errorf("it ends with %s, and says %q", r.Error, r.Next)
+			}
+			w.refused("destroy.in-git", "destroy", moving)
+			if lost {
+				w.lose("west")
+				w.build()
+				w.inGit("hub", "west")
+				return
+			}
+			w.grouped(ofWest, nil)
+			w.build()
+			w.inGit("west", "hub")
+		})
+	}
+}
+
 // An add-on on each member gives a workload what it takes. The first try finds two secret values, and then two plain ones.
 //
 // Proves: GROUPS-5, GROUPS-7, CONTEXT-21
