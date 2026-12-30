@@ -147,6 +147,33 @@ func TestAValueThatTheBindingLacks(t *testing.T) {
 	}
 }
 
+// `destroy` was cut before it removed the add-on, and people had changed a value in Git. `apply` builds it again, with theirs.
+//
+// Proves: CAPTURE-10, DESTROY-89, GIT-89
+func TestAnotherValueAfterACutDestroy(t *testing.T) {
+	t.Parallel()
+	w := needsStorage(t)
+	w.upgrade("west", "4.20", "4.21")
+	r := w.records()[cacheOnWest]
+	r.State, r.Destroying = store.Working, true
+	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	if _, err := w.apply(t.Context()); !strings.Contains(everything(err), "(git.behind)\n\nRun `bootwright capture`, then") {
+		t.Fatal(everything(err))
+	}
+	found, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	if got := changed(found); !slices.Equal(got, []string{cacheOnWest + ` spec.inputs.version="4.21"`}) {
+		t.Error(got)
+	}
+	w.wantLeft(found, "removing "+cacheOnWest)
+	_, err = w.apply(t.Context())
+	w.Must(err)
+	if r := w.records()[cacheOnWest]; r.State != store.Done || r.Destroying {
+		t.Errorf("the record is %+v", r)
+	}
+	w.has("4.21")
+}
+
 // The first hand-over was cut, and it can never end with the old value. So people change it in Git first, as `build.locked` says.
 //
 // Proves: BUILD-6, BUILD-22, CAPTURE-10

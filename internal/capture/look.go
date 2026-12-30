@@ -116,7 +116,7 @@ const (
 	Incomplete = "incomplete" // it is there, but not as it was built
 	Disputed   = "disputed"   // several units have one value in the input, and did not all give the same real one
 	NotBuilt   = "notBuilt"   // it was never finished, so there is nothing to read
-	Removing   = "removing"   // `destroy` has begun with it, so there is nothing to compare (DESTROY-89)
+	Removing   = "removing"   // `destroy` has begun with it, so nothing on the platform is compared (DESTROY-89)
 	NotGiven   = "notGiven"   // Git has another value than the target or another add-on gives, and no binding can say it
 	Unreadable = "unreadable" // Git has something that is no value of an add-on
 )
@@ -271,7 +271,7 @@ func (l *look) read(ctx context.Context) error {
 	})
 	var wrong fail.List
 	for _, u := range l.units {
-		if u.asked = *u.Unit; u.Run != nil && !u.record.Destroying {
+		if u.asked = *u.Unit; u.Run != nil {
 			wrong = append(wrong, l.fromGit(u)...)
 		}
 	}

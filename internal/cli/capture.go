@@ -99,7 +99,7 @@ func writeFound(w io.Writer, f *capture.Found) {
 		fmt.Fprintf(w, "\nNever built to the end, so not compared with the platform: %s\n", strings.Join(never, ", "))
 	}
 	if begun := apart[capture.Removing]; len(begun) > 0 {
-		fmt.Fprintf(w, "\n`destroy` has begun with these, so they are not compared: %s\nRun `bootwright destroy --name %s` to go on with the removal, or `bootwright apply` to build them again.\n",
+		fmt.Fprintf(w, "\n`destroy` has begun with these, so they are not compared with the platform: %s\nRun `bootwright destroy --name %s` to go on with the removal, or `bootwright apply` to build them again.\n",
 			strings.Join(begun, ", "), strings.Join(begun, ","))
 	}
 	if !f.Differs() && len(f.NoAnswer) == 0 {

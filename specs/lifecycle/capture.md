@@ -47,7 +47,7 @@ is a state that is `captured`: true, but never built.
   record, and whether the platform proves it. With `--check` it writes nothing. It
   ends with exit code 1 when something gave no answer, else with 3 when something
   differs. A unit that was never built, or that `destroy` has begun with (DESTROY-89), is
-  named and not compared, and no sentence says that it is as declared.
+  named and not compared with the platform, and no sentence says that it is as declared.
 - **CAPTURE-6** After the OK, `capture` MUST commit exactly these changes on the
   checked out branch, as the account of the operator, and mark the commit. It
   refuses to start with uncommitted changes (`input.uncommitted`).
@@ -69,8 +69,8 @@ is a state that is `captured`: true, but never built.
   value and do not have the new one, this target gets it in an override. A value that the
   binding does not give, such as a fact or an output of another add-on, one that is gone
   in Git, one that two steps have with different contents, and one that cannot be read
-  are only listed. A run that was never finished is compared with Git too, because a
-  build after a loss needs these values.
+  are only listed. A run that was never finished, or that `destroy` has begun with, is
+  compared with Git too, because the next build needs these values.
 
 A captured state is proved by building it: on spare machines with
 [`import --rebuild`](context.md#export-and-import), or [after a loss](copies.md).

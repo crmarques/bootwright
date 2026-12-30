@@ -361,7 +361,7 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 		"Next: Run `bootwright apply`."); strings.Contains(out, "destroy") {
 		t.Error(out)
 	}
-	if out := p.want("capture --check", 0, "`destroy` has begun with these, so they are not compared: "+begun,
+	if out := p.want("capture --check", 0, "`destroy` has begun with these, so they are not compared with the platform: "+begun,
 		"Run `bootwright destroy --name "+names+"` to go on with the removal, or `bootwright apply` to build them again."); strings.Contains(out, "Never built") {
 		t.Error(out)
 	}
@@ -716,7 +716,7 @@ func TestALookHidesNoLogOfABuild(t *testing.T) {
 		t.Error("the look that failed has no log:", after)
 	}
 	p.interrupt("destroy --name ObjectUser/user --confirm demo", "ObjectUser/user", "remove", "begin")
-	p.want("capture --check", 0, "`destroy` has begun with these, so they are not compared: ObjectUser/user") // no file declares it any more
+	p.want("capture --check", 0, "`destroy` has begun with these, so they are not compared with the platform: ObjectUser/user") // no file declares it any more
 }
 
 // logs gives the folders with logs.
