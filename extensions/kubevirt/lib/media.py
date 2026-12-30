@@ -44,8 +44,9 @@ def definition(call, storage, storage_class, owner):
     return found
 
 
-def token_request(title):
-    return {"apiVersion": TOKENS, "kind": "UploadTokenRequest", "metadata": {"name": title}, "spec": {"pvcName": title}}
+def token_request(call, title):
+    return {"apiVersion": TOKENS, "kind": "UploadTokenRequest", "metadata": {"name": title, "namespace": host.namespace(call)},
+            "spec": {"pvcName": title}}
 
 
 def reference(found):
@@ -105,9 +106,9 @@ def upload(call, cluster, title, file):
 
 
 def token(call, cluster, title):
-    """It opens only this one volume. The answer of the API is not in the log."""
-    path = "/apis/%s/namespaces/%s/uploadtokenrequests" % (TOKENS, host.namespace(call))
-    found = cluster.command(["create", "--raw", path, "-f", "-"], input=json.dumps(token_request(title)))
+    """It opens only this one volume. The answer of the API is not in the log. With `--raw`, the client does not say that it
+    sends JSON, and CDI answers 415."""
+    found = cluster.command(["create", "-f", "-", "-o", "json"], input=json.dumps(token_request(call, title)))
     return json.loads(found)["status"]["token"]
 
 

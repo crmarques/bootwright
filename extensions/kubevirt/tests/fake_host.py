@@ -18,6 +18,7 @@ KINDS = {
                                                        True)],
     CDI: [("datavolumes", "DataVolume", True), ("cdiconfigs", "CDIConfig", False),
           ("storageprofiles", "StorageProfile", False)],
+    "upload.cdi.kubevirt.io/v1beta1": [("uploadtokenrequests", "UploadTokenRequest", True)],
     "storage.k8s.io/v1": [("storageclasses", "StorageClass", False)],
     "k8s.ovn.org/v1": [("clusteruserdefinednetworks", "ClusterUserDefinedNetwork", False)],
     "k8s.cni.cncf.io/v1": [("network-attachment-definitions", "NetworkAttachmentDefinition", True)]}
@@ -66,6 +67,9 @@ class Host(fake_api.Api):
         # Seen on a real cluster: this part of the API gives 406 for JSON alone.
         if "/subresources.kubevirt.io/" in path and "*/*" not in handler.headers["Accept"]:
             return self.status(406, "NotAcceptable")
+        # Seen with CDI 1.65: `create --raw` sends no type, and this part of the API then takes nothing.
+        if path.startswith(TOKENS) and not (handler.headers["Content-Type"] or "").startswith("application/json"):
+            return self.status(415, "UnsupportedMediaType", "415: Unsupported Media Type")
         return super().answer(handler, method, path, body)
 
     def _answer(self, method, path, query, body, content):

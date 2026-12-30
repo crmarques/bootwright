@@ -278,7 +278,7 @@ class Machine(unittest.TestCase):
             self.start()
         # No other program than the client runs.
         self.assertEqual({fake_api.REAL}, set(re.findall(r"^\[.*?\] \$ (\S+)", log.getvalue(), re.MULTILINE)))
-        self.assertIn("uploadtokenrequests", log.getvalue())
+        self.assertIn(" create -f - -o json", log.getvalue())
         self.assertEqual((1, {"hub-1-medium": b"boot image"}), (len(self.host.tokens), self.host.uploaded))
         self.assertNotIn("token-1-of-an-upload", log.getvalue())
         self.assertTrue(self.host.running("hub-1"))

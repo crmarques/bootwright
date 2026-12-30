@@ -146,13 +146,12 @@ phase() {
   [ "$found" = "$1" ] || { echo "The volume of the medium is $found."; return 1; }
 }
 send() { # each try gets a new token, because one is good for 5 minutes
-  local found place
-  place=/apis/%(tokens)s/namespaces/"%(space)s"/uploadtokenrequests
+  local found
   found=$(kube get datavolumes "%(medium)s" --output 'jsonpath={.status.phase}')
   [ "$found" != Succeeded ] || return 0
   kube --namespace openshift-config-managed get configmaps default-ingress-cert \\
     --output 'jsonpath={.data.ca-bundle\\.crt}' > "$FILES/authority" # its certificate can change meanwhile
-  kube create --raw "$place" --filename "$FILES/token.json" > "$FILES/token"
+  kube create --filename "$FILES/token.json" --output json > "$FILES/token"
   jq -r '"header = \\"Authorization: Bearer \\(.status.token)\\""' "$FILES/token" > "$FILES/login"
   curl --config "$FILES/login" --cacert "$FILES/authority" --fail --silent --show-error --request POST \\
     --header 'Content-Type: application/octet-stream' --upload-file "%(file)s" \\
@@ -274,7 +273,7 @@ def runbook(call):
     prefix = call.inputs["prefix"]
     words = {"prefix": prefix, "mark": call.mark, "uid": call.record.get("nativeID"), "login": host.login(call),
              "space": host.namespace(call), "name": machine.name(call), "root": machine.root(call),
-             "medium": machine.medium(call), "tokens": media.TOKENS, "uploads": media.UPLOADS,
+             "medium": machine.medium(call), "uploads": media.UPLOADS,
              "started": machine.STARTED}
     words["request"] = '/apis/subresources.kubevirt.io/v1/namespaces/"%(space)s"/virtualmachines' % words
     found = {"create": create, "start": start, "eject": eject, "power": power, "read": read}[
@@ -337,7 +336,7 @@ def start(call, words):
              "loses": "When this machine started from a medium before, it gets a new and empty root disk. See in the "
                       "console of the host cluster that nobody needs what is on the old one.",
              "files": {"foreign.jq": FOREIGN % title, "out.jq": out, "in.jq": out + IN % (machine.STARTED, title),
-                       "size.jq": SIZE, "token.json": json.dumps(media.token_request(title)),
+                       "size.jq": SIZE, "token.json": json.dumps(media.token_request(call, title)),
                        "volume.json": json.dumps(media.definition(call, "", "", owner), indent=2)}},
             {"title": "Start the virtual machine", "makes": [words["prefix"] + "_STARTED"],
              "about": "Its disk is empty, so it starts from the medium.",
