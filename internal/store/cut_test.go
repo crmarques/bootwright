@@ -15,6 +15,9 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/store/cut"
@@ -385,6 +388,10 @@ func TestTwoProcesses(t *testing.T) {
 	if command, _ := c.Running(); command != "" {
 		t.Fatal(command)
 	}
+	// A program that the killed one was just starting keeps its lock for a moment.
+	late := must[*os.File](t)(os.Open(c.path("lock")))
+	ok(t, unix.Flock(int(late.Fd()), unix.LOCK_EX))
+	time.AfterFunc(400*time.Millisecond, func() { late.Close() })
 	w := must[*Writer](t)(c.Lock("destroy"))
 	_, err = c.Lock("apply")
 	wantCode(t, err, "context.busy", "`bootwright destroy`")

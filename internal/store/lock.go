@@ -106,13 +106,15 @@ func lockFolder(dir, command string) (*os.File, error) {
 		if !errors.Is(err, unix.EWOULDBLOCK) {
 			return nil, err
 		}
-		// The other command has just begun, or is just ending. Or it is only Running, and h is of a killed one.
-		if try == 0 || h == nil && try < 20 {
+		// The other command has just begun, or is just ending. Or h is of one that was killed, and it is only Running, or a
+		// program that the killed one was just starting: this has the lock too, until it runs.
+		gone := h == nil || errors.Is(unix.Kill(h.PID, 0), unix.ESRCH)
+		if try == 0 || gone && try < 100 {
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
 		e := fail.New("context.busy", "another command works on the context %s", filepath.Base(dir))
-		if h != nil {
+		if !gone {
 			e = fail.New("context.busy", "`bootwright %s` (process %d) works on the context %s since %s", h.Command, h.PID, filepath.Base(dir), h.Started.Format(time.RFC3339))
 		}
 		e.Next = "Wait for its end, then run the command again."
