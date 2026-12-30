@@ -51,6 +51,22 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
   ones](https://www.ibm.com/docs/SSFETU_2.14.0/odf/openshift-workloads/unsupported_features_in_metro-dr.html).
 - With an external Ceph, IBM protects only applications that ACM placed, and [no discovered
   ones](https://www.ibm.com/docs/SSFETU_2.14.0/odf/openshift-workloads/create_sample_application_for_testing_disaster_recovery_solution_mdr.html).
+- **The user of a pod is another one on the other cluster.** OpenShift gives each namespace a
+  range of user numbers, a group and an SELinux level, and pods without a number of their own
+  take the first of the range. The same namespace has another range on each cluster. After a
+  move, the files on the volume belong to a user that the pod is not, and PostgreSQL, for
+  example, does not start. This is true for every workload with a volume. Two ways out, both
+  before the first start:
+
+  | Way | How |
+  | --- | --- |
+  | A fixed number in the pod | `runAsUser`, `runAsGroup` and `fsGroup` in the workload. The SCC `restricted-v2` refuses a number outside of the range, so its account needs `nonroot-v2`, from an administrator. The add-on [gitlab](../../addons/gitlab/README.md) does it. |
+  | The same range on both clusters | The three annotations `openshift.io/sa.scc.uid-range`, `openshift.io/sa.scc.supplemental-groups` and `openshift.io/sa.scc.mcs` in the namespace, from Git, when it is created. OpenShift then leaves the namespace alone. Give all three: it adds none that is missing. Take a range outside of 1000000000 to 1999999999, which it gives to nobody. |
+
+  Red Hat describes the trap for a restore on another cluster, and says to [make sure of the
+  range](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/administer-oadp_cluster_to_cluster_uid_and_gid_ranges).
+  With another SELinux level, the first start sets the label of every file again. That works
+  by itself, and takes long with many files.
 - `spec.cidrs` of both `DRCluster` objects must hold the address of **every** client of
   the storage, also of control plane nodes that run pods. Else the fencing misses one.
 - The `Placement` needs the annotation
@@ -95,7 +111,7 @@ Example: site 1 had the active hub and the Git server. This order was never run.
 | 1 | Cut the machines of site 1 off by hand: turn them off through their hardware controllers, or block their addresses at the storage. | The fence of the product needs a hub that works. A site that is only cut off from you may still write. |
 | 2 | Restore the last backup on the passive hub, with the clusters that it manages, as the vendor says. Wait until it reports the member that is left as available, and join it [by hand](../../addons/acm-member/README.md#join-again-by-hand) when it stays `Pending Import`. From then on, the protection of its volumes must be on this hub [within one hour](#traps). | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
 | 3 | Fence the lost member with the product, and see that it says so. | Else two members could write one volume. |
-| 4 | Fail the Git server over first. When its volumes are on the new member, apply its content once from the copy on the controller. | The engine there cannot read Git before the Git server runs. |
+| 4 | Fail the Git server over first. When its volumes are on the new member, apply its content once from the copy on the controller ([GitLab by hand](../../addons/gitlab/README.md#move-it-to-the-other-member)). | The engine there cannot read Git before the Git server runs. |
 | | Then fail the other workloads over. | Their engines read Git again. |
 | 5 | See that its name leads to the new place. A shared address of a load balancer does this by itself. | A name in DNS can still lead to site 1. |
 | 6 | See that the new active hub makes backups. Its schedule comes with the content of the group, when Git is back. | The next loss needs one. |
