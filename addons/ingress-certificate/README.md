@@ -7,8 +7,13 @@ Then another cluster can use a server on this one without a change of its trust.
 
 | Step | Does |
 | --- | --- |
-| `credentials` | The certificate as the Secret `apps-certificate` in `openshift-ingress` |
-| `use` | Proves that the certificate is for this cluster, fits its key and has an authority that the cluster trusts. Then it names the Secret in `spec.defaultCertificate` of the ingress controller `default`, and waits until each pod has it and a name of the applications shows it (CLUSTER-ADDONS-65). |
+| `check` | Proves that the certificate is for this cluster, fits its key and leads to a root that the cluster trusts. It changes nothing on the cluster. |
+| `credentials` | The certificate, the authorities between and the root, in this order, as the Secret `apps-certificate` in `openshift-ingress` |
+| `use` | Names the Secret in `spec.defaultCertificate` of the ingress controller `default`, and waits until each pod has it and a name of the applications shows it (CLUSTER-ADDONS-65). |
+
+OpenShift gives this file to its own parts and to every pod as the trust for the ingress. So
+the root must be in it, as the vendor says. What the input lacks, the add-on takes from the
+trust of the cluster.
 
 Nothing of it goes to Git. The controller belongs to the cluster, and the program changes only
 this one field.
@@ -16,9 +21,8 @@ this one field.
 ## What must exist before
 
 - The certificate, with the name `*.apps.<cluster>.<base domain>`. A Secret with `generate` can
-  make it. When you give one, put its chain behind it, with the root at the end, as the vendor
-  says.
-- Its authority in `trustBundleRefs` of this cluster, and of each cluster that uses its
+  make it. When you give one, put the authorities between it and its root behind it.
+- Its root in `trustBundleRefs` of this cluster, and of each cluster that uses its
   applications. They get it at their installation. So this must be there before.
 - The controller of Bootwright reaches port 443 of the applications, and `*.apps` of the
   cluster stands in DNS.
@@ -44,7 +48,7 @@ A person who gave a program the old authority of the ingress must give it the ne
 | Task | How |
 | --- | --- |
 | Start | The operator of the cluster keeps it running. |
-| Renew | Before the end date: `oc set data secret/apps-certificate -n openshift-ingress --from-file=tls.crt=<file> --from-file=tls.key=<file>`. The pods take it without a new start. The label stays. |
+| Renew | Before the end date. Put the new certificate, the authorities between and the root into one file, in this order: `cat new.crt root.crt > chain.crt`. The root is the last certificate of the file that is there: `oc get secret apps-certificate -n openshift-ingress -o jsonpath='{.data.tls\.crt}' \| base64 -d`. Then `oc set data secret/apps-certificate -n openshift-ingress --from-file=tls.crt=chain.crt --from-file=tls.key=new.key`. The pods take it without a new start, and the label stays. |
 | Upgrade | Nothing. It goes with the cluster. |
 | Another authority | First every cluster that uses the applications must trust it. |
 | Restore | The Secret from your own copy, then the field again: `oc patch ingresscontroller/default -n openshift-ingress-operator --type merge -p '{"spec":{"defaultCertificate":{"name":"apps-certificate"}}}'` |
@@ -66,8 +70,3 @@ add-on changes nothing (`safety.foreign`).
 This never ran on OpenShift, only against a fake API and a fake router. Read in the sources of
 the ingress operator of 4.22: the field, the names of its pods, and that it makes its own
 certificate again when the field goes. How long logins fail was not measured.
-
-A Secret with `generate` holds the certificate without its root. OpenShift gives this file to
-its own parts as the trust for the ingress. They then trust just this one certificate, and must
-read it again after a renewal. Bootwright's client was tried with that, and the parts of
-OpenShift were not.

@@ -21,9 +21,20 @@ spec:
           `trustBundleRefs` of the cluster has its authority.
 
   flow:
+    # It changes nothing. OpenShift gives the file of the ingress to every pod as the trust
+    # for the ingress, so the output has the authorities too, up to the root.
+    - name: check
+      program:
+        path: check-certificate.py
+
+        outputs:
+          - name: certificate
+            type: tlsCertificate
+
     - name: credentials
       secrets:
-        - input: tls
+        - step: check
+          output: certificate
           namespace: openshift-ingress
           name: apps-certificate
 

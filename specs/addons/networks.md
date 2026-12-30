@@ -122,13 +122,15 @@ needs.
 
 ### The certificate of the applications
 
-- **CLUSTER-ADDONS-65** `ingress-certificate` MUST change nothing but
-  `spec.defaultCertificate` of the controller `default`. Before that, it proves that the
-  certificate is for the domain of the applications, fits its key and has an authority that
-  the cluster trusts (`trust.tls-verification-failed`), and that the field names no
-  certificate of others (`safety.foreign`). It is done when every pod of the controller has
-  the certificate and a name of this domain shows it. The removal takes the field away and
-  leaves the controller.
+- **CLUSTER-ADDONS-65** Before `ingress-certificate` writes anything, it MUST prove that the
+  certificate is for the domain of the applications, fits its key, and leads to a root that
+  the cluster trusts (`trust.tls-verification-failed`). Its Secret MUST hold the certificate,
+  every authority between and this root at the end, in this order: OpenShift gives them to
+  every pod as the trust for the ingress. What the input lacks comes from the trust of the
+  cluster. Beside the Secret, it changes nothing but `spec.defaultCertificate` of the
+  controller `default`, and only while this names no certificate of others
+  (`safety.foreign`). It is done when every pod of the controller has the certificate and a
+  name of this domain shows it. The removal takes the field away and leaves the controller.
 
 ## Kinds
 

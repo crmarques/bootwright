@@ -1,12 +1,15 @@
-"""The default controller gets the certificate and gives it back, with the real client, a fake API and a router on this computer.
+"""The certificate is proved and gets its root, and the default controller takes it and gives it back. With the real client and the
+real `openssl`, a fake API and a router on this computer.
 
 Proves: CLUSTER-ADDONS-65, ADDONS-37, ADDONS-44 (ingress-certificate), RUNBOOK-7, RUNBOOK-14.
 """
 
+import os
 import pathlib
 import socket
 import socketserver
 import ssl
+import subprocess
 import sys
 import tempfile
 import threading
@@ -16,19 +19,27 @@ from unittest import mock
 import yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "runtime" / "tests"))
+sys.path[:0] = [str(HERE.parents[2] / "runtime" / "tests"), str(HERE.parent)]
 from fake_cluster import CLIENT, Case  # noqa: E402
 from support import certificate  # noqa: E402
 
-from bootwright import wait  # noqa: E402
+from bootwright import run, wait  # noqa: E402
 from bootwright.call import Failure  # noqa: E402
 from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
-main = program(HERE.parent / "programs/use-certificate.py")
+main, check = (program(HERE.parent / "programs" / name) for name in ("use-certificate.py", "check-certificate.py"))
 
 DOMAIN, UNIT = "apps.west.example.test", "AddonBinding/applications-certificate on KubernetesCluster/west"
 STEPS = yaml.safe_load((HERE.parent / "addon.yaml").read_text())["spec"]["flow"]
 connect = socket.create_connection
+# In place of the core: it keeps the part `tls.crt` of what a page saves.
+SAVE = """#!/bin/sh
+[ "$1" != context ] || exec echo 0123456789abcdef
+while [ "$#" -gt 0 ]; do
+  [ "$1 $2" != "--part tls.crt" ] || cat "$4" > "%s"
+  shift
+done
+"""
 
 
 class Router(socketserver.ThreadingTCPServer):
@@ -59,12 +70,19 @@ class Use(Case):
         super().setUpClass()
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
-        authority = certificate(folder.name, "authority")
-        signed = "-CA", authority[1], "-CAkey", authority[0], "-addext", "basicConstraints=critical,CA:FALSE"
-        cls.trust = pathlib.Path(authority[1]).read_text()
+        root = certificate(folder.name, "root")
+        middle = certificate(folder.name, "middle", "-CA", root[1], "-CAkey", root[0])
+        signed = "-CA", middle[1], "-CAkey", middle[0], "-addext", "basicConstraints=critical,CA:FALSE"
+        cls.root, cls.middle = (pathlib.Path(file).read_text() for _, file in (root, middle))
+        # This computer trusts the root. That must never count.
+        cls.computer = pathlib.Path(folder.name, "computer")
+        cls.computer.mkdir()
+        name = subprocess.run(["openssl", "x509", "-hash", "-noout", "-in", root[1]], check=True, capture_output=True, text=True).stdout.strip()
+        (cls.computer / (name + ".0")).write_text(cls.root)
         cls.pairs = {name: certificate(folder.name, name, *signed) for name in ("*." + DOMAIN, "*.apps.east.example.test", "localhost")}
         cls.pairs["alone"] = certificate(folder.name, "alone." + DOMAIN)
         cls.of_openshift = certificate(folder.name, "openshift")
+        cls.other = pathlib.Path(cls.of_openshift[1]).read_text()  # an authority that signed nothing of ours
 
     def setUp(self):
         super().setUp()
@@ -75,14 +93,17 @@ class Use(Case):
         self.addCleanup(self.router.server_close)
         self.addCleanup(self.router.shutdown)
         self.stuck, self.seen = 0, 4  # so many pods keep what they had, and the state of the pods is about this generation
-        for patch in (  # Each pause is long for the clock and short for us. So what never comes ends after some looks.
+        self.more = self.middle  # what the input has behind the certificate
+        for patch in (mock.patch.dict(os.environ, SSL_CERT_DIR=str(self.computer)),
+                      mock.patch.object(run, "ENVIRONMENT", (*run.ENVIRONMENT, "SSL_CERT_DIR")),
+                      # Each pause is long for the clock and short for us. So what never comes ends after some looks.
                       mock.patch.object(wait, "pause", lambda _: setattr(wait.time, "now", wait.time.now + 15)),
                       mock.patch.object(main, "PORT", self.router.server_address[1]),
                       mock.patch.object(main.socket, "create_connection", lambda place, limit: connect(
                           ("127.0.0.1", place[1]) if place[0].endswith(".example.test") else place, limit))):
             patch.start()
             self.addCleanup(patch.stop)
-        self.trusts(self.trust)
+        self.trusts(self.other + self.root)
         self.controller()
 
     def trusts(self, authority):
@@ -113,16 +134,19 @@ class Use(Case):
                                                                                {"name": "stats", "emptyDir": {}}]}}},
                       "status": {"observedGeneration": self.seen, "replicas": 2, "updatedReplicas": 2 - self.stuck, "availableReplicas": 2}})
 
+    def leaf(self):
+        return pathlib.Path(self.pairs[self.name][1]).read_text()
+
     def secrets(self, key=None):
-        return {"tls": {"tls.crt": pathlib.Path(self.pairs[self.name][1]).read_text(), "tls.key": pathlib.Path(self.pairs[key or self.name][0]).read_text()}}
+        return {"tls": {"tls.crt": self.leaf() + self.more, "tls.key": pathlib.Path(self.pairs[key or self.name][0]).read_text()}}
 
     def call(self, operation="program", limit=0.5, key=None):
         self.api.after = self.watch
         return FakeCall(operation, UNIT, limit=limit, tools={"oc": CLIENT}, secrets=self.secrets(key), inputs={"cluster": {"kubeconfig": self.api.kubeconfig}})
 
-    def refused(self, code, *texts, operation="program", **more):
+    def refused(self, code, *texts, operation="program", of=main, **more):
         with self.assertRaises(Failure) as raised:
-            getattr(main, operation)(self.call(operation, **more))
+            getattr(of, operation)(self.call(operation, **more))
         self.assertEqual(code, raised.exception.code)
         for text in texts:
             self.assertIn(text, raised.exception.message)
@@ -144,13 +168,48 @@ class Use(Case):
         main.remove(self.call("remove", limit=60))
         self.assertEqual(2, len(self.writes()))
 
+    def whole(self):
+        call = self.call(limit=60)
+        check.program(call)
+        self.assertEqual({"certificate"}, set(call.kept))
+        found = {part: pathlib.Path(file).read_text() for part, file in call.kept["certificate"].items()}
+        self.assertEqual(self.secrets()["tls"]["tls.key"], found.pop("tls.key"))
+        return found.pop("tls.crt")
+
+    def cases(self):
+        """What the input has behind the certificate, and whom the cluster trusts. Each one ends in the same file."""
+        for self.more, trust in ((self.middle, self.root), ("", self.root + self.middle), (self.middle + self.root, self.root),
+                                 (self.root, self.middle + self.root), (self.other + self.middle, self.root)):
+            self.trusts(self.other + trust)
+            yield self.leaf() + self.middle + self.root
+
+    def test_the_root_stands_at_the_end(self):
+        for wanted in self.cases():
+            self.assertEqual(wanted, self.whole())
+        self.assertEqual([], self.writes())
+        check.remove(self.call("remove"))
+        self.name, self.more = "alone", ""  # it signed itself, so it is its own root
+        self.domain = "alone." + DOMAIN
+        with mock.patch.object(check.controller, "PROBE", ""):
+            self.trusts(self.leaf())
+            self.controller()
+            self.assertEqual(self.leaf(), self.whole())
+
     def test_a_certificate_that_is_no_good_changes_nothing(self):
-        code = "trust.tls-verification-failed"
-        self.refused(code, "is no good for `*.%s`" % DOMAIN, "does not fit its key", key="localhost")
+        def bad(*texts, **more):
+            self.refused("trust.tls-verification-failed", "is no good for `*.%s`" % DOMAIN, *texts, of=check, **more)
+
+        bad("does not fit its key", key="localhost")
         self.name = "*.apps.east.example.test"
-        self.refused(code, "is no good for `*.%s`" % DOMAIN, "ostname mismatch")
-        self.name = "alone"
-        self.refused(code, "is no good for `*.%s`" % DOMAIN, "self-signed certificate")
+        bad("ostname mismatch")
+        self.name = "*." + DOMAIN
+        self.trusts(self.other)
+        bad("unable to get")
+        self.trusts(self.other + self.middle)  # many clients would not take this for an authority
+        bad("unable to get issuer certificate")
+        self.trusts(self.other)
+        self.more = self.middle + self.root  # nobody declared this root
+        bad("self-signed certificate in certificate chain")
         self.assertEqual([], self.writes())
 
     def test_the_certificate_of_somebody_else_stays(self):
@@ -194,44 +253,74 @@ class Use(Case):
     def test_nothing_there_yet(self):
         self.domain = None
         self.controller()
-        self.refused("addons.not-ready", "has no domain yet")
+        for one in (check, main):
+            self.refused("addons.not-ready", "has no domain yet", of=one)
+        self.domain = DOMAIN
+        self.controller()
+        self.trusts("")
+        self.refused("addons.not-ready", "there is no ConfigMap trusted-ca-bundle yet", of=check)
         self.api.objects.clear()
-        self.refused("addons.not-ready", "has no domain yet")
+        for one in (check, main):
+            self.refused("addons.not-ready", "has no domain yet", of=one)
         main.remove(self.call("remove"))
 
     # --- By hand ---
 
     def follow(self, limit=1200, times=1, key=None):
+        """What failed on the pages of both steps. `kept` is the certificate that the first page saves."""
         self.api.after = self.watch
-        book = Runbook()
-        with mock.patch.object(main, "LIMIT", limit), mock.patch.object(main, "PROBE", ""):
-            book.ask(main.runbook, "program", UNIT, secrets=dict(
-                self.secrets(key), **{"west-kubeconfig": {"kubeconfig": pathlib.Path(self.api.kubeconfig).read_text()}}),
-                inputs={"cluster": {"kubeconfig": "${WEST_KUBECONFIG_FILE}"}})
+        tools = self.folder / "tools"
+        tools.mkdir(exist_ok=True)
+        (tools / "bootwright").write_text(SAVE % (self.folder / "kept"))
+        (tools / "bootwright").chmod(0o755)
+        (self.folder / "kept").unlink(missing_ok=True)
+        book, request = Runbook(programs=tools), {"secrets": dict(
+            self.secrets(key), **{"west-kubeconfig": {"kubeconfig": pathlib.Path(self.api.kubeconfig).read_text()}}),
+            "inputs": {"cluster": {"kubeconfig": "${WEST_KUBECONFIG_FILE}"}}}
+        with mock.patch.object(main, "LIMIT", limit), mock.patch.object(main, "PROBE", ""), mock.patch.object(check.controller, "PROBE", ""):
+            book.ask(check.runbook, "program", UNIT, secret_outputs=("certificate",), **request)
+            book.ask(main.runbook, "program", UNIT, **request)
         book.check_shell(self)
-        return "".join(text for _, text in book.follow(times=times))
+        failed = "".join(text for _, text in book.follow(times=times))
+        self.assertNotIn("PRIVATE", "".join(text for _, text in book.printed))
+        self.kept = (self.folder / "kept").read_text() if (self.folder / "kept").exists() else ""
+        return failed
 
-    def test_by_hand(self):
-        self.assertEqual("%dm" % (main.LIMIT // 60), STEPS[1]["timeout"])
-        self.assertEqual(main.SECRET, STEPS[0]["secrets"][0]["name"])
+    def by_name(self):
         self.name = self.domain = "localhost"  # a page finds its server by name
         self.controller()
+
+    def test_by_hand(self):
+        steps = {one["name"]: one for one in STEPS}
+        self.assertEqual("%dm" % (main.LIMIT // 60), steps["use"]["timeout"])
+        self.assertEqual(main.SECRET, steps["credentials"]["secrets"][0]["name"])
+        self.by_name()
         self.assertEqual("", self.follow(times=2))
         self.assertEqual({"replicas": 2, "defaultCertificate": {"name": "apps-certificate"}}, self.spec())
         self.assertEqual(1, len(self.writes()))
         self.router.pair = self.of_openshift
         self.assertIn("localhost shows another certificate than the declared one", self.follow(0))
 
+    def test_by_hand_the_root_stands_at_the_end(self):
+        self.by_name()
+        for wanted in self.cases():
+            self.assertEqual("", self.follow())
+            self.assertEqual(wanted, self.kept)
+
     def test_by_hand_refused(self):
-        self.name = self.domain = "localhost"
-        self.controller()
-        self.assertIn("The certificate does not fit its key.", self.follow(key="alone"))
+        self.by_name()
+        self.assertIn("The certificate does not fit its key.", self.follow(0, key="alone"))
+        self.assertEqual("", self.kept)
         self.name = "*." + DOMAIN
-        self.assertIn("The certificate is no good for", self.follow())
+        self.assertIn("The certificate is no good for", self.follow(0))
         self.name = "localhost"
-        self.trusts(pathlib.Path(self.of_openshift[1]).read_text())
-        self.assertIn("The certificate is no good for", self.follow())
-        self.trusts(self.trust)
+        for trust in (self.other, self.other + self.middle):
+            self.trusts(trust)
+            self.assertIn("The certificate is no good for", self.follow(0))
+        self.assertEqual("", self.kept)
+
+    def test_by_hand_somebody_else(self):
+        self.by_name()
         self.controller(defaultCertificate={"name": "company"})
         self.assertIn("already has the certificate company", self.follow())
         self.assertEqual([], self.writes())
