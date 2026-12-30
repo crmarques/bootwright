@@ -110,7 +110,8 @@ to move a running machine to another node.
   definition of the machine, and make the running instance the owner of the volume. So
   the host cluster deletes it when this instance ends. It never deletes the volume of a
   running machine, because no node can then take the machine over. When the machine is
-  off, `eject` deletes the volume at once.
+  off, `eject` deletes the volume at once. Before that, it deletes the instance that
+  ended: KubeVirt keeps it until the next start, and its pod holds the volumes.
 - **KUBEVIRT-16** The run strategy MUST become `Always` when the machine is on and the
   medium is out of its definition: at `eject` of a running machine, else at the next
   `power` `on`. With `RerunOnFailure` a guest that ended in order stays off, for example

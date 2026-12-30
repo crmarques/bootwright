@@ -164,9 +164,12 @@ class Follow(unittest.TestCase):
 
     # Proves: KUBEVIRT-15, KUBEVIRT-16
     def test_a_machine_that_is_off(self):
-        """After a system install the machine is off, and its medium goes at once."""
-        record, other = self.done("create", "start", "power off"), self.new_host()
-        self.module(other, "create", "start", "power off", "eject", "power on")
+        """After a system install the machine turned itself off, and its medium goes at once."""
+        record, other = self.done("create", "start"), self.new_host()
+        self.module(other, "create", "start")
+        for host in (self.host, other):
+            host.shuts_down(host.running("hub-1"))
+        self.module(other, "eject", "power on")
         self.follow(self.book("eject", "power on", record=record))
         self.assertEqual(self.state(other), self.state(self.host))
         self.assertIsNone(self.volume("medium"))

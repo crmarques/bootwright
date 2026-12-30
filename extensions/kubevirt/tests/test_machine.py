@@ -289,8 +289,9 @@ class Machine(unittest.TestCase):
     def test_install_of_an_operating_system(self):
         self.do("create")
         self.start()
-        self.host.stop("hub-1", SPACE, {})
+        self.host.shuts_down(self.host.running("hub-1"))
         self.assertEqual("Manual", self.machine["spec"]["runStrategy"])
+        self.assertEqual("off", self.do("read").outputs["power"])
         self.do("eject")
         self.assertIsNone(self.volume("medium"))
         self.assertIsNone(self.host.running("hub-1"))
@@ -298,7 +299,7 @@ class Machine(unittest.TestCase):
             self.do("power", state="on")
             self.assertEqual("Always", self.machine["spec"]["runStrategy"])
             self.assertTrue(self.host.running("hub-1"))
-        self.host.ends(self.host.running("hub-1"))  # its node was shut down in order
+        self.host.shuts_down(self.host.running("hub-1"))  # its node was shut down in order
         self.assertTrue(self.host.running("hub-1"))
         self.do("power", state="off")
         self.do("power", state="off")
@@ -400,8 +401,7 @@ class Machine(unittest.TestCase):
         first = self.volume("root")["metadata"]["uid"]
         self.start()
         self.assertEqual(first, self.volume("root")["metadata"]["uid"])
-        self.do("eject")
-        self.do("power", state="off")
+        self.host.shuts_down(self.host.running("hub-1"))
         self.start()
         self.assertNotEqual(first, self.volume("root")["metadata"]["uid"])
         self.assertEqual("Manual", self.machine["spec"]["runStrategy"])

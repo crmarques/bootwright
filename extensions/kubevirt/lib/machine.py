@@ -15,6 +15,7 @@ UNITS = {"": 1, "k": 10**3, "K": 10**3, "M": 10**6, "G": 10**9, "T": 10**12, "Ki
          "Gi": 2**30, "Ti": 2**40}
 # Seconds.
 POWER, GONE, EVERY = 300, 600, 3
+ENDED = "Succeeded", "Failed"
 
 
 def name(call):
@@ -172,12 +173,23 @@ def instance(cluster, machine):
     """The running instance of a machine, or `None`. One that ended stays there as an object for a while."""
     found = cluster.get(VM, "VirtualMachineInstance", machine["metadata"]["name"],
                         machine["metadata"]["namespace"])
-    if not found or kube.field(found, "status.phase") in ("Succeeded", "Failed"):
+    if not found or kube.field(found, "status.phase") in ENDED:
         return None
-    if machine["metadata"]["uid"] not in [one["uid"] for one in found["metadata"].get("ownerReferences", [])]:
+    if not belongs(found, machine):
         raise Failure("safety.foreign", "The instance `%s` that runs does not belong to our virtual machine."
                       % found["metadata"]["name"])
     return found
+
+
+def belongs(instance, machine):
+    return machine["metadata"]["uid"] in [one["uid"] for one in instance["metadata"].get("ownerReferences", [])]
+
+
+def forget_instance(cluster, machine):
+    """KubeVirt keeps an instance that ended until the next start, and its pod holds the claims of all volumes."""
+    found = cluster.get(VM, "VirtualMachineInstance", machine["metadata"]["name"], machine["metadata"]["namespace"])
+    if kube.field(found, "status.phase") in ENDED and belongs(found, machine):
+        cluster.delete(found, limit=GONE)
 
 
 def cdroms(machine):

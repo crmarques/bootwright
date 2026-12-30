@@ -122,8 +122,17 @@ class Host(fake_api.Api):
             self.make("v1", "PersistentVolumeClaim", one["metadata"]["name"], one["metadata"]["namespace"],
                       annotations=one["metadata"]["annotations"], owner=one, status={"phase": "Bound"})
 
+    def disks(self, instance):
+        names = [one["dataVolume"]["name"] for one in instance["spec"]["volumes"]]
+        return [one for one in self.objects.values() if one["kind"] in ("DataVolume", "PersistentVolumeClaim")
+                and one["metadata"]["name"] in names]
+
     def collect(self, gone):
         """Deletes what belonged to an object that is gone, and notes what a running machine loses."""
+        if gone["kind"] == "VirtualMachineInstance":
+            for one in self.disks(gone):
+                if one["metadata"].pop("finalizers", None) and "deletionTimestamp" in one["metadata"]:
+                    self.drop(one)
         if gone["kind"] == "VirtualMachine" and self.running(gone["metadata"]["name"],
                                                              gone["metadata"]["namespace"]):
             self.accidents.append("a running machine was deleted")
@@ -142,7 +151,8 @@ class Host(fake_api.Api):
                 self.collect(one)
 
     def running(self, name, space=SPACE):
-        return self.find(VM, "VirtualMachineInstance", name, space)
+        found = self.find(VM, "VirtualMachineInstance", name, space)
+        return found if found and found["status"]["phase"] != "Succeeded" else None
 
     def start(self, name, space):
         machine = self.find(VM, "VirtualMachine", name, space)
@@ -154,6 +164,10 @@ class Host(fake_api.Api):
         return {}
 
     def run(self, machine):
+        old = self.find(VM, "VirtualMachineInstance", machine["metadata"]["name"], machine["metadata"]["namespace"])
+        if old:
+            self.drop(old)
+            self.collect(old)
         status = {"phase": "Running"}
         if self.unschedulable:
             status = {"phase": "Scheduling", "conditions": [
@@ -175,8 +189,16 @@ class Host(fake_api.Api):
         self.ends(running)
         return {}
 
+    def shuts_down(self, running):
+        """The guest turns itself off. Seen with KubeVirt 1.8: without `Always`, its instance stays, and the pod of it
+        holds the volumes."""
+        if self.find(VM, "VirtualMachine", running["metadata"]["name"], running["metadata"]["namespace"])["spec"]["runStrategy"] == "Always":
+            return self.ends(running)
+        running["status"]["phase"] = "Succeeded"
+        for one in self.disks(running):
+            one["metadata"]["finalizers"] = ["kubernetes.io/pvc-protection"]
+
     def ends(self, running):
-        """The guest is off, also when it shut itself down."""
         self.drop(running)
         self.collect(running)
         self.control()

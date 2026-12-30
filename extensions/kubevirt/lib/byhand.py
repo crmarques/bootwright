@@ -44,6 +44,10 @@ edit() {
 DROP = """\
 drop() { # deletes the volume of this name with its claim, when they have our mark
   local place found owner uid
+  # An instance that ended stays until the next start, and its pod holds the volumes.
+  uid=$(kube get virtualmachineinstances "%(name)s" --ignore-not-found --output json |
+    jq -r 'select(.status.phase | IN("Succeeded", "Failed")) | .metadata.uid')
+  [ -z "$uid" ] || retry 600 gone apis/kubevirt.io/v1/namespaces/"%(space)s"/virtualmachineinstances "%(name)s" "$uid"
   : > "$FILES/volumes"
   for place in apis/cdi.kubevirt.io/v1beta1/namespaces/"%(space)s"/datavolumes \\
     api/v1/namespaces/"%(space)s"/persistentvolumeclaims; do
@@ -65,7 +69,7 @@ gone() { # The host cluster can make a new volume of this name at once. Only the
   jq -n --arg uid "$3" '{apiVersion: "v1", kind: "DeleteOptions", preconditions: {uid: $uid}}' \\
     > "$FILES/uid.json"
   kube delete --raw "/$1/$2" --filename "$FILES/uid.json"
-  echo "The volume $2 is still there."
+  echo "$2 in ${1##*/} is still there."
   return 1
 }
 """

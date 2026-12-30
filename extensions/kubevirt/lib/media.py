@@ -126,6 +126,8 @@ def take_out(call, cluster, found):
         changes.append({"op": "replace", "path": "/spec/runStrategy", "value": "Always"})
     if changes:
         cluster.patch(found, changes)
+    if not running:
+        machine.forget_instance(cluster, found)
     volume = cluster.get(CDI, "DataVolume", title, host.namespace(call))
     if not host.mine(call, volume):
         return
