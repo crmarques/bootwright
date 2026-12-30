@@ -11,7 +11,7 @@ import fcntl
 import json
 import os
 
-from bootwright import kube, run, unit
+from bootwright import kube, run, ssh, unit
 from bootwright.call import Failure, NoAnswer, write_private
 
 NAMESPACE, CONFIG_MAP = "openshift-storage", "rook-ceph-external-cluster-script-config"
@@ -149,16 +149,32 @@ WITHOUT_GATEWAY = """    "no gateway, because none is declared":
 
 
 def program(call):
-    wanted = dict(declared(call), host=admin(call))
+    wanted, hosts = declared(call), admins(call)
     refuse(problems(call, wanted))
     source = script(kube.Cluster(call, call.inputs["cluster"]["kubeconfig"]))
-    host = call.host(wanted["host"])
+    host = chosen(map(call.host, hosts), wanted["fsid"])
     call.step("Running the script of the operator on %s, after any other export there" % host.name)
     found = host.program(export, {"source": source, "mark": call.mark, "wanted": wanted})
     call.output_secret("details", {"details": checked(found, wanted)})
 
 
 # On the controller, before.
+
+def chosen(hosts, fsid):
+    """The first host that answers and has the login of the Ceph cluster. When none has it, the first that answers says
+    what is wrong."""
+    others, silent = [], []
+    for host in hosts:
+        try:
+            if host.program(has_login, {"fsid": fsid}, timeout=120, reads=True):
+                return host
+            others.append(host)
+        except (ssh.NotConnected, ssh.Lost) as error:
+            silent.append(str(error))
+    if not others:
+        raise NoAnswer(" ".join(silent))
+    return others[0]
+
 
 def declared(call):
     """What the export needs, from the input alone."""
@@ -179,13 +195,13 @@ def declared(call):
                 "realm": config["realm"], "zoneGroup": config["zoneGroup"], "zone": config["zone"]}}
 
 
-def admin(call):
-    """The Machine on which the export runs (DATA-FOUNDATION-18)."""
+def admins(call):
+    """The Machines on which the export can run (DATA-FOUNDATION-18)."""
     name = call.inputs["objects"]["storageCluster"]
-    for node in call.objects[name]["spec"]["nodes"]:
-        if "_admin" in node.get("labels", []):
-            return node["machineRef"]
-    raise Failure(REFUSED, "No host of `%s` has the label `_admin`. No Ceph user was created." % name)
+    found = [node["machineRef"] for node in call.objects[name]["spec"]["nodes"] if "_admin" in node.get("labels", [])]
+    if not found:
+        raise Failure(REFUSED, "No host of `%s` has the label `_admin`. No Ceph user was created." % name)
+    return found
 
 
 def mixed(call, wanted):
@@ -273,7 +289,7 @@ def runbook(call):
         WITH_GATEWAY % json.dumps(bool(wanted["trust"])) if gateway else WITHOUT_GATEWAY)
     return {
         "programs": ["kubectl", "jq"], "outputs": {"details": {"details": "${%s_FILE}" % details}},
-        "variables": [{"name": host[2:-1], "value": admin(call.real), "about": "the first Ceph host with the label `_admin`"}],
+        "variables": [{"name": host[2:-1], "value": admins(call.real)[0], "about": "the first Ceph host with the label `_admin`"}],
         "instructions": [
             {"title": "Mark the Ceph users of this cluster", "run": USERS_BY_HAND % words,
              "about": "The next block makes these users. A user of the same name that belongs to somebody else ends this one."},
@@ -287,6 +303,16 @@ def runbook(call):
 
 
 # On the host of Ceph, as root.
+
+def has_login(fsid):
+    """Whether this host can ask the cluster. One that was installed again has nothing of it, and cephadm takes the key
+    from one that loses the label `_admin`."""
+    try:
+        with open("/etc/ceph/ceph.conf", encoding="utf-8") as stream:
+            return fsid in stream.read() and os.path.exists("/etc/ceph/ceph.client.admin.keyring")
+    except FileNotFoundError:
+        return False
+
 
 def export(source, mark, wanted):
     """Gives the result of the script as it wrote it, or `None`, and in own words what the script complained about."""

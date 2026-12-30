@@ -51,7 +51,10 @@ own users and marks, so the export for one changes nothing of another.
   operator put into the ConfigMap `rook-ceph-external-cluster-script-config`. Script and
   operator must be of one release.
 - **DATA-FOUNDATION-18** The script MUST run in `cephadm shell` with the id of the
-  declared Ceph cluster, on its first host with the label `_admin`.
+  declared Ceph cluster, on one host with the label `_admin`: the first that answers and
+  has the configuration and the key of that cluster, or else the first that answers. So a
+  lost host stops nobody. The program chooses it before, and the script MUST NOT start on
+  another one.
 - **DATA-FOUNDATION-19** Before it creates a user, the program MUST refuse
   (`data-foundation.refused`):
 

@@ -15,13 +15,14 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[2] / "runtime" / "tests"), str(HERE)]
 import fake_ceph  # noqa: E402
 from fake_cluster import CLIENT, Case  # noqa: E402
 
-from bootwright import unit  # noqa: E402
+from bootwright import ssh, unit  # noqa: E402
 from bootwright.call import Failure  # noqa: E402
 from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
@@ -77,7 +78,8 @@ class CephCase(Case):
             names["objectGateway"] = "ObjectGateway/s3"
         if change:
             change(objects)
-        return FakeCall("program", BINDING + cluster, mark=CONTROLLER + BINDING + cluster, limit=120, objects=objects, tools={"oc": CLIENT}, hosts={"store-01": {"local": True}},
+        return FakeCall("program", BINDING + cluster, mark=CONTROLLER + BINDING + cluster, limit=120, objects=objects, tools={"oc": CLIENT},
+                        hosts={name: {"local": True} for name in ("store-01", "store-02")},
                         secrets={"gatewayTrust": {"ca.crt": trust}} if trust else {}, inputs={
                             "values": {"cephxKeyType": key_type} if key_type else {}, "objects": names, "config": {},
                             "target": "KubernetesCluster/" + cluster, "cluster": {"kubeconfig": self.api.kubeconfig}})
@@ -248,6 +250,38 @@ class Export(CephCase):
                 self.refused(code, words, **more)
                 self.untouched()
                 self.host.write(**dict({"refuses": []}, **{name: before[name] for name in state if name in before}))
+
+    def test_the_host_that_can_ask_the_cluster(self):
+        """A lost host does not answer. One that was installed again does, and has no login of the cluster. The script runs
+        on one host only, also when the connection breaks there."""
+        real, away, without, breaks, used = ssh.Host.program, set(), set(), False, []
+
+        def there(host, function, *given, **more):
+            if host.name in away:
+                raise ssh.NotConnected("%s does not answer over SSH." % host.name)
+            if function.__name__ == "has_login":
+                return host.name not in without
+            used.append(host.name)
+            found = real(host, function, *given, **more)
+            if breaks:
+                raise ssh.Lost("The connection to %s broke." % host.name)
+            return found
+        with mock.patch.object(ssh.Host, "program", there):
+            for away, without, name in ((), (), "store-01"), ({"store-01"}, (), "store-02"), ((), {"store-01"}, "store-02"):
+                self.export()
+                self.assertEqual([name], used)
+                used.clear()
+            away = {"store-01", "store-02"}
+            self.refused("safety.unknown", "store-01 does not answer over SSH. store-02 does not answer over SSH.")
+            # None has the login: what Ceph says on the first one that answers counts.
+            away, without = {"store-01"}, {"store-02"}
+            self.host.write(refuses=["mon dump"])
+            self.refused("build.failed", "`ceph mon dump` ended with exit code 1: Error EACCES")
+            self.host.write(refuses=[])
+            used.clear()
+            away, without, breaks = (), (), True
+            self.refused("safety.unknown", "The connection to store-01 broke")
+            self.assertEqual(["store-01"], used)
 
     def test_the_script_of_the_operator_only(self):
         for script in ("", "no base64!", "/w=="):
