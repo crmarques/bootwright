@@ -20,6 +20,7 @@ sys.path.insert(0, str(HERE.parents[2] / "runtime" / "tests"))
 from fake_cluster import CLIENT, Case  # noqa: E402
 from support import certificate  # noqa: E402
 
+from bootwright import wait  # noqa: E402
 from bootwright.call import Failure  # noqa: E402
 from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
@@ -74,7 +75,9 @@ class Use(Case):
         self.addCleanup(self.router.server_close)
         self.addCleanup(self.router.shutdown)
         self.stuck, self.seen = 0, 4  # so many pods keep what they had, and the state of the pods is about this generation
-        for patch in (mock.patch.object(main, "PORT", self.router.server_address[1]),
+        for patch in (  # Each pause is long for the clock and short for us. So what never comes ends after some looks.
+                      mock.patch.object(wait, "pause", lambda _: setattr(wait.time, "now", wait.time.now + 15)),
+                      mock.patch.object(main, "PORT", self.router.server_address[1]),
                       mock.patch.object(main.socket, "create_connection", lambda place, limit: connect(
                           ("127.0.0.1", place[1]) if place[0].endswith(".example.test") else place, limit))):
             patch.start()
