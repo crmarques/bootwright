@@ -14,7 +14,8 @@ repositories, limits and applications at the hand-over. The rules are in
 | Content | Plain YAML, Kustomize and Helm, without a chart from another repository |
 | Limits | `access` of a `GitRepository`: everything, or listed kinds in listed namespaces |
 | Capture | The content of the repositories, not the settings of Argo CD |
-| Not | One Argo CD for several clusters, `ApplicationSet`, hooks and waves, Git over SSH, users and roles of Argo CD |
+| Groups | The root of a `ClusterGroup` on its primary, or one that a hub [places](#a-group-that-a-hub-places) |
+| Not | One Argo CD for several clusters, an `ApplicationSet` of its own, hooks and waves, Git over SSH, users and roles of Argo CD |
 
 ## What it needs
 
@@ -34,9 +35,10 @@ the held Applications. When the root takes an Application over, the label goes a
 Then the annotation `argocd.argoproj.io/tracking-id`, which names the root, shows whose
 it is.
 
-The primary of a `ClusterGroup` has a second root, `root-<group>`, for the add-ons of the
-group. It and its project carry the mark of the group, so that Bootwright knows them on
-another member too.
+The primary of a `ClusterGroup` has a second root, `root-<group>-<cluster>`, for the
+add-ons of the group. It and its project, `root-<group>`, carry the mark of the group, so
+that Bootwright knows them on another member too. By this project it also knows a root that
+a backup brought with the name of the first member.
 
 An object of the content carries the same annotation with the name of its Application.
 Only a CRD never gets it. There the writer `argocd-controller` in its managed fields
@@ -71,6 +73,36 @@ when it has the same content. Name it in `gitOps.existing` of the binding when y
 content may take it over. An object that carries the mark of its Application counts as
 it is now.
 
+## A group that a hub places
+
+An add-on on a hub can bring the root of a group to a member and move it later (the field
+`placesRootOf` of its step). Then this extension writes neither this root nor its project.
+At the hand-over it waits for the root, and compares its fields with those that it would
+give one itself. Until then, Argo CD has no login for the engine files, so a root that
+came early changes nothing.
+
+Each engine file of such a group has the finalizer
+`resources-finalizer.argocd.argoproj.io`. When the hub takes the root off a member, the
+applications and their content go with it, and only then the hub starts them on the other
+member. So never delete one of these applications on a member, or anything that it applied:
+its volumes would go too, and with a hub that protects them, also their copies.
+
+The files of a group that was there before the hub do not have it yet. In a clone of the
+engine repository, this puts it into each file that lacks it:
+
+```shell
+grep -L resources-finalizer.argocd.argoproj.io clusters/<group>/*.yaml |
+  xargs -r sed -i 's/^spec:$/  finalizers:\n    - resources-finalizer.argocd.argoproj.io\n\nspec:/'
+```
+
+And this takes it out again, for the day when the hub lets go of the group:
+
+```shell
+sed -i -e '/^  finalizers:$/d' -e '/^ *- resources-finalizer.argocd.argoproj.io$/d' clusters/<group>/*.yaml
+```
+
+Both fit the files that Bootwright wrote. Read the difference before the commit.
+
 ## Without Bootwright
 
 After the hand-over a change is a commit. `<ns>` is the namespace of Argo CD.
@@ -82,7 +114,7 @@ After the hand-over a change is a commit. `<ns>` is the namespace of Argo CD.
 | Change something by hand for some time | Set `selfHeal: false` in the engine file, in Git. A change of the Application on the cluster is taken back by the root. |
 | Turn the automatic sync off | Remove `automated` from the engine file, in Git |
 | Add an application | A new file in `clusters/<cluster>/` of the engine repository, like the others there, with the same label |
-| Remove an application, keep its objects | Delete the engine file in Git, then `oc delete application <name> -n <ns>` |
+| Remove an application, keep its objects | When its engine file has a finalizer, take that out in Git first, and wait until the Application has none. Delete the engine file in Git, then `oc delete application <name> -n <ns>` |
 | Remove its objects too | Before that, add the finalizer `resources-finalizer.argocd.argoproj.io` to the Application. All its objects go, also volumes. Only a CRD stays: delete it by hand. |
 | Remove a CRD that Git no longer has | By hand. `prune` never deletes one. All objects of its kind go with it. |
 | Give Argo CD a new read login | Change `password` in the Secret `repository-<name>` |
@@ -113,13 +145,14 @@ content repositories already.
 An engine file that you write yourself needs `velero.io/exclude-from-backup: "true"` too,
 also in the folder of a group: there the root brings it to the second hub.
 
-When the first hub comes back after the second one has taken over, it still has the
-root, and would apply the content a second time. So keep it away from the network of the
-other clusters until these are gone, the root first, because it makes the others again:
+This is for a group that no hub places. When the first hub comes back after the second one
+has taken over, it still has the root, and would apply the content a second time. So keep
+it away from the network of the other clusters until these are gone, the root first,
+because it makes the others again:
 
 | Task | How |
 | --- | --- |
-| Delete the root of the group | `oc delete application root-<group> -n <ns>`, then `oc delete appproject root-<group> -n <ns>` |
+| Delete the root of the group | `oc delete application root-<group>-<cluster> -n <ns>`, with the cluster that had it first, then `oc delete appproject root-<group> -n <ns>` |
 | Delete its Applications | One for each file in `clusters/<group>/` of the engine repository: `oc delete application <name> -n <ns>` |
 
 What they applied stays, because no Application has a finalizer: take that away with the

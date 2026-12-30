@@ -1,6 +1,7 @@
 """Argo CD as the engine of one cluster (`specs/extensions/argocd/argocd.md`).
 
-It has a root for the folder of the cluster. On the primary of a group, it has one for the folder of the group too.
+It has a root for the folder of the cluster. On the primary of a group, it has one for the folder of the group too. When
+something else places this one, the engine only waits for it.
 
 `create` gives Argo CD its limits, its logins for the content, and each Application in a held form: it compares at the
 pushed commit and cannot change anything. `compare` reads what Argo CD found. `activate` places the login for the engine
@@ -28,7 +29,8 @@ KINDS = ((API, "AppProject"), ("v1", "Secret"))
 
 
 def validate(call):
-    roots = [ROOT] + ["%s-%s" % (ROOT, one["metadata"]["name"]) for name, one in sorted(call.objects.items()) if name.startswith("ClusterGroup/")]
+    roots = [ROOT] + ["%s-%s" % (applications.limits_name(one["metadata"]["name"]), member) for name, one in sorted(call.objects.items())
+                      if name.startswith("ClusterGroup/") for member in one["spec"]["clusterRefs"]]
     for name, one in sorted(call.objects.items()):
         if name.startswith("GitRepository/"):
             for number, item in enumerate((one["spec"].get("access") or {}).get("kinds") or []):
@@ -61,8 +63,8 @@ def create(call):
     call.step("Places the logins and the limits of Argo CD")
     cluster.apply([applications.login(one, namespace, _password(one)) for one in repositories if not one["engine"]]
                   + [applications.limits(one, namespace) for one in repositories if one.get("access")])
-    for name, owner in _roots(call, cluster).items():
-        owner.apply([applications.limits_of_root(name, _engine(call), namespace)])
+    for name, owner in _written(call, cluster, live).items():
+        owner.apply([applications.limits_of_root(name, applications.roots(call.inputs, live)[name], _engine(call), namespace)])
     call.step("Creates %d Applications that only compare" % len(held))
     cluster.apply(list(held.values()), field_manager=MANAGER)
     _wait_until_compared(call, cluster, namespace, held)
@@ -80,12 +82,12 @@ def activate(call):
         raise Failure("handover.differs", "%d differences are left, the first in %s of `%s`: %s" % (
             len(found), found[0].get("object", "the engine file"), found[0]["application"], found[0]["message"]),
             json.dumps(found, indent=1))
-    prepared = comparison.prepared(call)
+    prepared, live = comparison.prepared(call), _own_applications(call, cluster, namespace)
     objects = _with_uids(cluster, prepared)
     # Not before: a root that is there already could apply what nobody has compared (ENGINE-24).
     cluster.apply([applications.login(_engine(call), namespace, _password(_engine(call)))])
-    roots = {name: applications.root(name, folder, _engine(call), namespace) for name, folder in applications.roots(call.inputs).items()}
-    for name, owner in _roots(call, cluster).items():
+    roots = {name: applications.root(name, folder, _engine(call), namespace) for name, folder in applications.roots(call.inputs, live).items()}
+    for name, owner in _written(call, cluster, live).items():
         call.step("Creates the root application `%s`" % name)
         owner.apply([roots[name]], field_manager=MANAGER)
     _wait_until_ready(call, cluster, namespace, roots, prepared, objects)
@@ -93,11 +95,12 @@ def activate(call):
 
 def read(call):
     cluster, namespace = _cluster(call)
-    live, roots, more = _applications(call, cluster, namespace), _roots(call, cluster), {}
+    live, more = _applications(call, cluster, namespace), {}
+    roots = _roots(call, cluster, live)
     if "group" in call.inputs:
-        of_the_group = [name for name in roots if name != ROOT]
         more["group"] = sorted(name for name, one in live.items()
-                               if one["ours"] and (name in of_the_group or one["root"] in of_the_group))
+                               if one["ours"] and (name in roots and name != ROOT or one["root"] not in (None, ROOT)))
+        more["leaving"] = [name for name in more["group"] if live[name]["metadata"].get("deletionTimestamp")]
     names = [*roots] + [one["name"] for one in call.inputs["applications"]]
     foreign = [name for name in names if name in live and not live[name]["ours"]]
     if foreign:
@@ -130,7 +133,8 @@ def read(call):
 
 def remove(call):
     cluster, namespace = _cluster(call)
-    roots, ours = _roots(call, cluster), _removable(call, cluster, namespace)
+    ours = _removable(call, cluster, namespace)
+    roots = _roots(call, cluster, ours)
     for name in roots:
         if name in ours:
             call.step("Removes the root application `%s`" % name)
@@ -149,14 +153,19 @@ def _cluster(call):
     return kube.Cluster(call, call.inputs["cluster"]["kubeconfig"]), call.inputs["namespace"]
 
 
-def _roots(call, cluster):
+def _roots(call, cluster, live):
     """The names of our roots, each with the cluster as the owner of its mark sees it. The root of a group and its project
     have the mark of the group (ARGOCD-35)."""
-    owners = {name: copy.copy(cluster) for name in applications.roots(call.inputs)}
+    owners = {name: copy.copy(cluster) for name in applications.roots(call.inputs, live)}
     for name, owner in owners.items():
         if name != ROOT:
             owner.owner = kube.owner(call.inputs["group"]["mark"])
     return owners
+
+
+def _written(call, cluster, live):
+    """The roots that this unit writes: not that of a group when something else places it (GROUPS-13)."""
+    return {name: owner for name, owner in _roots(call, cluster, live).items() if name == ROOT or not applications.placed(call.inputs)}
 
 
 def _engine(call):
@@ -171,20 +180,27 @@ def _password(repository):
 def _applications(call, cluster, namespace):
     """Every Application of the namespace by name. `root` is the name of the root of ours that applied it. `ours` says
     whether it belongs to this unit, `tracked` whether it is ours because our root applies it: then our mark is gone."""
-    live, roots = {one["metadata"]["name"]: one for one in cluster.list(API, "Application", namespace)}, _roots(call, cluster)
+    live, group = {one["metadata"]["name"]: one for one in cluster.list(API, "Application", namespace)}, call.inputs.get("group")
+    roots = _roots(call, cluster, live)
+
+    def ours(name, one):
+        return roots.get(name, cluster).owned(one) or name in roots and name != ROOT and applications.placed(call.inputs)
+
     for name, one in live.items():
-        root = one["root"] = next((root for root in roots if applications.annotation(one, TRACKING) == applications.tracking(
-            root, one, namespace)), None)
-        one["tracked"] = root is not None and (
-            roots[root].owned(live[root]) if root in live else _in_our_project(cluster, one, namespace))
-        one["ours"] = roots.get(name, cluster).owned(one) or one["tracked"]
+        root = (applications.annotation(one, TRACKING) or "").partition(":")[0]
+        if applications.annotation(one, TRACKING) != applications.tracking(root, one, namespace) or root != ROOT and not (
+                group and root.startswith(applications.limits_name(group["name"]) + "-")):  # a cluster is in one group only
+            root = None
+        one["root"] = root
+        one["tracked"] = root is not None and (ours(root, live[root]) if root in live else _in_our_project(cluster, one, namespace))
+        one["ours"] = ours(name, one) or one["tracked"]
     return live
 
 
 def _own_applications(call, cluster, namespace):
     """The same, but it fails when one of the names that this unit needs belongs to somebody else."""
     live = _applications(call, cluster, namespace)
-    for name in [*applications.roots(call.inputs)] + [one["name"] for one in call.inputs["applications"]]:
+    for name in [*applications.roots(call.inputs, live)] + [one["name"] for one in call.inputs["applications"]]:
         if name in live and not live[name]["ours"]:
             raise Failure("safety.foreign", "The Application `%s` in `%s` is there already and does not belong to %s." % (
                 name, namespace, call.unit))
@@ -427,6 +443,8 @@ def _wait_until_ready(call, cluster, namespace, roots, prepared, objects):
         for given in wanted:
             name, commit = given["name"], given.get("commit")
             reasons = _not_ready(live.get(name), kube.field(given["file"], "spec.source.targetRevision"), given["only_git"], "is_root" in given)
+            if "is_root" in given and name != ROOT and name in live and applications.placed(call.inputs):
+                reasons += comparison.of_the_root(live[name], given["file"])
             if not reasons and kube.field(live[name], "status.sync.revision") != commit and name not in moved:
                 # An old commit, or a newer one that somebody pushed since. After a new look it is the head of the branch.
                 if _ask(cluster, live[name], "normal"):

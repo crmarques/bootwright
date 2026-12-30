@@ -71,9 +71,11 @@ def find($name): .items | map(select(.metadata.name == $name))[0];
 def automatic: .spec.syncPolicy.automated | . != null and .enabled != false;
 # Argo CD keeps this one already. So nobody holds or compares it again.
 def kept($wanted): its_root($wanted) != null or automatic;
+# A root that something else places does not have our mark.
+def ours($wanted; $owner): owned($owner) or (.metadata.name | IN($wanted[] | select(.placed) | .name));
 def foreign($wanted; $owner): . as $all | $wanted[].name as $name | $all | find($name)
-  | select(. != null and (owned($owner) or (its_root($wanted) as $root | $root != null
-      and ($all | find($root) // {} | owned($owner))) | not)) | .metadata.name;
+  | select(. != null and (ours($wanted; $owner) or (its_root($wanted) as $root | $root != null
+      and ($all | find($root) // {metadata: {}} | ours($wanted; $owner))) | not)) | .metadata.name;
 
 def group: if .apiVersion | contains("/") then .apiVersion | split("/")[0] else "" end;
 def key: [group, .kind, .metadata.namespace // "", .metadata.name];
@@ -280,7 +282,8 @@ def runbook(call):
                  owner=call.mark.partition("/")[0])
     repositories = inputs.get("repositories") or []
     engine, roots = next((one for one in repositories if one["engine"]), {}), applications.roots(inputs)
-    wanted = [{"name": name, "root": True, "branch": engine.get("branch")} for name in roots]
+    written = [name for name in roots if name == ROOT or not applications.placed(inputs)]
+    wanted = [{"name": name, "root": True, "placed": name not in written, "branch": engine.get("branch")} for name in roots]
     if operation == "read":
         wanted += [{"name": one["name"], "only_git": "path" not in one} for one in inputs["applications"]]
     else:
@@ -295,8 +298,8 @@ def runbook(call):
 
     if operation == "create":
         held = {one["name"] + ".json": _json(applications.held(one["file"], one["commit"])) for one in prepared}
-        projects = {"limits-of-%s.json" % name: _json(applications.limits_of_root(name, engine, inputs["namespace"])) for name in roots}
-        places = "".join('\napply "$kubeconfig" %s "$FILES/limits-of-%s.json"' % (marks[name], name) for name in roots)
+        projects = {"limits-of-%s.json" % name: _json(applications.limits_of_root(name, roots[name], engine, inputs["namespace"])) for name in written}
+        places = "".join('\napply "$kubeconfig" %s "$FILES/limits-of-%s.json"' % (marks[name], name) for name in written)
         return answer(*_first(call, files, repositories, projects, places), {
             "title": "Create the applications without a sync", "files": dict(files, **held),
             "about": "Such an application only compares Git with the cluster. When an error stays, repair its cause and "
@@ -308,14 +311,17 @@ def runbook(call):
             "about": "The block names each object that differs. The page of the application in the console of Argo CD "
                      "shows its fields."})
     if operation == "activate":
-        texts = {name + ".json": _json(applications.root(name, folder, engine, inputs["namespace"])) for name, folder in roots.items()}
+        texts = {name + ".json": _json(applications.root(name, roots[name], engine, inputs["namespace"])) for name in written}
         login, texts["login.json"] = _login("login.json", engine, inputs["namespace"])
         return answer({
             "title": "Let Argo CD take over", "files": dict(files, **texts),
             "about": "Now Argo CD gets its login for the engine files, and the root application, which gives all others "
-                     "their final form, with a sync. From now on, a change of the content goes through Git.",
+                     "their final form, with a sync. " + "".join(
+                         "Something else places `%s`, and the block waits for it. " % name for name in roots if name not in written) +
+                     "From now on, a change of the content goes through Git.",
             "run": ACTIVATE % {"names": " ".join(roots), "login": login, "roots": "\n".join(
-                'apply "$kubeconfig" %s "$FILES/%s.json" %s' % (marks[name], name, MANAGER) for name in roots)}})
+                'apply "$kubeconfig" %s "$FILES/%s.json" %s' % (marks[name], name, MANAGER) if name in written else
+                'retry 900 cluster --namespace "$namespace" get applications.argoproj.io %s' % name for name in roots)}})
     return answer({"title": "Check that Argo CD keeps everything", "files": files, "run": CHECK,
                    "about": "Each application is in sync, healthy and under the root."})
 

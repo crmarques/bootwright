@@ -16,6 +16,7 @@ from fake_argocd import API, SPACE, TRACKING  # noqa: E402
 from test_engine import OWNER, kube, main  # noqa: E402
 
 from bootwright.call import Stopped  # noqa: E402
+from lib import applications  # noqa: E402
 
 GROUP = {"name": "pair", "mark": "0123456789abcdef/ClusterGroup/pair"}
 ALONE, SHARED = {"velero.io/exclude-from-backup": "true"}, {"cluster.open-cluster-management.io/backup": "cluster-activation"}
@@ -64,20 +65,20 @@ class Whole(Primary):
         self.assertEqual("absent", self.do("read").name)
         self.hand_over()
         found = self.do("read")
-        self.assertEqual(("present", ["root-pair", "storage-operator"]), (found.name, found.outputs["group"]), found.reason)
+        self.assertEqual(("present", ["root-pair-west", "storage-operator"]), (found.name, found.outputs["group"]), found.reason)
         objects = self.of_argo()
-        shared = {"Application/root-pair", "AppProject/root-pair"}
+        shared = {"Application/root-pair-west", "AppProject/root-pair"}
         for name, one in objects.items():
             labels = one["metadata"]["labels"]
             self.assertEqual(SHARED if name in shared else ALONE, {key: labels[key] for key in {**ALONE, **SHARED} if key in labels}, name)
             if OWNER in labels:
                 self.assertEqual(kube.owner(GROUP["mark"] if name in shared else self.last.mark), labels[OWNER], name)
         self.assertLessEqual(shared | {"Application/root", "AppProject/root", "AppProject/content-base", "Secret/repository-engines"}, set(objects))
-        for name, folder in ("root", "clusters/west"), ("root-pair", "clusters/pair"):
+        for name, project, folder in ("root", "root", "clusters/west"), ("root-pair-west", "root-pair", "clusters/pair"):
             spec = objects["Application/" + name]["spec"]
-            self.assertEqual((name, folder, {"selfHeal": True, "prune": False}), (spec["project"], spec["source"]["path"], spec["syncPolicy"]["automated"]))
-            self.assertEqual(["https://git.example.test/platform/engines.git"], objects["AppProject/" + name]["spec"]["sourceRepos"])
-        for name, root in ("storage-operator", "root-pair"), ("team", "root"):
+            self.assertEqual((project, folder, {"selfHeal": True, "prune": False}), (spec["project"], spec["source"]["path"], spec["syncPolicy"]["automated"]))
+            self.assertEqual(["https://git.example.test/platform/engines.git"], objects["AppProject/" + project]["spec"]["sourceRepos"])
+        for name, root in ("storage-operator", "root-pair-west"), ("team", "root"):
             self.assertTrue(objects["Application/" + name]["metadata"]["annotations"][TRACKING].startswith(root + ":"))
         # Once more: what Argo CD keeps is not written again.
         before = copy.deepcopy({name: one["spec"] for name, one in self.of_argo().items() if "spec" in one})
@@ -90,7 +91,7 @@ class Whole(Primary):
     def test_it_waits_for_both_roots(self):
         self.assertEqual([], self.hold())
         self.push_engine_files()
-        for name in "root", "root-pair":
+        for name in "root", "root-pair-west":
             self.argo.health = {name: "Degraded"}
             self.assertIn(name + ": health is Degraded", self.refused("handover.not-ready", "activate", limit=1).detail)
             self.argo.health = {}
@@ -99,7 +100,7 @@ class Whole(Primary):
     # Proves: GROUPS-9, GROUPS-11, ARGOCD-34, ARGOCD-35, ENGINE-77
     def test_a_member_takes_over(self):
         """The backup of a hub leaves out what has the first label, and brings the rest to the other member. There, the
-        engine knows the root as ours, and finds everything that it needs."""
+        engine knows the root as ours, although its name is that of the first member, and finds everything that it needs."""
         self.hand_over()
         other = self.another()
         self.do_on(other, "create", "compare", "activate")
@@ -115,12 +116,12 @@ class Whole(Primary):
                 del self.api.objects[self.api.path(one)]
         self.do_on(other, "read")  # now it applies the content
         found = self.do_on(other, "read")
-        self.assertEqual(("present", ["root-pair", "storage-operator"]), (found.name, found.outputs["group"]), found.reason)
+        self.assertEqual(("present", ["root-pair-west", "storage-operator"]), (found.name, found.outputs["group"]), found.reason)
         self.assertIsNotNone(other.one("ConfigMap", "settings", "v1", "storage"))
         self.client.start()
         found = self.do("read")
         self.assertEqual("partial", found.name)
-        self.assertNotIn("root-pair", found.outputs["group"])
+        self.assertNotIn("root-pair-west", found.outputs["group"])
         # Now the root is not on the primary of the input. The engine of each member goes with what it has of the group.
         self.do("remove")
         self.client.stop()  # now `run` is the one of the other cluster
@@ -134,6 +135,19 @@ class Whole(Primary):
             found = other.do(operation)
         return found
 
+    # Proves: GROUPS-11, ARGOCD-7, ENGINE-77
+    def test_an_application_of_the_content(self):
+        """A person syncs one of ours before the hand-over, and it brings an Application itself. That one is of the content: it is not
+        ours, and says nothing about the group."""
+        self.assertEqual([], self.hold())
+        self.argo.stopped = True
+        child = self.api.put({"apiVersion": API, "kind": "Application", "spec": {"project": "default", "source": {}},
+                              "metadata": {"name": "child", "namespace": SPACE}})
+        child["metadata"]["annotations"] = {TRACKING: applications.tracking("shop-web", child, SPACE)}
+        self.assertEqual([], self.do("read").outputs["group"])
+        self.do("remove")
+        self.assertEqual(["child"], [one["metadata"]["name"] for one in self.api.objects.values() if one["kind"] == "Application"])
+
     # Proves: ARGOCD-34
     def test_what_installs_it_stays_too(self):
         """Else the other hub would get the instance of this one with the backup, and its limits for everybody."""
@@ -146,22 +160,22 @@ class Whole(Primary):
 
     # Proves: ARGOCD-7, ARGOCD-35, SAFETY-2
     def test_a_root_of_others(self):
-        """Another group, or the mark of the cluster alone, is not enough."""
-        for kind in "Application", "AppProject":
+        """Another group, or the mark of the cluster alone, is not enough. The project says which root it is, whatever its name."""
+        for kind, name, project in ("Application", "root-pair-west", "default"), ("Application", "root-pair-east", "root-pair"), ("AppProject", "root-pair", ""):
             for mark in "0123456789abcdef/ClusterGroup/other", self.call("create").mark:
-                with self.subTest(kind, mark=mark):
-                    foreign = self.api.put({"apiVersion": API, "kind": kind, "spec": {"project": "default", "source": {}},
-                                            "metadata": {"name": "root-pair", "namespace": SPACE, "labels": {OWNER: kube.owner(mark)}}})
+                with self.subTest(kind, name=name, mark=mark):
+                    foreign = self.api.put({"apiVersion": API, "kind": kind, "spec": {"project": project, "source": {}},
+                                            "metadata": {"name": name, "namespace": SPACE, "labels": {OWNER: kube.owner(mark)}}})
                     before = json.dumps(foreign, sort_keys=True)
                     self.argo.stopped = True
                     self.refused("safety.foreign", "create")
                     if kind == "Application":
                         found = self.do("read")
                         self.assertEqual(("foreign", []), (found.name, found.outputs["group"]))
-                    self.assertEqual(before, json.dumps(self.one(kind, "root-pair"), sort_keys=True))
+                    self.assertEqual(before, json.dumps(self.one(kind, name), sort_keys=True))
                     del self.api.objects[self.api.path(foreign)]
                     self.argo.stopped = False
-        self.applications[0]["name"] = "root-pair"
+        self.applications[0]["name"] = "root-pair-west"
         self.refused("argocd.invalid", "render")
 
     # Proves: ENGINE-77, ARGOCD-17
@@ -182,7 +196,7 @@ class Whole(Primary):
                 break
             except Stopped:
                 continue
-        self.assertEqual((["Application/root", "Application/root-pair"], ["Application"] * 5 + ["AppProject"] * 4 + ["Secret"] * 3),
+        self.assertEqual((["Application/root", "Application/root-pair-west"], ["Application"] * 5 + ["AppProject"] * 4 + ["Secret"] * 3),
                          (order[:2], [name.split("/")[0] for name in order]))
         found = self.do("read")
         self.assertEqual(("absent", []), (found.name, found.outputs["group"]))
@@ -212,10 +226,10 @@ class ByHand(Primary, test_runbook.Follow):
         self.assertEqual([], self.follow("create", "compare"), self.said)
         self.push_engine_files()
         self.assertEqual([], self.follow("activate", "read"), self.said)
-        self.assertTrue(self.application("shop-web")["metadata"]["annotations"][TRACKING].startswith("root-pair:"))
+        self.assertTrue(self.application("shop-web")["metadata"]["annotations"][TRACKING].startswith("root-pair-west:"))
         # A root with the mark of others counts for nothing, and neither does what it applied.
-        self.application("root-pair")["metadata"]["labels"][OWNER] = "another"
-        self.assertIn("belongs to somebody else: root-pair, storage-operator, shop-web\n", self.follow("read")[0][1])
+        self.application("root-pair-west")["metadata"]["labels"][OWNER] = "another"
+        self.assertIn("belongs to somebody else: root-pair-west, storage-operator, shop-web\n", self.follow("read")[0][1])
 
     def test_shell(self):
         self.book("create", "compare", "activate", "read").check_shell(self, "SC2016")

@@ -30,7 +30,7 @@ def prepared(call):
         one = dict(one, only_git=only_git)
         repository = repositories.get(one["repository"])
         if repository:
-            own = applications.engine_file(one, repository, call.inputs["namespace"])
+            own = applications.engine_file(one, repository, call.inputs["namespace"], applications.placed(call.inputs))
             file = one.get("file", own)
             found.append(dict(one, own=own, file=file, access=repository.get("access"), commit=commits.get(repository["name"]),
                               wrong=of_the_file(one["name"], file, own, only_git)))
@@ -39,6 +39,12 @@ def prepared(call):
             found.append(dict(one, wrong=[{"application": one["name"],
                                            "message": text % kube.field(one["file"], "spec.project")}]))
     return found
+
+
+def of_the_root(root, wanted):
+    """What in the root that something else placed is not as it must be, as a list of texts (ARGOCD-30)."""
+    return ["it has %s as `spec.%s`, not %s" % (json.dumps(now), path, json.dumps(own))
+            for path, now, own in _fields(root["spec"], wanted["spec"], "")]
 
 
 def of_the_file(name, file, wanted, only_git):

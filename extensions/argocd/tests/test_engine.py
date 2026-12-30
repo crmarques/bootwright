@@ -185,7 +185,8 @@ class Case(unittest.TestCase):
 
     def file(self, one):
         """The engine file of an application, as the branch has it in the end."""
-        return one.get("file") or applications.engine_file(one, next(r for r in self.repositories if r["name"] == one["repository"]), SPACE)
+        return one.get("file") or applications.engine_file(one, next(r for r in self.repositories if r["name"] == one["repository"]), SPACE,
+                                                           applications.placed({"group": self.GROUP or {}}))
 
     def push_engine_files(self):
         folders = {"clusters/west": []}
@@ -252,18 +253,18 @@ class Pure(Case):
         self.assertEqual([("AddonBinding/root", "metadata.name", "argocd.invalid"),
                           ("GitRepository/apps", "spec.access.kinds[1].group", "argocd.invalid")],
                          [(found["object"], found["path"], found["code"]) for found in call.findings])
-        # `<add-on>-<step>` is never `root`. But it can be the name of the root of a group.
+        # `<add-on>-<step>` is never `root`. But it can be the name of the root of a group on one of its members.
         call = self.call("validate")
         call.objects = {"AddonBinding/" + name: {"metadata": {"name": name}, "spec": dict({"addon": addon}, **more)} for name, addon, more in (
             ("root", "tools", {"gitOps": {"repositoryRef": "apps"}}), ("one", "root", {}), ("two", "roots", {"gitOps": {"repositoryRef": "apps"}}),
-            ("three", "root", {"gitOps": {"repositoryRef": "apps"}}), ("root-pair", "own", {"gitOps": {"repositoryRef": "apps", "path": "x"}}))}
+            ("three", "root", {"gitOps": {"repositoryRef": "apps"}}), ("root-pair-east", "own", {"gitOps": {"repositoryRef": "apps", "path": "x"}}))}
         main.validate(call)
         self.assertEqual([], call.findings)
-        call.objects["ClusterGroup/pair"] = {"metadata": {"name": "pair"}, "spec": {}}
+        call.objects["ClusterGroup/pair"] = {"metadata": {"name": "pair"}, "spec": {"clusterRefs": ["west", "east"], "primaryRef": "west"}}
         main.validate(call)
-        self.assertEqual([("AddonBinding/root-pair", "metadata.name"), ("AddonBinding/three", "metadata.name")],
-                         [(found["object"], found["path"]) for found in call.findings])
-        self.assertIn("`root-pair`", call.findings[0]["message"])
+        self.assertEqual([("AddonBinding/root-pair-east", "metadata.name"), ("AddonBinding/three", "metadata.name")],
+                         sorted({(found["object"], found["path"]) for found in call.findings}))
+        self.assertIn("`root-pair-east`", call.findings[0]["message"])
         self.applications[2]["name"] = "root"
         self.refused("argocd.invalid", "render")
 
@@ -986,6 +987,23 @@ class Remove(Case):
         self.assertEqual(before, self.platform())
         self.assertIn(self.api.path(others), self.api.objects)
         self.do("remove")
+
+    # Proves: ARGOCD-17
+    def test_the_root_changes_one_until_its_end(self):
+        """The first look was too early. Now the deletion of this one would delete what it applied."""
+        self.hand_over()
+        self.argo.stopped = True
+        before, one, delete = self.platform(), self.application("team"), kube.Cluster.delete
+
+        def last(cluster, found, **more):
+            if found["metadata"]["name"] == "root" and found["kind"] == "Application":
+                one["metadata"]["finalizers"] = [applications.CASCADE]
+            delete(cluster, found, **more)
+
+        with mock.patch.object(kube.Cluster, "delete", last):
+            self.assertIn("The Application `team`", self.refused("argocd.cascade", "remove").message)
+        self.assertEqual(4, len([1 for one in self.api.objects.values() if one["kind"] == "Application"]) + 1)  # only the root is gone
+        self.assertEqual(before, self.platform())
 
 
 if __name__ == "__main__":

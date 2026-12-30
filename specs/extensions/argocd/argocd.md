@@ -15,13 +15,14 @@ its work.
 
 | Word of the core | In Argo CD | Name | In Git |
 | --- | --- | --- | --- |
-| root | `Application` | `root`; of a [group](../../gitops/groups.md) `root-<group>` | no |
-| limits of a root | `AppProject` | the same | no |
+| root | `Application` | `root`; of a [group](../../gitops/groups.md) `root-<group>-<cluster>` | no |
+| limits of a root | `AppProject` | `root`; of a group `root-<group>` | no |
 | application, engine file | `Application` | the name of the application | yes |
 | limits of a content repository | `AppProject` | `content-<GitRepository>` | no |
 | read login | `Secret` with the label `argocd.argoproj.io/secret-type: repository` | `repository-<GitRepository>` | no |
 
-All of them are in the namespace of the engine. The names are the same on every cluster.
+All of them are in the namespace of the engine. Except for the root of a group, the names
+are the same on every cluster.
 
 | Operation | What it does here |
 | --- | --- |
@@ -29,7 +30,7 @@ All of them are in the namespace of the engine. The names are the same on every 
 | `render` | One file per application, as in [the engine file](#the-engine-file) |
 | `create` | Checks the rights, places the Secrets of the content and all projects, creates the held Applications, waits until each was compared at the commit |
 | `compare` | Reads the status of the held Applications |
-| `activate` | Places the Secret of the engine repository, creates the root, waits for it and for every Application |
+| `activate` | Places the Secret of the engine repository, creates the root, waits for it and for every Application. It never writes the root of a placed group. |
 | `read` | Reads root and Applications. `present`: all exist, follow the branch with automatic sync, and are in sync and healthy. With `objects`, each one also holds as in ARGOCD-30. One that is gone although Git has it, or that Argo CD did not apply for its application, gives `partial`. |
 | `remove` | ARGOCD-17 |
 
@@ -85,11 +86,14 @@ spec:
 
 ### Objects
 
-- **ARGOCD-21** `validate` MUST refuse an application that could have the name of a root, and
-  `access.kinds` with the group `argoproj.io` (`argocd.invalid`). Content with such an
-  object could give itself more rights.
+- **ARGOCD-21** `validate` MUST refuse an application that could have the name of a root, of
+  a group on any of its members, and `access.kinds` with the group `argoproj.io`
+  (`argocd.invalid`). Content with such an object could give itself more rights.
 - **ARGOCD-7** The extension MUST use exactly the names of the first table. An object
-  with such a name and without the mark is `safety.foreign`.
+  with such a name and without the mark is `safety.foreign`. The root of a group is the
+  `Application` with the project `root-<group>`, whatever its name: a backup, or what
+  places it, can bring it with the name of another member. When something else places it
+  (GROUPS-13), the extension MUST NOT write it or its project, and they need no mark.
 - **ARGOCD-8** `render` MUST give each application the file shown
   [above](#the-engine-file). Name, project, address, path, branch, `selfHeal` and
   `prune` come from the inputs. `destination.namespace` is set only when the application
@@ -102,11 +106,12 @@ spec:
   `cluster.open-cluster-management.io/backup: cluster-activation`: they belong to the
   member that takes over.
 - **ARGOCD-35** The root of a group and its project MUST carry the mark of the group, not of
-  one cluster.
-  So the engine of another member knows it as ours.
+  one cluster, when this extension writes them. So the engine of another member knows them
+  as ours.
 - **ARGOCD-22** An `Application` MUST NOT have the finalizer
   `resources-finalizer.argocd.argoproj.io`. So its deletion never deletes what it
-  applied.
+  applied. Only the engine files of a placed group MUST have it: whatever places the group
+  waits until the content is gone from one member before it starts it on another one.
 - **ARGOCD-10** A project `content-<GitRepository>` MUST have these fields:
 
   | Field | With `access.admin` | With `access.namespaces` |
@@ -139,15 +144,16 @@ spec:
 
   | Field | Value |
   | --- | --- |
+  | `metadata.finalizers` | absent: the removal of a held one deletes nothing |
   | `syncPolicy.automated` | absent |
   | `source.targetRevision` | the commit of `commits` |
   | `ignoreDifferences` | only this entry, not those of the file: group `*`, kind `*`, JSON pointers `/metadata/annotations/argocd.argoproj.io~1tracking-id` and `/metadata/labels/bootwright.io~1owner`, and the expressions `.metadata.annotations \| select(length == 0)` and `.metadata.labels \| select(length == 0)`, because an empty map would count as a difference |
 
 - **ARGOCD-33** An engine file from Git MUST have only fields that this implementation
-  knows, and address, branch, path, project and destination as `render` gives them. An
-  own `operation`, several sources, a hook or `Replace=true` is a difference. One without
-  a run (ENGINE-78) names the project, address and branch of one repository of the call,
-  and can leave `automated` out.
+  knows, and address, branch, path, project, destination and finalizer as `render` gives
+  them. An own `operation`, several sources, a hook or `Replace=true` is a difference. One
+  without a run (ENGINE-78) names the project, address and branch of one repository of the
+  call, and can leave `automated` out.
 - **ARGOCD-26** `create` MUST NOT write an `Application` that has automatic sync
   (ENGINE-71).
 - **ARGOCD-27** An Application was compared when `status.sync` names this source and
@@ -174,7 +180,7 @@ spec:
 
   | Object | Holds |
   | --- | --- |
-  | root | `Synced` at the head of the branch, `Healthy` |
+  | root | `Synced` at the head of the branch, `Healthy`. That of a placed group also has the `spec` that this extension would give it; each other value is named. |
   | Each Application of a run | Follows the branch, has `automated`, no field of ARGOCD-25; `Synced` and `Healthy`; its last operation, when it has one, is `Succeeded`; no condition that is an error |
   | Each Application without a run (ENGINE-78) | Follows the branch, no field of ARGOCD-25; neither `ComparisonError` nor `InvalidSpecError` |
   | Each object of `objects` | The annotation `argocd.argoproj.io/tracking-id` is `<application>:<group>/<kind>:<namespace>/<name>` (without a namespace of its own: that of `destination`), and the UID is that of the comparison. Argo CD never marks a CRD: there the writer `argocd-controller` in its managed fields and `Synced` count instead. |
@@ -190,7 +196,7 @@ spec:
 
 - **ARGOCD-17** `remove` MUST first read every `Application` that has the mark, or whose
   `argocd.argoproj.io/tracking-id` names one of our roots. When one has the finalizer of
-  ARGOCD-22, which somebody added, it changes nothing and fails (`argocd.cascade`). Else
+  ARGOCD-22, it changes nothing and fails (`argocd.cascade`). Else
   it deletes the roots, these Applications, the projects and the Secrets, in this order.
 
 ## Diagnostics
@@ -198,4 +204,4 @@ spec:
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `argocd.invalid` | ARGOCD-21 | Rename the binding or the add-on, or take the kind out of `access`. |
-| `argocd.cascade` | ARGOCD-17 | Remove the finalizer from the named Application, or its objects will be deleted with it. Then run the command again. |
+| `argocd.cascade` | ARGOCD-17 | Take the finalizer out of the engine file in Git when it has it there, else out of the named Application. With it, the objects would be deleted too. Then run the command again. |

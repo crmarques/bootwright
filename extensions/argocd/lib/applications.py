@@ -34,23 +34,41 @@ MARKS = {
 }
 
 
-def engine_file(wanted, repository, namespace):
-    """The final form of an Application (ARGOCD-8)."""
-    return _application(wanted["name"], namespace, "content-" + repository["name"], repository, wanted["path"],
-                        wanted.get("namespace"), wanted["selfHeal"], wanted["prune"])
+def engine_file(wanted, repository, namespace, cascade=False):
+    """The final form of an Application (ARGOCD-8). With `cascade`, one of a group takes its content off a member when it goes
+    with its root (ARGOCD-22)."""
+    one = _application(wanted["name"], namespace, "content-" + repository["name"], repository, wanted["path"],
+                       wanted.get("namespace"), wanted["selfHeal"], wanted["prune"])
+    if "group" in wanted and cascade:
+        one["metadata"]["finalizers"] = [CASCADE]
+    return one
 
 
-def roots(inputs):
-    """The folder that each root reads, by the name of the root (ARGOCD-11)."""
+def placed(inputs):
+    """Whether something else places the root of the group (GROUPS-13)."""
+    return bool(inputs.get("group", {}).get("placed"))
+
+
+def roots(inputs, live=None):
+    """The folder that each root reads, by the name of the root (ARGOCD-11). `live` has the Applications of the cluster by
+    name: a root of the group can be there with the name of another member, and its project tells it (ARGOCD-35)."""
     names = {ROOT: inputs["cluster"]["name"]}
     if "group" in inputs:
-        names["%s-%s" % (ROOT, inputs["group"]["name"])] = inputs["group"]["name"]
+        project = limits_name(inputs["group"]["name"])
+        there = sorted(name for name, one in (live or {}).items() if one["spec"]["project"] == project)
+        names[there[0] if there else "%s-%s" % (project, inputs["cluster"]["name"])] = inputs["group"]["name"]
     return names
+
+
+def limits_name(group):
+    """The project of the root of a group."""
+    return "%s-%s" % (ROOT, group)
 
 
 def root(name, folder, repository, namespace):
     """The Application that applies the engine files of a cluster, or of a group (ARGOCD-11)."""
-    one = _application(name, namespace, name, repository, "clusters/" + folder, namespace, True, False)
+    project = ROOT if name == ROOT else limits_name(folder)
+    one = _application(name, namespace, project, repository, "clusters/" + folder, namespace, True, False)
     one["metadata"]["labels"] = _labels(name)
     # With `directory`, Argo CD applies the files as they are, also next to a `kustomization.yaml`.
     one["spec"]["source"]["directory"] = {"include": "*.yaml"}
@@ -98,6 +116,7 @@ def _application(name, namespace, project, repository, path, target_namespace, s
 def held(file, commit):
     """The form that only compares, at one commit (ARGOCD-25)."""
     one = copy.deepcopy(file)
+    one["metadata"].pop("finalizers", None)
     one["spec"]["syncPolicy"].pop("automated", None)
     one["spec"]["source"]["targetRevision"] = commit
     one["spec"]["ignoreDifferences"] = [MARKS]
@@ -129,9 +148,10 @@ def limits(repository, namespace):
     return _project(name, STAYS, repository, namespace, access["namespaces"], [], kinds)
 
 
-def limits_of_root(name, repository, namespace):
+def limits_of_root(name, folder, repository, namespace):
     """The AppProject of a root (ARGOCD-11)."""
-    return _project(name, _labels(name), repository, namespace, [namespace], [], [{"group": "argoproj.io", "kind": "Application"}])
+    return _project(ROOT if name == ROOT else limits_name(folder), _labels(name), repository, namespace, [namespace], [],
+                    [{"group": "argoproj.io", "kind": "Application"}])
 
 
 def _project(name, labels, repository, namespace, namespaces, cluster_kinds, kinds):
