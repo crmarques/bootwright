@@ -217,8 +217,12 @@ func (t *try) restored(ctx context.Context, o *input.Object, copied store.Copy, 
 		o.ID(), commit, copied.Fetched.Format(time.RFC3339), copied.Commit)
 	e.Next = fmt.Sprintf("When the copy is right, push it with your own login: `%s`. When the server is right, delete the copy with `%s`, then run `bootwright capture`. After that run the command again.",
 		t.Context.OnCopies("push "+r.URL+" refs/tags/"+o.Name+":refs/heads/"+r.Branch), t.Context.OnCopies("tag -d "+o.Name))
-	if len(r.Trust) > 0 {
+	way := r.Way()
+	if len(r.Trust) > 0 || way != "" && len(r.Authority) > 0 {
 		e.Next += " When this system does not trust the server, the push needs `-c http.sslCAInfo=<file with its authority>` after `sudo git`."
+	}
+	if way != "" { // `sudo` drops the variables of the environment
+		e.Next += " This system reaches the server through a proxy, so the push needs `-c http.proxy='" + way + "'` after `sudo git`."
 	}
 	return e
 }

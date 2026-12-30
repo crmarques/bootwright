@@ -586,6 +586,23 @@ func TestAServerFromAnOldBackup(t *testing.T) {
 	if r := w.run(t.Context(), "plan"); r.Code != "git.behind" || !strings.Contains(r.Error, "restored from a backup") {
 		t.Error("`plan` without a record:", r.failures())
 	}
+	// `sudo` drops the variables for the proxy, so the push needs it as an option. Its password never shows.
+	b, end, err := w.open("plan")
+	w.must(err)
+	s, err := present(t.Context(), b)
+	w.must(err)
+	b.Calls.Proxy = call.Proxy{HTTPS: "http://a&b:hidden@proxy.example.test:3128"}
+	of := b.try(s, plan.Find(s.model, shared))
+	newer, copies, _ := of.copyOf(t.Context(), "shared")
+	next := fail.All(of.restored(t.Context(), of.Object, newer, copies, w.tip("teams/shared")))[0].Next
+	if !strings.Contains(next, "`-c http.proxy='http://a&b@proxy.example.test:3128'`") || strings.Contains(next, "hidden") {
+		t.Error("through a proxy:", next)
+	}
+	b.Calls.Proxy.Exceptions = "localhost"
+	if next = fail.All(of.restored(t.Context(), of.Object, newer, copies, w.tip("teams/shared")))[0].Next; strings.Contains(next, "http.proxy") {
+		t.Error("without a proxy on the way:", next)
+	}
+	end()
 	buildtest.Git(w, theirs, "update-ref", "refs/heads/main", w.copy("shared").Commit)
 	w.build()
 

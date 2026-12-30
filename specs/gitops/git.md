@@ -101,7 +101,8 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   - Somebody else moved the branch, or the copy has a commit that the input lacks
     (COPIES-9).
   - The branch is older than the [copy](../lifecycle/copies.md), as after a restore of the
-    server. A person decides which of both is right.
+    server. A person decides which of both is right. The message has the command for each
+    way, with the proxy that the push needs.
   - The run is built, and its folder in `gitops-repos/` has another value than its binding
     (CAPTURE-10). When the input lacks this folder, that of the branch counts. The message
     names both ways: `capture` takes the value of the folder, or the operator corrects Git

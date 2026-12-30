@@ -94,6 +94,23 @@ func (r *Repository) open(ctx context.Context, do func(*work) error) error {
 // systemTrust is where the system keeps its authorities.
 const systemTrust = "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"
 
+// Way gives the address of the proxy on the way to the server, without its password, or nothing for the direct way.
+func (r *Repository) Way() string {
+	to, err := url.Parse(r.URL)
+	if err != nil || r.ours {
+		return ""
+	}
+	way, err := r.Proxy.For(to)
+	if err != nil || way == nil {
+		return ""
+	}
+	shown := *way
+	if shown.User != nil {
+		shown.User = url.User(shown.User.Username()) // Git asks for the password
+	}
+	return shown.String()
+}
+
 // trust gives the authorities for the server, with that of the proxy (TRUST-58).
 func (r *Repository) trust() ([]byte, error) {
 	if r.ours || len(r.Authority) == 0 {
