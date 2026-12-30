@@ -83,7 +83,8 @@ It refuses what breaks one of these rules with `ceph.invalid`.
   to make the thing, `create` removes the entry again.
 - **CEPH-RESOURCES-96** `create` MUST give the facts that others read: for a pool
   `nativeName`; for a gateway `tls`, which is `true`, `port`, the `frontend_port` of its
-  ingress, and `objectGateway`, the `https` URL of its endpoint with this port.
+  ingress, and `objectGateway`, the `https` URL of its endpoint with this port. When
+  somebody changes the port later, both facts stay as they were at the build.
 - **CEPH-RESOURCES-91** A gateway MUST be made only when the cluster has no realm, zone
   group or zone yet. A cluster has at most one gateway.
 

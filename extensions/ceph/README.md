@@ -305,6 +305,10 @@ Everything stored in the cluster is lost.
 - On a member, the log folder of Ceph is for `root` only, and a container without a log
   driver of its own logs nothing: its output comes back to the caller. A member that
   others add does not get these settings ([Replace a host](#replace-a-host)).
+- What is built later finds a gateway at the port of its build. When somebody changes
+  `frontend_port` by hand, `capture` takes the new one into the input, but the facts
+  `port` and `objectGateway` stay. So `fdf-external-ceph` on one more cluster looks at
+  the old port and stops. Give the ingress the old port back before that.
 - `destroy` refuses a cluster with a host that no object describes. When the cluster
   gives no answer, nobody can name such a host, and a note of `destroy` says so. Look at
   `ceph orch host ls` while it still answers.
