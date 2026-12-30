@@ -18,6 +18,8 @@ from world import End, fake
 register = fake("addons/acs-member", "test_register")
 HUB, AGENT, BACKUP, VELERO = ("cluster.open-cluster-management.io/v1", "operator.open-cluster-management.io/v1",
                               "cluster.open-cluster-management.io/v1beta1", "velero.io/v1")
+SETS, WORK, AGENT_CONFIG = ("cluster.open-cluster-management.io/v1beta2", "work.open-cluster-management.io/v1",
+                            "config.open-cluster-management.io/v1alpha1")
 SPACE, ENGINE, STORE, AGENT_SPACE = ("open-cluster-management", "multicluster-engine", "open-cluster-management-backup", "open-cluster-management-agent")
 PACKAGES.update({
     "advanced-cluster-management": AGENT + " MultiClusterHub",
@@ -29,7 +31,9 @@ PACKAGES.update({
 KINDS = """
 cluster.open-cluster-management.io/v1 ManagedCluster!
 cluster.open-cluster-management.io/v1beta2 ManagedClusterSet! ManagedClusterSetBinding
-cluster.open-cluster-management.io/v1beta1 Placement BackupSchedule Restore
+cluster.open-cluster-management.io/v1beta1 Placement PlacementDecision BackupSchedule Restore
+config.open-cluster-management.io/v1alpha1 KlusterletConfig!
+apps.open-cluster-management.io/v1beta1 GitOpsCluster
 work.open-cluster-management.io/v1 ManifestWork
 policy.open-cluster-management.io/v1 Policy PlacementBinding
 """
@@ -69,18 +73,21 @@ def login(here, name):
         "users": [{"name": "default-auth", "user": {"token": "agent-of-%s-%s" % (name, here.keys["token"])}}]})
 
 
+def member(here, name):
+    """The cluster of this name, as long as its agent talks to this hub."""
+    return here.world.platforms.get(name) if time.monotonic() - here.agents.get(name, 0) < 20 else None
+
+
 @rule("ManagedCluster.cluster.open-cluster-management.io", "advanced-cluster-management")
 def managed_cluster(here, one):
     """The hub makes the content for the agent, and says how it is as long as the agent talks."""
     name, about = one["metadata"]["name"], one["metadata"]
-    agent = here.agents.get(name)
     if about.get("deletionTimestamp"):
         # While the agent answers, the hub takes it away with the cluster.
-        member = next((other for other in here.world.platforms.values() if other.name == name and other.up), None)
-        if agent and member:
-            take_away(member, member.find(AGENT, "Klusterlet", "klusterlet"))
-        for path in [path for path in here.objects if "/namespaces/%s/" % name in path or path == "/api/v1/namespaces/" + name]:
-            del here.objects[path]
+        there = here.world.platforms.get(name)
+        if name in here.agents and there and there.up:
+            take_away(there, there.find(AGENT, "Klusterlet", "klusterlet"))
+        here.empty(name)
         here.agents.pop(name, None)
         return here.drop(one)
     about["finalizers"] = [GONE]
@@ -92,9 +99,9 @@ def managed_cluster(here, one):
     if here.age(one) > 1:
         here.have("v1", "Secret", name + "-import", name, data=encoded(
             crds_yaml=yaml.safe_dump_all(definitions(AGENTS)), import_yaml=yaml.safe_dump_all(parts)))
-    talks = agent is not None and time.monotonic() - agent < 20
-    state = "" if talks else "=False" if agent is None else "=Unknown: Registration agent stopped updating its lease"
-    here.tell(one, "HubAcceptedManagedCluster", "ManagedClusterJoined" + ("=False" if agent is None else ""), "ManagedClusterConditionAvailable" + state)
+    known = name in here.agents
+    state = "" if member(here, name) else "=Unknown: Registration agent stopped updating its lease" if known else "=False"
+    here.tell(one, "HubAcceptedManagedCluster", "ManagedClusterJoined" + "=False" * (not known), "ManagedClusterConditionAvailable" + state)
 
 
 @rule("Klusterlet.operator.open-cluster-management.io")
@@ -111,7 +118,30 @@ def agent(here, one):
     own = here.have("v1", "Secret", "hub-kubeconfig-secret", one["spec"]["namespace"], data={})
     if own["data"] != first["data"]:
         here.put(dict(own, data=copy.deepcopy(first["data"])))
+    boss.tell(boss.find(HUB, "ManagedCluster", name), clusterClaims=[
+        {"name": "id.k8s.io", "value": here.find(CONFIG, "ClusterVersion", "version")["spec"]["clusterID"]}])
+    for each in boss.every(AGENT_CONFIG, "KlusterletConfig"):
+        hours = each["spec"]["appliedManifestWorkEvictionGracePeriod"].removesuffix("h")
+        one["spec"]["workConfiguration"] = {"appliedManifestWorkEvictionGracePeriod": "%dh0m0s" % int(hours)}
+    for each in boss.every(WORK, "ManifestWork", name):
+        work(here, each, boss)
     return here.tell(one, "Available")
+
+
+def work(here, one, boss):
+    """What the hub wants on this cluster. It goes with the object on the hub."""
+    ends = one["metadata"].get("deletionTimestamp")
+    for each in one["spec"]["workload"]["manifests"]:
+        content = {part: value for part, value in each.items() if part != "metadata"}
+        found = here.find(each["apiVersion"], each["kind"], each["metadata"]["name"], each["metadata"].get("namespace"))
+        if ends and found:
+            here.empty(each["metadata"]["name"]) if each["kind"] == "Namespace" else here.drop(found)
+        elif not ends and (not found or any(found.get(part) != value for part, value in content.items())):
+            here.put(dict(found or each, **content))
+    if ends:
+        return boss.drop(one)
+    one["metadata"]["finalizers"] = [GONE]
+    return boss.tell(one, "Applied", "Available")
 
 
 def answering(here, kubeconfig):
@@ -125,9 +155,56 @@ def answering(here, kubeconfig):
 def take_away(here, one):
     """The agent goes with its namespace."""
     if one:
-        for path in [path for path in here.objects if "/namespaces/%s/" % AGENT_SPACE in path or path == "/api/v1/namespaces/" + AGENT_SPACE]:
-            del here.objects[path]
+        here.empty(AGENT_SPACE)
         here.drop(one)
+
+
+# --- Which clusters a hub chooses ----------------------------------------------------------------------------------------------------
+
+@rule("Placement.cluster.open-cluster-management.io", "advanced-cluster-management")
+def placement(here, one):
+    """It chooses from the sets that its namespace may use."""
+    name, space = one["metadata"]["name"], one["metadata"]["namespace"]
+    sets = {each["spec"]["clusterSet"] for each in here.every(SETS, "ManagedClusterSetBinding", space)}
+    chosen = [each["metadata"]["name"] for each in here.every(HUB, "ManagedCluster") if fits(here, one["spec"], each) and sets.intersection(
+        ("global", labels(each).get("cluster.open-cluster-management.io/clusterset", "default")))]
+    decision = here.have(BACKUP, "PlacementDecision", name + "-decision-1", space, owner=one, labels={"cluster.open-cluster-management.io/placement": name})
+    here.tell(decision, decisions=[{"clusterName": each, "reason": ""} for each in sorted(chosen)])
+    here.tell(one, "PlacementSatisfied" + "=False: No ManagedCluster matches" * (not chosen), numberOfSelectedClusters=len(chosen))
+
+
+def fits(here, spec, one):
+    """One that does not talk is no choice, unless the placement tolerates it."""
+    stays = "cluster.open-cluster-management.io/unreachable" in [each["key"] for each in spec.get("tolerations", [])]
+    return bool(stays or member(here, one["metadata"]["name"])) and any(
+        selects(here, each["requiredClusterSelector"], one) for each in spec.get("predicates", [{"requiredClusterSelector": {}}]))
+
+
+def selects(here, selector, one):
+    for text in selector.get("celSelector", {}).get("celExpressions", []):
+        names = re.fullmatch(r"managedCluster\.metadata\.name in (\[.*\])", text)
+        if not names:
+            here.world.wrong("nobody knows the expression `%s`" % text)
+        if not names or one["metadata"]["name"] not in json.loads(names[1]):
+            return False
+    return selector.get("labelSelector", {}).get("matchLabels", {}).items() <= labels(one).items()
+
+
+@rule("GitOpsCluster.apps.open-cluster-management.io", "advanced-cluster-management")
+def gitops_cluster(here, one):
+    """Argo CD on the hub knows each chosen cluster, without a login of it."""
+    space, end = one["spec"]["argoServer"]["argoNamespace"], "-application-manager-cluster-secret"
+    found = here.find(BACKUP, "PlacementDecision", one["spec"]["placementRef"]["name"] + "-decision-1", one["metadata"]["namespace"])
+    names = [each["clusterName"] for each in found["status"]["decisions"]] if found else []
+    for name in names:
+        here.have("v1", "Secret", name + end, space, labels={"argocd.argoproj.io/secret-type": "cluster"}, data=encoded(
+            name=name, server="https://%s-control-plane" % name))
+    for each in here.every("v1", "Secret", space):
+        if each["metadata"]["name"].endswith(end) and each["metadata"]["name"].removesuffix(end) not in names:
+            here.drop(each)
+    good = names and here.find("apps/v1", "Deployment", space + "-server", space)
+    here.tell(one, "Ready" if good else "Ready=False", phase="successful" if good else "failed", message="Added managed clusters [%s] to gitops namespace %s" % (
+        " ".join(names), space) if good else "no managed cluster or no Argo CD server was found")
 
 
 # --- The backups of the hub ----------------------------------------------------------------------------------------------------------
@@ -180,7 +257,8 @@ PARTS = {  # by the schedule, what is in its backup
     "acm-managed-clusters-schedule": lambda one: one["kind"] == "ManagedCluster" or labels(one).get(BACKED) == "cluster-activation",
     "acm-resources-generic-schedule": lambda one: labels(one).get(BACKED, "cluster-activation") != "cluster-activation",
     "acm-resources-schedule": lambda one: one["apiVersion"].split("/")[0].endswith("open-cluster-management.io") and one["kind"] in (
-        "Policy", "PlacementBinding", "Placement", "ManagedClusterSet", "ManagedClusterSetBinding") or one["kind"] in ("Application", "AppProject"),
+        "Policy", "PlacementBinding", "Placement", "ManagedClusterSet", "ManagedClusterSetBinding", "GitOpsCluster") or one["kind"] in (
+            "Application", "AppProject"),
     "acm-validation-policy-schedule": lambda one: False}
 
 
@@ -230,7 +308,7 @@ def back_up(here, found, mark):
 
 @rule("Restore.cluster.open-cluster-management.io", "advanced-cluster-management")
 def restore(here, one):
-    """It takes the last backup of each part. A cluster that it brings has to be asked to come."""
+    """It takes the last backup of each part, also over what is there already. A cluster that it brings has to be asked to come."""
     if one.get("status", {}).get("phase"):
         return
     if any(each.get("status", {}).get("phase") not in ("Paused", "BackupCollision") for each in here.every(BACKUP, "BackupSchedule", STORE)):
@@ -243,8 +321,9 @@ def restore(here, one):
         about = {name: value for name, value in each["metadata"].items() if name in ("name", "namespace", "labels", "annotations")}
         if about.get("namespace"):
             here.have("v1", "Namespace", about["namespace"])
-        if not here.find(each["apiVersion"], each["kind"], about["name"], about.get("namespace")):
-            here.put(dict({part: value for part, value in each.items() if part != "status"}, metadata=about))
+        found = here.find(each["apiVersion"], each["kind"], about["name"], about.get("namespace")) or {"metadata": {}}
+        content = {part: value for part, value in each.items() if part not in ("metadata", "status")}
+        here.put(dict(found, **content, metadata=dict(found["metadata"], **about)))
         if each["kind"] == "ManagedCluster":
             here.world.soon(3, bring, here, about["name"])
     return here.tell(one, phase="Finished", lastMessage="All Velero restores have run successfully")

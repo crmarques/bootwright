@@ -74,6 +74,7 @@ rest of the world. It has the addresses of a machine only while the machine runs
 | `products.py` | What the operators of the add-ons bring, and when each thing is ready |
 | `virtual.py` | OpenShift Virtualization. Its machines become the nodes of another cluster |
 | `fleet.py` | What clusters do with each other: management with backups, security, mesh |
+| `metro.py` | The operators that make two clusters a pair for Metro-DR |
 | `git.py` | GitLab with a real Git behind it, its database and Redis, and Argo CD |
 
 A stand-in is the fake of the tests of its extension wherever there is one, so both learn

@@ -8,7 +8,7 @@ import uuid
 
 import box
 import cluster
-from cluster import ACCOUNT, OLM, encoded, rule, served
+from cluster import ACCOUNT, OLM, decoded, encoded, rule, served
 
 CRD = "apiextensions.k8s.io/v1"
 # By package, in the form of `cluster.KINDS`.
@@ -31,6 +31,7 @@ PACKAGES = {
         networking.istio.io/v1 DestinationRule Gateway VirtualService""",
 }
 STARTS = {}  # by package, what an operator makes as soon as it runs
+BRINGS = {}  # by package, the other one that it needs, in the same version
 
 
 def starts(package):
@@ -72,10 +73,13 @@ def subscription(here, one):
     if spec["name"] not in PACKAGES:
         here.world.wrong("nobody knows the operator `%s`" % spec["name"])
         PACKAGES[spec["name"]] = ""
+    names, other = [spec["startingCSV"]], BRINGS.get(spec["name"])
+    if other:
+        names.append(other + names[0].removeprefix(spec["name"]))
     plan = here.make(OLM, "InstallPlan", "install-" + secrets.token_hex(3)[:5], space, owner=one, spec={
         "approval": spec.get("installPlanApproval", "Automatic"), "approved": spec.get("installPlanApproval") != "Manual",
-        "clusterServiceVersionNames": [spec["startingCSV"]]}, status={"phase": "RequiresApproval", "bundleLookups": [
-            {"identifier": spec["startingCSV"], "catalogSourceRef": {"name": spec["source"], "namespace": spec["sourceNamespace"]}}]})
+        "clusterServiceVersionNames": names}, status={"phase": "RequiresApproval", "bundleLookups": [
+            {"identifier": name, "catalogSourceRef": {"name": spec["source"], "namespace": spec["sourceNamespace"]}} for name in names]})
     here.tell(one, "ResolutionFailed=False", "InstallPlanPending", state="UpgradePending", currentCSV=spec["startingCSV"], installPlanRef={
         "apiVersion": OLM, "kind": "InstallPlan", "name": plan["metadata"]["name"], "namespace": space, "uid": plan["metadata"]["uid"]})
 
@@ -86,13 +90,18 @@ def install_plan(here, one):
         return
     space, owner = one["metadata"]["namespace"], one["metadata"]["ownerReferences"][0]["name"]
     order = here.find(OLM, "Subscription", owner, space)
-    if order:
-        package, name = order["spec"]["name"], one["spec"]["clusterServiceVersionNames"][0]
+    if not order:
+        return
+    spec = order["spec"]
+    for package, name in zip((spec["name"], BRINGS.get(spec["name"])), one["spec"]["clusterServiceVersionNames"]):
+        if package != spec["name"]:  # what it needs gets a Subscription too
+            order = here.make(OLM, "Subscription", "-".join((package, spec["channel"], spec["source"], spec["sourceNamespace"])), space,
+                              spec=dict(spec, name=package, startingCSV=name), status=order["status"])
         serve(here, PACKAGES[package])
         here.have(OLM, "ClusterServiceVersion", name, space, labels={"operators.coreos.com/%s.%s" % (package, space): ""}, spec={"displayName": package},
                   status={"phase": "Installing", "message": "installing: waiting for deployment to become ready"})
-        here.tell(one, phase="Complete")
         here.tell(order, "ResolutionFailed=False", "InstallPlanPending=False", state="AtLatestKnown", installedCSV=name)
+    here.tell(one, phase="Complete")
 
 
 @rule("ClusterServiceVersion.operators.coreos.com")
@@ -254,23 +263,47 @@ def addresses(ranges):
             yield str(ipaddress.ip_address(number))
 
 
+ROUTER = "openshift-ingress"
+
+
 @rule("IngressController.operator.openshift.io")
 def ingress_controller(here, one):
-    """The router of the platform, and one of its own for each other controller."""
+    """The router of the platform, and one of its own for each other controller. Its pods have the certificate that the controller names."""
     name, spec = one["metadata"]["name"], one["spec"]
     if name == "default":
-        return here.tell(one, "Admitted", "Available", "Degraded=False")
-    secret = here.find("v1", "Secret", spec["defaultCertificate"]["name"], "openshift-ingress")
+        key, cert = here.world.certificate("ingress-" + here.name, "*.apps." + here.domain)
+        here.have("v1", "Secret", "router-certs-default", ROUTER, data=encoded(
+            tls_key=key.read_text(), tls_crt=cert.read_text() + here.world.trust("ingress-" + here.name)))
+        if here.stage == "done" and here.front:
+            here.gate(here.ingress, 443, here.route, *here.front)
+    certificate = spec.get("defaultCertificate", {}).get("name", "router-certs-" + name)
+    secret = here.find("v1", "Secret", certificate, ROUTER)
     if not secret:
-        return here.tell(one, "Admitted", "Available=False: secret %s not found" % spec["defaultCertificate"]["name"])
-    here.have("apps/v1", "Deployment", "router-" + name, "openshift-ingress", spec={"replicas": spec.get("replicas", 2), "template": {"spec": {}}})
-    front = here.have("v1", "Service", "router-" + name, "openshift-ingress", spec={"type": "LoadBalancer", "ports": [{"port": 443}]}, labels={
+        return here.tell(one, "Admitted", "Available=False: secret %s not found" % certificate)
+    pods = {"spec": {"volumes": [{"name": "default-certificate", "secret": {"secretName": certificate}}]}}
+    router = here.have("apps/v1", "Deployment", "router-" + name, ROUTER, spec={"replicas": spec.get("replicas", 2), "template": pods})
+    if router["spec"]["template"] != pods:
+        router = here.put(dict(router, spec=dict(router["spec"], template=pods)))
+    if name == "default":
+        return platform_router(here, one, router, secret)
+    front = here.have("v1", "Service", "router-" + name, ROUTER, spec={"type": "LoadBalancer", "ports": [{"port": 443}]}, labels={
         "ingresscontroller.operator.openshift.io/owning-ingresscontroller": name})
     given = front.get("status", {}).get("loadBalancer", {}).get("ingress")
     here.tell(one, "Admitted", "LoadBalancerReady" if given else "LoadBalancerReady=False: The LoadBalancer service is pending",
               "Available" if given else "Available=False: One or more status conditions indicate unavailable: LoadBalancerReady=False")
     if given:
         here.gate(given[0]["ip"], 443, here.route, *here.pair_of(secret))
+
+
+def platform_router(here, one, router, secret):
+    """The one that every cluster has. The file of its certificate is the trust for the ingress, at once and for everybody."""
+    here.tell(one, "Admitted", "Available", "Degraded=False", domain="apps." + here.domain)
+    trust = {"ca-bundle.crt": decoded(secret, "tls.crt")}
+    told = here.have("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed", data=trust)
+    if told["data"] != trust:
+        here.put(dict(told, data=trust))
+    if router.get("status", {}).get("observedGeneration") == router["metadata"]["generation"]:
+        here.front = here.pair_of(secret)
 
 
 @rule("StatefulSet.apps")
@@ -282,7 +315,7 @@ def balancer(here, one):
         address = next(variable["value"] for variable in join["env"] if variable["name"] == "ADDRESS")
         here.gate(address, 80, lambda *_: (301, {"Location": "https://%s/" % address}, b""))
         here.shared = set(re.findall(r"ssl_sni -i (\S+) }", here.find("v1", "ConfigMap", "balancer", space)["data"]["haproxy.cfg"]))
-        here.gate(address, 443, here.route, *here.world.certificate("ingress-" + here.name, "*.apps." + here.domain))
+        here.gate(address, 443, here.route, *here.front)
 
 
 @rule("NMState.nmstate.io", "kubernetes-nmstate-operator")

@@ -40,7 +40,7 @@ def names(world):
             at += 1 + question[at]
         end, kind = at + 5, struct.unpack(">H", question[at + 1:at + 3])[0]
         name = ".".join(labels)
-        address = world.names.get(name) or world.names.get("*." + ".".join(labels[1:]))
+        address = world.place(name)
         if not address and name.endswith("in-addr.arpa"):
             pass  # `ssh` and others like to know the name of an address
         elif not address:

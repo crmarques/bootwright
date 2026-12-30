@@ -16,6 +16,7 @@ import products  # noqa: F401  Its rules
 import virtual  # noqa: F401
 import fleet  # noqa: F401
 import git  # noqa: F401
+import metro  # noqa: F401
 from cluster import Cluster, addresses, debug, execute, newer
 from world import CONTROLLER, End, ceph
 

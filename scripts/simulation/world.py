@@ -126,6 +126,10 @@ class World(ceph.World):
         """The name server of the platform. A name can begin with `*.`."""
         self.names.update(dict.fromkeys(names, address))
 
+    def place(self, name):
+        """The address that the name server gives for a name, or nothing."""
+        return self.names.get(name) or self.names.get("*." + name.partition(".")[2])
+
     def outside(self, *names):
         """An address for something that the input only names."""
         used = {int(address.rpartition(".")[2]) for address in self.names.values() if address.startswith(FREE)}

@@ -5,6 +5,7 @@ Each command goes to the one that knows it, and both see the same pools, rules a
 """
 
 import hashlib
+import ipaddress
 import json
 import os
 import pathlib
@@ -15,7 +16,7 @@ import urllib.parse
 
 import box
 import products
-from cluster import OPERATOR, decoded, encoded, rule
+from cluster import OPERATOR, addresses, decoded, encoded, rule
 from rhel import allowed
 from world import End, ceph, fake
 
@@ -25,6 +26,7 @@ OBJECTS = ("rbd ", "radosgw-admin ", "ceph osd pool ", "ceph osd crush rule dump
 RULE = 9  # the number that `objects_fake` gives to the rule of a stretch cluster
 command, no_login, shell = ceph.ceph, ceph.no_login, ceph.PROGRAMS["cephadm"]
 SPACE, DETAILS = "openshift-storage", "rook-ceph-external-cluster-details"
+STORED = "ramendr.openshift.io/storageid"  # what tells whether two clusters have the same storage behind a class
 
 
 class Objects(objects.Ceph):
@@ -235,6 +237,7 @@ SCRIPT = "# The script of the operator, which makes the logins of one cluster.\n
 products.PACKAGES["odf-operator"] = """
 ocs.openshift.io/v1 StorageCluster
 odf.openshift.io/v1alpha1 StorageSystem
+csiaddons.openshift.io/v1alpha1 CSIAddonsNode
 ceph.rook.io/v1 CephCluster CephBlockPool CephFilesystem CephObjectStore"""
 
 
@@ -261,10 +264,29 @@ def storage_cluster(here, one):
         return here.tell(one, phase="Error", message="failed to get external ceph mon: %s is not permitted" % ", ".join(wrong))
     for name, driver in (("ceph-rbd", "rbd"), ("cephfs", "cephfs")):
         here.have("storage.k8s.io/v1", "StorageClass", "%s-%s" % (one["metadata"]["name"], name), owner=one, provisioner=SPACE + ".%s.csi.ceph.com" % driver,
-                  parameters=dict(given[name], clusterID=SPACE), reclaimPolicy="Delete", allowVolumeExpansion=True, volumeBindingMode="Immediate")
+                  labels={STORED: "-".join((storage.fsid, given[name].get("pool", name)))}, parameters=dict(given[name], clusterID=SPACE),
+                  reclaimPolicy="Delete", allowVolumeExpansion=True, volumeBindingMode="Immediate")
+    use(here, one, [here.world.hosts[host]["address"] for host in ceph.quorum(here.world, storage.fsid)])
+    if one["spec"]["multiCloudGateway"]["reconcileStrategy"] == "manage":
+        host = "s3-%s.apps.%s" % (SPACE, here.domain)
+        here.have("route.openshift.io/v1", "Route", "s3", SPACE, owner=one, spec={"host": host})
+        here.site(host, lambda *_: (403, {}, b"<Error><Code>AccessDenied</Code></Error>"))
     here.have("ceph.rook.io/v1", "CephCluster", one["metadata"]["name"] + "-cephcluster", SPACE, owner=one, spec={"external": {"enable": True}},
               status={"phase": "Connected"})
     return here.tell(one, "Available", "Progressing=False", "Degraded=False", phase="Ready")
+
+
+def use(here, one, monitors):
+    """Each node has the driver for the volumes, and says from which of its addresses it uses the storage."""
+    here.have("v1", "ConfigMap", "rook-ceph-mon-endpoints", SPACE, owner=one, data={
+        "data": ",".join("%s=%s:3300" % (chr(ord("a") + number), address) for number, address in enumerate(sorted(monitors)))})
+    for name in sorted(here.on):
+        driver = {"name": SPACE + ".rbd.csi.ceph.com", "nodeID": name}
+        here.have("storage.k8s.io/v1", "CSINode", name, spec={"drivers": [driver]})
+        own = [ipaddress.ip_interface("%(ip)s/%(prefix-length)s" % each) for each in addresses(here.host(name), whole=True)]
+        way = next((each for each in own if any(ipaddress.ip_address(monitor) in each.network for monitor in monitors)), own[0])
+        here.have("csiaddons.openshift.io/v1alpha1", "CSIAddonsNode", "%s-%s-daemonset-csi-rbdplugin" % (name, SPACE), SPACE, spec={"driver": driver}, status={
+            "networkFenceClientStatus": [{"networkFenceClassName": "rbd", "ClientDetails": [{"id": "x", "cidrs": ["%s/32" % way.ip]}]}]})
 
 
 # --- The way from one host to another ----------------------------------------------------------------------------------------------

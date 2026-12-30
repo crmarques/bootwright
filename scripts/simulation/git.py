@@ -326,7 +326,7 @@ class Argo(argocd.Argo):
 def engine(here, one):
     """It works by itself, also when nobody asks it."""
     if not isinstance(here.argo, Argo):
-        here.argo, here.rights = Argo(here), lambda _: administrator(here, here.reviews[-1]["user"])
+        here.argo = Argo(here)
         versions = {"argocd": "argocd: v3.1.9+fixture\n", "kustomize": "v5.7.1\n"}
         here.programs[ARGO, "deployment/%s-repo-server" % one["metadata"]["name"]] = lambda command, _: versions[command[0]]
     controller = here.find("apps/v1", "StatefulSet", one["metadata"]["name"] + "-application-controller", ARGO)
@@ -334,10 +334,3 @@ def engine(here, one):
     if time.monotonic() - here.argo.last > LOOK:
         here.argo.work()
         here.argo.last = time.monotonic()
-
-
-def administrator(here, user):
-    """Whether somebody made this service account an administrator of the cluster."""
-    return any(one["roleRef"]["name"] == "cluster-admin" and any(
-        "system:serviceaccount:%s:%s" % (each.get("namespace"), each["name"]) == user for each in one.get("subjects", []))
-        for one in here.every("rbac.authorization.k8s.io/v1", "ClusterRoleBinding"))
