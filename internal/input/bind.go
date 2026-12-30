@@ -66,6 +66,23 @@ func (r *Run) Groups() []*Object {
 	return slices.DeleteFunc(r.names(), func(o *Object) bool { return o.Kind.Name != "ClusterGroup" })
 }
 
+// Places gives the group whose root the content of the run places, or nil (GROUPS-13).
+func (r *Run) Places() *Object {
+	if in := r.placed(); in != nil {
+		return in.Object
+	}
+	return nil
+}
+
+func (r *Run) placed() *Input {
+	for _, s := range r.Addon.Flow {
+		if s.K8s != nil && s.K8s.PlacesRootOf != "" {
+			return r.Inputs[s.K8s.PlacesRootOf]
+		}
+	}
+	return nil
+}
+
 // Spares says whether the run can be connected again without a cluster: it only stands behind a group, and is not the primary
 // (GROUPS-4).
 func (r *Run) Spares(cluster string) bool {

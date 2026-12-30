@@ -118,6 +118,41 @@ func TestWrongGroups(t *testing.T) {
 	}
 }
 
+// moves is the run of an add-on that places the root of a group. Its target can be `other` too.
+func moves(target, group, more string) []string {
+	return slices.Concat([]string{"addons/engine", "      - west\n", "      - west\n      - other\n"},
+		binding("moves", "mover", "KubernetesCluster", target, more+"  inputs:\n    objects:\n      group: "+group+"\n"))
+}
+
+// Proves: GROUPS-13, ADDONS-47
+func TestAPlacedGroup(t *testing.T) {
+	const invalid = "groups.invalid AddonBinding/moves spec.inputs.objects.group: "
+	namespaces := []string{"git/limited", "", "apiVersion: bootwright.io/v1alpha1\nkind: GitRepository\nmetadata:\n  name: limited\nspec:\n  serverRef: forge\n  project: x/y\n" +
+		"  access:\n    namespaces: [demo]\n    kinds:\n      - group: core\n        kind: ConfigMap\n"}
+	check(t, []wrong{
+		{"GROUPS-13 no workload", slices.Concat(group("pair", "hub, west", "west"), moves("other", "pair", inGit)),
+			[]string{invalid + "no add-on has `ClusterGroup/pair` as its target, so there is nothing to place"}},
+		{"on a member", pair(moves("hub", "pair", inGit)),
+			[]string{invalid + "`KubernetesCluster/hub` is a member of this group, and what places it must stand beside it"}},
+		{"on the group", pair(moves("pair", "pair", inGit), []string{"addons/moves", "kind: KubernetesCluster\n", "kind: ClusterGroup\n"}),
+			[]string{invalid + "`KubernetesCluster/west` is a member of this group, and what places it must stand beside it"}},
+		{"placed twice", slices.Concat(group("alone", "west", "west"), binding("messages", "broker", "ClusterGroup", "alone", inGit), moves("hub, other", "alone", inGit)),
+			[]string{invalid + "`AddonBinding/moves on KubernetesCluster/hub` places this group too"}},
+		{"a repository with limits", pair(moves("other", "pair", strings.Replace(inGit, "base", "limited", 1)), namespaces),
+			[]string{"groups.invalid AddonBinding/moves spec.gitOps.repositoryRef: this content can start applications, so the repository needs `access.admin: true`"}},
+	})
+
+	m := load(t, build(t, nil), pair(moves("other", "pair", inGit))...)
+	run, workload := m.Run(object(t, m, "AddonBinding/moves"), object(t, m, "KubernetesCluster/other")), m.Run(object(t, m, "AddonBinding/forge"), object(t, m, "ClusterGroup/pair"))
+	if run.Places() != object(t, m, "ClusterGroup/pair") || workload.Places() != nil {
+		t.Errorf("it places %v, and the workload %v", run.Places(), workload.Places())
+	}
+	want := map[string]any{"name": "pair", "repository": "https://git.example.test/platform/engines.git", "branch": "main", "path": "clusters/pair"}
+	if got := m.RootOf(run.Places()); !reflect.DeepEqual(got, want) {
+		t.Errorf("the root reads %v", got)
+	}
+}
+
 // Proves: GROUPS-4, GROUPS-5, GROUPS-6, BINDINGS-1, BINDINGS-5, BINDINGS-11, BINDINGS-36, GIT-4
 func TestGroups(t *testing.T) {
 	all := pair(binding("back", "broker", "KubernetesCluster", "hub, west", ""), binding("front", "broker", "ClusterGroup", "pair", inGit+source),

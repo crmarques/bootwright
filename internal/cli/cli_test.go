@@ -1194,13 +1194,15 @@ func TestForget(t *testing.T) {
 }
 
 // A cluster of a group is lost. What Git owns of the group can be on the other one with its data. So its record stays, and
-// `forget` names it, unless it goes too. The question says when a second one could run.
+// `forget` names it, unless it goes too. The question says when a second one could run, and what still places the group.
 //
-// Proves: GROUPS-10, DESTROY-86
+// Proves: GROUPS-10, GROUPS-14, DESTROY-86
 func TestForgetAMemberOfAGroup(t *testing.T) {
 	b := newBench(t)
 	const hub, west, volumes, forge, says = "KubernetesCluster/hub", "KubernetesCluster/west", "AddonBinding/storage on KubernetesCluster/west", "AddonBinding/forge on ClusterGroup/pair", "Git owns AddonBinding/forge@pair"
 	const off, second = "Switch off a cluster that can still run", "When AddonBinding/forge@pair still runs"
+	const again = "AddonBinding/elsewhere@other has made can still start AddonBinding/forge@pair on any member, with its data"
+	const moves, places = "AddonBinding/elsewhere@other", "still places ClusterGroup/pair, and nobody here would know it any more. While its cluster answers, run `bootwright destroy --name AddonBinding/elsewhere@other`"
 	file := b.repo + "/input-files/addons/forge.yaml"
 	text, err := os.ReadFile(file)
 	ok(t, err)
@@ -1213,7 +1215,8 @@ func TestForgetAMemberOfAGroup(t *testing.T) {
 	b.commit()
 	c := b.context()
 	w, commit := b.begin(c, "apply", map[string]string{hub: "1"})
-	for _, r := range []store.Record{{Unit: hub}, {Unit: west}, {Unit: volumes}, {Unit: forge, Needs: []string{hub, west, volumes}, HandedOver: time.Now()}} {
+	for _, r := range []store.Record{{Unit: hub}, {Unit: west}, {Unit: volumes}, {Unit: forge, Needs: []string{hub, west, volumes}, HandedOver: time.Now()},
+		{Unit: "AddonBinding/elsewhere on KubernetesCluster/other", Places: "ClusterGroup/pair"}} {
 		r.State, r.Built = store.Done, store.Source{Commit: commit, Digest: "1"}
 		ok(t, w.Put(r))
 	}
@@ -1222,9 +1225,10 @@ func TestForgetAMemberOfAGroup(t *testing.T) {
 		name        string
 		says, hides []string
 	}{
-		{hub, []string{says, off}, []string{second}},
+		{hub, []string{says, off}, []string{second, places, again}},
 		{"AddonBinding/storage@west", []string{says}, []string{off, second}}, // no member goes
-		{west + ",AddonBinding/forge@pair", []string{second}, []string{says, off}},
+		{moves, []string{places}, []string{says, off, second, again}},
+		{west + ",AddonBinding/forge@pair", []string{second, again}, []string{says, off, places}},
 	} {
 		b.want("forget --name "+c.name, 2, append(c.says, "safety.no-consent")...)
 		_, _, said := b.run("forget", "--name", c.name)

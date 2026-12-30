@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: root-{{ .Values.group.name }}
+  namespace: kube-system
+
+data:
+  repository: {{ .Values.group.repository }}
+  branch: {{ .Values.group.branch }}
+  path: {{ .Values.group.path }}

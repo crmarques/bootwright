@@ -62,6 +62,14 @@ spec:
                 The owner mark of the group, for its root. So the engine of another
                 member knows the root as ours.
 
+            placed:
+              type: boolean
+              const: true
+              description: >-
+                Something else places the root here, and this engine writes none
+                (GROUPS-13).
+              x-optional: true
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -248,6 +256,14 @@ spec:
                 The owner mark of the group, for its root. So the engine of another
                 member knows the root as ours.
 
+            placed:
+              type: boolean
+              const: true
+              description: >-
+                Something else places the root here, and this engine writes none
+                (GROUPS-13).
+              x-optional: true
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -433,6 +449,14 @@ spec:
               description: >-
                 The owner mark of the group, for its root. So the engine of another
                 member knows the root as ours.
+
+            placed:
+              type: boolean
+              const: true
+              description: >-
+                Something else places the root here, and this engine writes none
+                (GROUPS-13).
+              x-optional: true
 
         applications:
           type: array
@@ -659,6 +683,14 @@ spec:
                 The owner mark of the group, for its root. So the engine of another
                 member knows the root as ours.
 
+            placed:
+              type: boolean
+              const: true
+              description: >-
+                Something else places the root here, and this engine writes none
+                (GROUPS-13).
+              x-optional: true
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -843,6 +875,14 @@ spec:
                 The owner mark of the group, for its root. So the engine of another
                 member knows the root as ours.
 
+            placed:
+              type: boolean
+              const: true
+              description: >-
+                Something else places the root here, and this engine writes none
+                (GROUPS-13).
+              x-optional: true
+
         applications:
           type: array
           description: "The applications: one per step folder."
@@ -931,7 +971,16 @@ spec:
           type: array
           description: >-
             With the input `group`: the names of its root and of the applications of its
-            folder that this engine has.
+            folder that are here, also before the first `create` of this engine.
+          x-optional: true
+
+          items:
+            type: string
+            description: One name.
+
+        leaving:
+          type: array
+          description: Those of `group` that the cluster is deleting (GROUPS-11).
           x-optional: true
 
           items:
@@ -972,7 +1021,7 @@ spec:
           description: >-
             The `ClusterGroup` whose root this engine can have, also when its cluster is not
             the primary. The root and its applications go too when they are here
-            (ENGINE-77).
+            (ENGINE-77). Absent for a group whose root something else places.
           x-optional: true
           additionalProperties: false
 

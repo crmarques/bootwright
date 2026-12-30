@@ -87,7 +87,7 @@ func built(t *testing.T, m *input.Model) (map[string]Record, Old) {
 	records := map[string]Record{"KubernetesCluster/other": {Done: true, Commit: "first", Made: "KubernetesCluster/other"}}
 	for _, u := range p.Units {
 		records[u.ID] = Record{Done: true, Commit: "first", Digest: u.Digest, Needs: u.Needs, HandedOver: u.Run != nil && Repository(m, u.Run) != nil,
-			Made: u.ID, Uses: u.Groups(m)}
+			Made: u.ID, Uses: u.Groups(m), Places: u.Places()}
 		for _, need := range u.Needs {
 			records[u.ID].Uses[need] = need
 		}

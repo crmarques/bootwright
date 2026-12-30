@@ -36,7 +36,7 @@ func Remove(records map[string]Record, ids []string, old Old, root Root) ([]*Rem
 			problems = append(problems, g.leaves(u)...)
 		}
 	}
-	if len(problems) > 0 {
+	if problems = append(problems, r.placed()...); len(problems) > 0 {
 		return nil, problems.Err()
 	}
 	var before []string // the engines of workloads go before these, also when their cluster goes later
@@ -170,13 +170,27 @@ func (g *going) unit(id string) *Unit {
 
 func workload(u *Unit) bool { return u.Run != nil && u.Target.Kind.Name == "ClusterGroup" }
 
+// spans names where a run has something: on what it stands in, on what its record names, and on each member of the group whose
+// root it places, which would lose everything some time after it (GROUPS-14). What has no record is gone already.
+func (u *Unit) spans(records map[string]Record) []string {
+	all := slices.Clone(records[u.ID].On)
+	for _, named := range []*input.Object{u.Target, u.Run.Places()} {
+		if named != nil {
+			for _, one := range named.StandsFor() {
+				all = append(all, one.ID())
+			}
+		}
+	}
+	return slices.DeleteFunc(all, func(id string) bool { _, known := records[id]; return !known })
+}
+
 // atRoot changes the place of a workload (GROUPS-10): before its hand-over it is the primary, then what has the root. When
-// nobody has that, it is the primary too. Without a look, or when all members go anyway, all of them together are its place.
+// nobody has that, it is the primary too. Without a look, or when it goes with all members, all of them together are its place.
 func (g *going) atRoot(u *Unit) {
-	primary := g.places[u.ID][:1]
+	primary, stays := g.places[u.ID][:1], func(id string) bool { return g.all[id] == nil || g.unit(id).Object == nil } // or others run it
 	if !g.records[u.ID].HandedOver {
 		g.places[u.ID] = primary
-	} else if anyway := g.gone(g.places[u.ID]) && holders(g.models[u.ID], u.Object, u.Target) != nil; g.root != nil && !anyway {
+	} else if with := g.gone(g.places[u.ID]) && holders(g.models[u.ID], u.Object, u.Target) != nil && !slices.ContainsFunc(u.spans(g.records), stays); g.root != nil && !with {
 		on, err := g.root(u.ID)
 		if err != nil {
 			g.errors[u.ID] = fail.All(err)[0]
@@ -289,8 +303,34 @@ func inGit(id string, owned bool) *fail.Error {
 func elsewhere(u *Unit, on []string) *fail.Error {
 	e := fail.New("groups.primary", "the root of %s is on %s, and its last `apply` or `capture` knows %s as the primary", u.Target.ID(), strings.Join(on, " and on "),
 		u.Target.StandsFor()[0].ID())
-	e.Object, e.Next = u.ID, "Name in `primaryRef` the member that has the root, and run `bootwright apply`. When several have it, first delete it on the wrong one."
+	e.Object, e.Next = u.ID, "Name in `primaryRef` the member that has the root, and run `bootwright apply`."
+	if len(on) > 1 { // never of a root that something else places: the look for it fails then
+		e.Next = "Delete the root and its applications on the wrong member. " + e.Next
+	}
 	return e
+}
+
+// placed puts the workloads of a group that Git can own, and the engines of its members, behind the run that places its root.
+// Without this run in the same command, they stay (GROUPS-14).
+func (r removals) placed() (problems fail.List) {
+	for _, id := range slices.Sorted(maps.Keys(r.all)) {
+		one, record := r.all[id], r.records[id]
+		if r.models[id] == nil || one.Target == nil || one.Run != nil && !(workload(one.Unit) && (record.HandedOver || record.Offered)) {
+			continue
+		}
+		for _, group := range r.models[id].Objects("ClusterGroup") {
+			placing := Placing(nil, r.records, group.ID())
+			if placing == "" || one.Target != group && !slices.Contains(group.StandsFor(), one.Target) {
+				continue
+			}
+			if one.Behind = append(one.Behind, placing); r.all[placing] == nil {
+				e := fail.New("groups.placed", "As long as %s places the root of %s, this root comes back and starts the workloads again, or their data is lost.", placing, group.ID())
+				e.Object, e.Next = id, "Name `"+input.Short(placing)+"` too. It goes first, and leaves everything where it runs."
+				problems = append(problems, e)
+			}
+		}
+	}
+	return problems
 }
 
 type removals struct {
@@ -331,8 +371,8 @@ func (r removals) holders(id string) []string {
 		return nil
 	}
 	found, all := map[string]bool{}, holders(r.models[id], one.Object, one.Target)
-	if all != nil && workload(one.Unit) { // what it has on a cluster without a record went with that
-		all = slices.DeleteFunc(append(all, r.records[id].On...), func(cluster string) bool { _, known := r.records[cluster]; return !known })
+	if all != nil && one.Run != nil {
+		all = one.spans(r.records)
 	}
 	for _, holder := range all {
 		if r.all[holder] == nil || r.all[holder].Object == nil { // it stays, or only its record goes

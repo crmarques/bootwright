@@ -173,7 +173,8 @@ func forget(s *session) error {
 		s.done(map[string]any{"forgotten": units}, "This context has no records.", nothingLeft)
 		return nil
 	}
-	gone, unknown := plan.Forget(build.Known(records), units, s.former())
+	known := build.Known(records)
+	gone, unknown := plan.Forget(known, units, s.former())
 	s.goes(records, gone)
 	if unknown != nil {
 		fmt.Fprintf(s.err, "\nBootwright cannot read the input from which these units were built, so it does not know whether they stand in one of them: %s."+
@@ -185,9 +186,16 @@ func forget(s *session) error {
 	for _, unit := range slices.Sorted(maps.Keys(records)) { // GROUPS-10
 		r := records[unit]
 		switch {
+		case r.Places != "" && goes(unit): // GROUPS-14
+			fmt.Fprintf(s.err, "\nWhat %s has made still places %s, and nobody here would know it any more. While its cluster answers, run `bootwright destroy --name %s` instead.\n",
+				short(unit), r.Places, short(unit))
 		case !strings.Contains(unit, " on ClusterGroup/") || r.HandedOver.IsZero():
 		case goes(unit):
 			fmt.Fprintf(s.err, "\nWhen %s still runs on any member of its group, the next `apply` can build a second one beside it.\n", short(unit))
+			_, group, _ := strings.Cut(unit, " on ")
+			if placing := plan.Placing(nil, known, group); placing != "" {
+				fmt.Fprintf(s.err, "And what %s has made can still start %s on any member, with its data.\n", short(placing), short(unit))
+			}
 		case slices.ContainsFunc(r.Needs, goes):
 			fmt.Fprintf(s.err, "\nGit owns %s, so another member can still have it with its data. When it is lost too, name it as well.\n", short(unit))
 			if slices.ContainsFunc(r.Needs, func(id string) bool { return strings.HasPrefix(id, "KubernetesCluster/") && goes(id) }) {

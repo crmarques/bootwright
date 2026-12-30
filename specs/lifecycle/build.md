@@ -50,7 +50,7 @@ A unit waits for the units that it needs. A need comes only from this table.
 | A field that names a `Secret` whose value a product gives (`into` in `produces`) | The unit that gives the value. |
 | A field with `x-capability-on`, or `requires` of an add-on or of its object input | The add-on that `delivers` the capability on that cluster. |
 | `targets`, `inputs.objects`, `inputs.from` and `dependsOn` of a binding | The target, the objects, and the named add-ons on the same target. A [group](../gitops/groups.md) stands for each of its members. |
-| The hand-over | A `GitServer` waits for the add-on that installs it. A `GitRepository` waits until every add-on on every cluster has ended, also when one failed. A `GitOpsEngine` on a cluster waits for every add-on on it and for the repositories that these and the engine name, and until every other `GitRepository` has ended ([hand-over](handover.md)). |
+| The hand-over | A `GitServer` waits for the add-on that installs it. A `GitRepository` waits until every add-on on every cluster has ended, also when one failed. A `GitOpsEngine` on a cluster waits for every add-on on it and for the repositories that these and the engine name, and until every other `GitRepository` has ended ([hand-over](handover.md)). The run that places the root of a [group](../gitops/groups.md) waits for the workloads of the group, and the engine of each member for this run (GROUPS-13). |
 
 ## Rules
 

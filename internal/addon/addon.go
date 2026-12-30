@@ -18,6 +18,7 @@ type Run struct {
 	*input.Run
 	Values     map[string]any // each value input that has a value, also one that `from` names
 	Facts      map[string]any // of the target
+	Root       map[string]any // what the root reads that a step of it places (ADDONS-47), or nil
 	Git        *input.Object  // its GitRepository; nil without `gitOps`
 	Repository fs.FS          // the folder of this one in `gitops-repos/`
 	Manager    string         // the field manager for content that goes to Git (ADDONS-31), or empty
@@ -80,6 +81,9 @@ func New(model *input.Model, run *input.Run, repository fs.FS, facts func(id str
 		if in.Group == "values" && value != nil {
 			r.Values[name] = value
 		}
+	}
+	if group := run.Places(); group != nil {
+		r.Root = model.RootOf(group)
 	}
 	if r.Git = model.Object("GitRepository", run.Binding.Text("spec.gitOps.repositoryRef")); r.Git != nil {
 		r.Repository, _ = fs.Sub(repository, "gitops-repos/"+r.Git.Name)

@@ -241,6 +241,168 @@ func TestAFailedWorkloadWithAnotherPrimary(t *testing.T) {
 	}
 }
 
+const (
+	placing = "AddonBinding/placing on KubernetesCluster/other"
+	theirs  = "apiVersion: bootwright.io/v1alpha1\nkind: KubernetesCluster\nmetadata:\n  name: west\nspec:\n  managed: false\n  extension: demo\n" + // others run it
+		"  version: \"1.0\"\n  kubeconfigRef: other-login\n"
+)
+
+// placed gives the same platform with an add-on on the third cluster that places the root of the group.
+func placed(t *testing.T, edits ...[3]string) *input.Model {
+	t.Helper()
+	return grouped(t, append([][3]string{{"addons/placing.yaml", "", "apiVersion: bootwright.io/v1alpha1\nkind: AddonBinding\nmetadata:\n  name: placing\nspec:\n  addon: mover\n" +
+		"  targets:\n    kind: KubernetesCluster\n    names: [other]\n  inputs:\n    objects:\n      group: pair\n"}}, edits...)...)
+}
+
+// What places the root of a group waits for its workloads, and the engines of the members wait for it. A new workload connects it
+// again. As long as the input or a record has it, the group is placed.
+//
+// Proves: GROUPS-13, BUILD-9, BUILD-21
+func TestWhatPlacesAGroup(t *testing.T) {
+	m := placed(t)
+	p, err := Make(m, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compare(t, strings.Join(unit(t, p, placing).Needs, "\n"), forge+"\n"+moving+"\nKubernetesCluster/hub\nKubernetesCluster/other\nKubernetesCluster/west")
+	for _, id := range []string{engine + hub, engine + west} {
+		if u := unit(t, p, id); !slices.Contains(u.Awaits, placing) || slices.Contains(u.Needs, placing) {
+			t.Errorf("%s waits for %q", id, u.Awaits)
+		}
+	}
+	compare(t, Find(m, placing).Groups(m)["ClusterGroup/pair"], "hub of hub, west with forge, moving")
+	compare(t, Find(m, moving).Groups(m)["ClusterGroup/pair"], "hub of hub, west")
+
+	records, old := built(t, m)
+	delete(records, moving)
+	change(records, placing, func(r *Record) {
+		delete(r.Uses, moving)
+		r.Uses["ClusterGroup/pair"] = "hub of hub, west with forge"
+	})
+	if p, err = Make(m, records, old); err != nil {
+		t.Fatal(err)
+	}
+	if u := unit(t, p, placing); u.Action != Connect || !slices.Equal(u.New, []string{"ClusterGroup/pair"}) {
+		t.Errorf("after a new workload: %s because of %q", u.Action, u.New)
+	}
+
+	const group = "ClusterGroup/pair"
+	if got := Placing(m, nil, group); got != placing {
+		t.Errorf("the input says that %q places it", got)
+	}
+	change(records, placing, func(r *Record) { r.Done, r.Uses = false, nil }) // its first try failed
+	if got := Placing(grouped(t), records, group); got != placing {
+		t.Errorf("without the input, its record says that %q places it", got)
+	}
+	delete(records, placing)
+	if got := Placing(grouped(t), records, group); got != "" {
+		t.Errorf("without both, %q places it", got)
+	}
+}
+
+// What places a group would bring back what is taken away under it, or lose its data. So a workload that Git owns, and the
+// engine of a member, go only behind it. And it does not go with its cluster as long as a member stays, also one that others
+// run: that one would lose everything some time later.
+//
+// Proves: GROUPS-10, GROUPS-14, DESTROY-82, DESTROY-83
+func TestWhatDestroyTakesOfAPlacedGroup(t *testing.T) {
+	const first, second, third = "KubernetesCluster/hub", "KubernetesCluster/west", "KubernetesCluster/other"
+	apart := [3]string{"machines/cloud.yaml", "hostClusterRef: hub\n\n    requires:\n      - volumes\n", "hostClusterRef: other\n"}
+	records, old := built(t, placed(t, apart))
+	roots, asked := func(string) []string { return []string{first} }, []string{}
+	remove := func(ids ...string) ([]*Removal, error) {
+		asked = nil
+		return Remove(records, ids, old, func(id string) ([]string, error) { asked = append(asked, id); return roots(id), nil })
+	}
+	all := func() []string { return slices.Sorted(maps.Keys(records)) }
+	refused := func(of []string, ids ...string) {
+		t.Helper()
+		_, err := remove(ids...)
+		var about []string
+		for _, e := range fail.All(err) {
+			if about = append(about, e.Object); e.Code != "groups.placed" || !strings.Contains(e.Message, placing+" places the root of ClusterGroup/pair, this root comes back") || !strings.Contains(e.Next, "AddonBinding/placing@other") {
+				t.Errorf("%v: %v, and then: %s", ids, e, e.Next)
+			}
+		}
+		if !slices.Equal(about, of) {
+			t.Errorf("%v is refused because of %q", ids, about)
+		}
+	}
+	// goes checks what the run that places the group goes with, and which of the units are behind it.
+	goes := func(unit, with string, behind []string, ids ...string) {
+		t.Helper()
+		gone, err := remove(ids...)
+		if err != nil {
+			t.Fatalf("%v: %v", ids, err)
+		}
+		at := func(id string) int { return slices.IndexFunc(gone, func(g *Removal) bool { return g.ID == id }) }
+		if at(unit) < 0 || strings.Join(gone[at(unit)].With, " ") != with {
+			t.Errorf("%v: %s does not go with `%s`: %+v", ids, unit, with, gone)
+		}
+		for _, id := range behind {
+			if !slices.Contains(gone[at(id)].Behind, unit) || at(id) < at(unit) {
+				t.Errorf("%v: %s only waits for %q", ids, id, gone[at(id)].Behind)
+			}
+		}
+	}
+	refused([]string{moving, engine + hub}, moving, engine+hub)
+	refused([]string{engine + west}, engine+west)
+	refused([]string{forge, moving, engine + hub, engine + west}, first, second)
+	goes(placing, "", nil, placing)
+	goes(placing, "", []string{moving, engine + hub}, moving, engine+hub, placing)
+	goes(placing, "", []string{moving, forge, engine + hub, engine + west, first, second}, first, second, placing)
+	change(records, moving, func(r *Record) { r.HandedOver = false })
+	if _, err := remove(moving); err != nil {
+		t.Errorf("nothing brings back a workload that Git does not own: %v", err)
+	}
+
+	// The run is on a cluster of Bootwright, beside a group of one member.
+	on := "AddonBinding/placing" + hub
+	records, old = built(t, placed(t, apart, [3]string{"groups/pair.yaml", "[hub, west]\n  primaryRef: hub", "[west]\n  primaryRef: west"}, [3]string{"addons/placing.yaml", "names: [other]", "names: [hub]"}))
+	goes(on, "", []string{first}, first)
+	goes(on, first+" "+second, nil, first, second)
+	delete(records, second) // it is lost and forgotten
+	goes(on, first, nil, first)
+	delete(records, first) // `destroy` was cut after the hub was gone
+	records[second] = Record{Done: true, Commit: "first", Made: second}
+	goes(on, second, nil, all()...)
+
+	// Others run the member. So only its record goes, and it keeps what was placed there.
+	records, old = built(t, placed(t, apart, [3]string{"groups/pair.yaml", "[hub, west]\n  primaryRef: hub", "[west]\n  primaryRef: west"}, [3]string{"addons/placing.yaml", "names: [other]", "names: [hub]"},
+		[3]string{"clusters/west.yaml", "", theirs}, [3]string{"machines/west-01.yaml"}, [3]string{"machines/west-02.yaml"}))
+	records[second] = Record{Done: true, Commit: "first", Made: second}
+	roots = func(string) []string { return []string{second} }
+	goes(on, "", []string{moving, forge, engine + west, first}, all()...)
+	delete(records, second)
+	roots = func(string) []string { return nil }
+	goes(on, first, nil, all()...)
+
+	// Two hubs are a group too. What places the other group is a workload of theirs, and is taken away on the active one.
+	two := "AddonBinding/placing on ClusterGroup/hubs"
+	records, old = built(t, placed(t, apart, [3]string{"groups/pair.yaml", "[hub, west]\n  primaryRef: hub", "[other]\n  primaryRef: other"},
+		[3]string{"groups/hubs.yaml", "", "apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: hubs\nspec:\n  clusterRefs: [hub, west]\n  primaryRef: hub\n"},
+		[3]string{"addons/placing.yaml", "kind: KubernetesCluster\n    names: [other]\n", "kind: ClusterGroup\n    names: [hubs]\n  gitOps:\n    repositoryRef: shared\n"},
+		[3]string{"addons/engine.yaml", "      - west\n", "      - west\n      - other\n"}, [3]string{"addons/storage.yaml", "      - west\n", "      - west\n      - other\n"}, [3]string{"addons/elsewhere.yaml"}))
+	active := first
+	roots = func(id string) []string {
+		if id == two {
+			return []string{active}
+		}
+		return []string{third}
+	}
+	goes(two, "", []string{moving, forge, engine + " on " + third, first, second}, all()...)
+	goes(engine+hub, "", []string{two}, all()...)
+	active = second
+	if _, err := remove(all()...); fail.Code(err) != "groups.primary" || fail.All(err)[0].Object != two {
+		t.Errorf("the other hub is the active one now: %v", err)
+	}
+	delete(records, third)
+	roots = func(string) []string { return nil }
+	if goes(two, first+" "+second, nil, all()...); slices.Contains(asked, two) {
+		t.Error("it looks for the root of the hubs, although everything goes with them")
+	}
+}
+
 // Where the root of a group is decides what goes with a cluster, and what must be gone before a workload.
 //
 // Proves: GROUPS-10, DESTROY-81, DESTROY-82, DESTROY-83, DESTROY-84, DESTROY-86, DESTROY-90
@@ -345,8 +507,6 @@ func TestWhatDestroyTakesOfAGroup(t *testing.T) {
 	refused("groups.primary", []string{second}, moving, engine+west)
 
 	// Others run one member. So the workload is taken away there, and its root must be gone before.
-	const theirs = "apiVersion: bootwright.io/v1alpha1\nkind: KubernetesCluster\nmetadata:\n  name: west\nspec:\n  managed: false\n  extension: demo\n" +
-		"  version: \"1.0\"\n  kubeconfigRef: other-login\n"
 	records, old = built(t, grouped(t, [3]string{"clusters/west.yaml", "", theirs}, [3]string{"machines/west-01.yaml"}, [3]string{"machines/west-02.yaml"}))
 	records[second] = Record{Done: true, Commit: "first", Made: second}
 	all = slices.Sorted(maps.Keys(records))

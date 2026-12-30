@@ -23,6 +23,7 @@ func (w *world) uproot(clusters ...string) {
 		apps := asMap(w.Thing("engine/" + cluster)["applications"])
 		delete(apps, app)
 		w.Change("engine/"+cluster, in{"groups": nil, "applications": apps})
+		w.Lose(byHub + cluster)
 	}
 }
 

@@ -18,11 +18,11 @@ import (
 
 const app = "member-moving-agent" // the application of the workload
 
-// roots names the clusters whose engine has the root of the group or an application of it.
+// roots names the clusters whose engine has the root of the group or an application of it, or where a hub placed the root.
 func (w *world) roots() (on []string) {
 	for _, cluster := range []string{"hub", "west"} {
 		engine := w.Thing("engine/" + cluster)
-		if len(asMap(engine["groups"])) > 0 || asMap(engine["applications"])[app] != nil {
+		if len(asMap(engine["groups"])) > 0 || asMap(engine["applications"])[app] != nil || w.Thing(byHub+cluster) != nil {
 			on = append(on, cluster)
 		}
 	}
@@ -33,9 +33,9 @@ func (w *world) roots() (on []string) {
 // person does with the tools of the vendor, and leaves takes it away from the first one. A cluster without an engine gets no root.
 func (w *world) carried(from string) (puts func(to string), leaves func()) {
 	w.Helper()
-	engine, data := w.Thing("engine/"+from), w.member(moving)
+	engine, data, root := w.Thing("engine/"+from), w.member(moving), w.Thing(byHub+from)
 	one := asMap(engine["applications"])[app]
-	if len(asMap(engine["groups"])) == 0 || one == nil || data == nil {
+	if len(asMap(engine["groups"])) == 0 && root == nil || one == nil || data == nil {
 		w.Fatalf("%s does not have the workload: %v", from, engine)
 	}
 	var objects []kube.Object
@@ -53,6 +53,9 @@ func (w *world) carried(from string) (puts func(to string), leaves func()) {
 		w.Put("member/"+moving, mapped(data, in{"on": "cluster/" + to}))
 		if there := w.Thing("engine/" + to); there != nil {
 			w.Change("engine/"+to, in{"groups": engine["groups"], "applications": mapped(asMap(there["applications"]), in{app: one})})
+		}
+		if root != nil {
+			w.Put(byHub+to, mapped(root, in{"on": "cluster/" + to}))
 		}
 	}
 	return puts, func() {

@@ -673,15 +673,25 @@ func unordered(state []string) []string {
 // Who follows the pages gets the same platform as by `apply`, with a workload on it. A volume that somebody made bigger since
 // stays as it is when a block is pasted again.
 //
-// Proves: GROUPS-7, RUNBOOK-3, RUNBOOK-5, RUNBOOK-7, RUNBOOK-14, ADDONS-48
+// Proves: GROUPS-7, GROUPS-13, RUNBOOK-3, RUNBOOK-5, RUNBOOK-7, RUNBOOK-14, ADDONS-48
 func TestAWorkloadByHand(t *testing.T) {
+	t.Parallel()
+	for name, more := range map[string]map[string]string{"with a root of ours": nil, "with a root of a hub": places} {
+		t.Run(name, func(t *testing.T) { byHandOnAGroup(t, more) })
+	}
+}
+
+func byHandOnAGroup(t *testing.T, more map[string]string) {
 	t.Parallel()
 	built, w := newWorld(t), newWorld(t)
 	forge := edit{"input-files/addons/forge.yaml", "kind: KubernetesCluster\n\n    names:\n      - hub", "kind: ClusterGroup\n\n    names:\n      - pair"}
 	for _, one := range []*world{built, w} {
-		one.grouped(pair, nil, forge)
+		one.grouped(pair, more, forge)
 	}
 	built.build()
+	if more != nil { // a page has no records, so it does not know the objects of the workloads
+		built.Change("mover/"+placing, in{"objects": []any{}})
+	}
 	p := w.follows()
 	p.env = append(p.env, "cluster=mine") // the shell of the person has such a variable
 	p.walks(0)
@@ -717,7 +727,7 @@ func TestAWorkloadByHand(t *testing.T) {
 		}
 	}
 	w.fresh("calls")
-	if r := w.run(t.Context(), "apply"); r.failures() != "" || len(w.called(moving, joined)) > 0 {
-		t.Errorf("`apply` finds something to do: %s %q", r.failures(), w.called(moving, joined))
+	if r := w.run(t.Context(), "apply"); r.failures() != "" || len(w.called(moving, joined, placing)) > 0 {
+		t.Errorf("`apply` finds something to do: %s %q", r.failures(), w.called(moving, joined, placing))
 	}
 }

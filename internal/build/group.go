@@ -20,6 +20,7 @@ import (
 // root is what the look for the root of a group decides.
 type root struct {
 	on    []string // the clusters that have it, or an application of it
+	goes  []string // those of them that are deleting it, or an application of it
 	stops error    // why nothing that names the group starts
 	again bool     // nobody has it, and the engine of the primary gets it once more
 }
@@ -28,6 +29,9 @@ func (r root) String() string {
 	found := "on no member"
 	if r.on != nil {
 		found = "on " + strings.Join(r.on, " and on ")
+	}
+	if r.goes != nil {
+		found += ", and " + strings.Join(r.goes, " and ") + " deletes it"
 	}
 	if r.stops != nil {
 		found += ", and the group stops"
@@ -45,24 +49,31 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 		if len(workloads) == 0 || !slices.ContainsFunc(w.Units, named) {
 			continue
 		}
-		on, silent, err := b.rootOf(ctx, w.source, group)
+		found, silent, err := b.rootOf(ctx, w.source, group)
 		if err != nil {
 			return nil, err
 		}
 		workloads = slices.DeleteFunc(workloads, func(run *input.Run) bool { r, _ := b.record(run.ID()); return !owned(r) })
-		found, primary := root{on: on}, group.StandsFor()[0]
-		switch alone := len(on) == 1 && on[0] == primary.ID(); {
-		case on != nil && !alone:
-			e := fail.New("groups.primary", "The root of %s, or an application of it, is on %s, and `primaryRef` names `%s`.", group.ID(), strings.Join(on, " and on "), primary.Name)
-			if e.Next = "Name in `primaryRef` the member that has the root."; len(on) > 1 {
+		primary, placing := group.StandsFor()[0], plan.Placing(m, b.known(), group.ID())
+		placed := b.done(placing) // so what it made knows where the root is, and nothing here does
+		switch alone := len(found.on) == 1 && found.on[0] == primary.ID(); {
+		case found.goes != nil || placing != "" && len(found.on) > 1:
+			found.stops = moves(group.ID(), placing, found)
+		case found.on != nil && !alone:
+			e := fail.New("groups.primary", "The root of %s, or an application of it, is on %s, and `primaryRef` names `%s`.", group.ID(), strings.Join(found.on, " and on "), primary.Name)
+			if e.Next = "Name in `primaryRef` the member that has the root."; len(found.on) > 1 {
 				e.Next = "Delete the root and its applications on the wrong member, and name the other one in `primaryRef`."
 			}
 			found.stops = e
-		case len(workloads) == 0: // Git owns none yet, so nothing else counts
+		case len(workloads) == 0 && !placed: // Git owns none yet, so nothing else counts
 		case alone:
 			notes = append(notes, silent...)
 		case silent != nil:
 			found.stops = inside("", silent)
+		case placed && b.renewed(placing, group):
+			found.stops = anew(group.ID(), placing)
+		case placed:
+			found.stops = moves(group.ID(), placing, found)
 		default:
 			found.stops = b.whole(ctx, w.source, primary, workloads)
 			found.again = found.stops == nil
@@ -82,6 +93,36 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 		}
 	}
 	return notes, nil
+}
+
+// moves says that something else works on the root of a group now. Nobody may help it: what a person deletes on a member can
+// be deleted on the other one too, with its data (GROUPS-11).
+func moves(group, placing string, found root) *fail.Error {
+	e := fail.New("groups.primary", "The root of %s, or an application of it, is %s. So something moves the group now, or cleans up.", group, found)
+	e.Next = "Wait until one member alone has it, and delete nothing there: the data can go with it. Then name this member in `primaryRef`."
+	if _, on, _ := strings.Cut(placing, " on "); on != "" {
+		e.Next = "Look at " + on + ": " + input.Short(placing) + " places this root. " + e.Next
+	}
+	return e
+}
+
+// renewed says that no member is one that this run was connected to: each was built again since, or was forgotten and will be.
+func (b *Builder) renewed(placing string, group *input.Object) bool {
+	last, _ := b.record(placing)
+	return !slices.ContainsFunc(group.StandsFor(), func(one *input.Object) bool {
+		now, known := b.record(one.ID())
+		return known && now.Made == last.Uses[one.ID()]
+	})
+}
+
+// anew says how a placed group begins again when each of its members is a new one.
+func anew(group, placing string) *fail.Error {
+	_, on, _ := strings.Cut(placing, " on ")
+	e := fail.New("groups.primary", "The root of %s is on no member, and every member is new.", group)
+	e.Next = "Look at " + on + ": " + input.Short(placing) + " places this root, and " + on + " brings it as soon as it knows a new member. Then run `bootwright apply` again. " +
+		"The workloads begin without their old data. That can still be in its storage, so delete nothing there. When the root does not come, name " + input.Short(placing) +
+		" in `bootwright destroy`, together with the engine of its cluster when Git owns it. Then run `bootwright apply`."
+	return e
 }
 
 // inside puts what an error is about into its message. The unit or the group that stops for it takes the place.
@@ -171,9 +212,9 @@ func (b *Builder) besides(unit string) (all []store.Object) {
 	return all
 }
 
-// rootOf gives the clusters that have the root of a group or an application of it. It asks each member, and each cluster that
+// rootOf finds the clusters that have the root of a group or an application of it. It asks each member, and each cluster that
 // was one, when it is `done`. silent says which ones gave no answer, and why.
-func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (on []string, silent fail.List, err error) {
+func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (found root, silent fail.List, err error) {
 	var clusters []string
 	for _, member := range group.StandsFor() {
 		clusters = append(clusters, member.ID())
@@ -189,7 +230,7 @@ func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (o
 	}
 	slices.Sort(clusters)
 	clusters = slices.DeleteFunc(slices.Compact(clusters), func(cluster string) bool { return !b.done(cluster) })
-	has, notes := make([]bool, len(clusters)), make([]*fail.Error, len(clusters))
+	has, goes, notes := make([]bool, len(clusters)), make([]bool, len(clusters)), make([]*fail.Error, len(clusters))
 	err = parallel.Each(ctx, len(clusters), func(ctx context.Context, i int) error {
 		found, err := b.rootOn(ctx, s, group.ID(), clusters[i])
 		if err == nil && found != nil && (found.Answer == "unknown" || found.Answer == "foreign") {
@@ -204,38 +245,49 @@ func (b *Builder) rootOf(ctx context.Context, s *source, group *input.Object) (o
 			notes[i].Object, notes[i].Detail = clusters[i], why.Detail
 			notes[i].Next = "When it is away, bring it back. When it is lost for good, run `bootwright forget` with everything that is lost, such as its machines."
 			if found != nil && found.Answer == "foreign" {
-				notes[i].Next = "Find out who made it. When nobody needs it, delete it."
+				notes[i].Next = "Find out who made it. Something else, such as a hub, can place it there: then only that takes it away. " +
+					"Else, when nobody needs it and what it applies, delete it."
 			}
 		case found != nil:
 			there, _ := found.Outputs["group"].([]any)
-			has[i] = len(there) > 0
+			leaving, _ := found.Outputs["leaving"].([]any)
+			has[i], goes[i] = len(there) > 0, len(leaving) > 0
 		}
 		return nil
 	})
 	for i, cluster := range clusters {
 		if has[i] {
-			on = append(on, cluster)
+			found.on = append(found.on, cluster)
 		} else if notes[i] != nil {
 			silent = append(silent, notes[i])
 		}
+		if goes[i] {
+			found.goes = append(found.goes, cluster)
+		}
 	}
-	return on, silent, err
+	return found, silent, err
 }
 
-// rootFor is rootOf for `destroy`: with the input of the record of a workload, and it fails when somebody may have it unseen.
-// It keeps what it finds for the second look.
+// rootFor is rootOf for `destroy`: with the input of the record of a workload. It fails when somebody may have it unseen, and
+// when something moves the group now. It keeps what it finds for the second look.
 func (b *Builder) rootFor(ctx context.Context, workload string) ([]string, error) {
 	r, _ := b.record(workload)
 	s, err := b.former(ctx, r.Known.Commit)
 	if err != nil {
 		return nil, err
 	}
-	on, silent, err := b.rootOf(ctx, s, plan.Find(s.model, workload).Target)
-	if err == nil && on == nil && silent != nil {
+	group := plan.Find(s.model, workload).Target
+	found, silent, err := b.rootOf(ctx, s, group)
+	placing := plan.Placing(nil, b.known(), group.ID()) // it goes with the same command, or the workload would not (GROUPS-14)
+	switch {
+	case err != nil:
+	case found.on == nil && silent != nil:
 		err = silent.Err()
+	case found.goes != nil || placing != "" && len(found.on) != 1:
+		err = moves(group.ID(), placing, found)
 	}
-	b.roots[workload] = root{on: on}
-	return on, err
+	b.roots[workload] = found
+	return found.on, err
 }
 
 // rootOn asks the engine of a cluster for the root of a group. It gives nil when no engine can be there.

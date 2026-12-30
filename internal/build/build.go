@@ -137,7 +137,7 @@ func Known(records map[string]store.Record) map[string]plan.Record {
 	known := map[string]plan.Record{}
 	for id, r := range records {
 		one := plan.Record{Done: r.State == store.Done, Commit: r.Known.Commit, Digest: r.Known.Digest, Needs: r.Needs,
-			Removing: r.Removing, HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered, Made: r.Made, Uses: r.Uses}
+			Removing: r.Removing, HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered, Made: r.Made, Uses: r.Uses, Places: r.Places}
 		for _, o := range r.Objects {
 			one.On = append(one.On, o.Cluster)
 		}

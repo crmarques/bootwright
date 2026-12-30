@@ -53,7 +53,7 @@ changes them.
 | --- | --- |
 | `cluster` | The login of the cluster |
 | `namespace` | The output `namespace` of the capability `gitOpsEngine` |
-| `group` | Only for the primary of a [group](groups.md), from the hand-over of its first workload on: `name`, and `mark`, the owner mark for its root. `read` then gives `group` back, the names of what this engine has of the group. A `read` that looks for the root (GROUPS-11), and `remove`, get it on every member |
+| `group` | Only for the primary of a [group](groups.md), from the hand-over of its first workload on: `name`; `mark`, the owner mark for its root; and `placed`, when something else places this root (GROUPS-13). `read` then gives `group` back, the names of what this engine has of the group, and in `leaving` those that are being deleted. A `read` that looks for the root (GROUPS-11), and `remove`, get it on every member. Of a placed group, `remove` does not get it |
 | `applications[]` | `name`, `repository`, `path`; `group`, when its engine file is in the folder of the group; `namespace`, the first of `access.namespaces`; `selfHeal` and `prune`; `file`, the engine file as data; `objects`, what Bootwright applied, each with its UID |
 | `repositories[]` | `name`, `url`, `branch`, `access`; `engine`, whether it holds the engine files; `login`, with `username` and `password`, the path of a private file |
 | `commits` | Per repository, the last commit of its branch (ENGINE-66) |
@@ -171,7 +171,8 @@ when it is in that folder.
 - **ENGINE-77** `remove` MUST delete the root first, then applications, limits and
   logins. What the applications applied stays. After that, the runs of the cluster no
   longer have `handedOver`. On a member of a group, the root of the group and its
-  applications go too when they are there. A workload keeps `handedOver` (GROUPS-10).
+  applications go too when they are there, but not those of a placed group (GROUPS-13). A
+  workload keeps `handedOver` (GROUPS-10).
 
 ## Diagnostics
 

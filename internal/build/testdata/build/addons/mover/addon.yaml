@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: mover
+
+spec:
+  description: Places what a group has on one of its members, as a hub does.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    objects:
+      - name: group
+        kind: ClusterGroup
+        description: The group.
+
+  flow:
+    - name: root
+      k8s:
+        placesRootOf: group
+
+    - name: start
+      program:
+        path: move.py
+        extension: demo

@@ -147,6 +147,9 @@ func (r *Run) generate(files map[string][]byte, s *definition.Step, secret secre
 	if len(facts) > 0 {
 		values["target"] = facts
 	}
+	if s.K8s.PlacesRootOf != "" {
+		values[s.K8s.PlacesRootOf] = r.Root
+	}
 	var err, err2 error
 	files[own+"Chart.yaml"], err = yamlformat.Marshal(chart{"v2", s.Name, "0.0.0", []dependency{{from.Name, from.Version, local(s)}}})
 	files[own+"values.yaml"], err2 = yamlformat.Marshal(map[string]any{from.Name: values})

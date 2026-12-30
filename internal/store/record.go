@@ -42,6 +42,7 @@ type Record struct {
 	Steps      []string          `json:"steps,omitempty"`     // the steps of an add-on that ended well in the last try
 	Objects    []Object          `json:"objects,omitempty"`   // what the steps of an add-on applied
 	Error      *Failure          `json:"error,omitempty"`     // why the last try failed
+	Places     string            `json:"places,omitempty"`    // the group whose root its content places, from the begin of a try on
 	Offered    bool              `json:"offered,omitempty"`   // an engine that is not finished can have it already
 	HandedOver time.Time         `json:"handedOver,omitzero"` // since when Git owns it
 	Started    time.Time         `json:"started,omitzero"`    // of the last try

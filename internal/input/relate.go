@@ -47,6 +47,7 @@ var relations = []relation{
 	{"SECRETS-114", invalid, "Secret", filledSecrets},
 	{"GROUPS-1", groupsInvalid, "", groupMembers},
 	{"GROUPS-3", groupsInvalid, "AddonBinding ClusterGroup GitOpsEngine KubernetesCluster", workloads},
+	{"GROUPS-13", groupsInvalid, "AddonBinding ClusterGroup GitOpsEngine GitRepository KubernetesCluster", placedGroups},
 	{"GIT-4", "git.invalid", "AddonBinding ClusterGroup KubernetesCluster", serverBinding},
 	{"GIT-37", "git.invalid", "AddonBinding ClusterGroup KubernetesCluster", applicationNames},
 	{"GIT-40", "git.invalid", "AddonBinding", contentPaths},
@@ -479,6 +480,31 @@ func workloads(m *loader, say say) {
 	}
 }
 
+// placedGroups leaves to GROUPS-3 what a group with a workload needs.
+func placedGroups(m *loader, say say) {
+	first := map[*Object]*Run{}
+	for _, r := range m.Runs {
+		in := r.placed()
+		if in == nil {
+			continue
+		}
+		o, group, at := r.Binding, in.Object, in.Path
+		if other := first[group]; other != nil {
+			say(o, at, "`%s` places this group too", other.ID())
+		}
+		first[group] = r
+		if member := slices.IndexFunc(r.Target.StandsFor(), func(one *Object) bool { return slices.Contains(group.StandsFor(), one) }); member >= 0 {
+			say(o, at, "`%s` is a member of this group, and what places it must stand beside it", r.Target.StandsFor()[member].ID())
+		}
+		if len(m.RunsOn(group)) == 0 {
+			say(o, at, "no add-on has `%s` as its target, so there is nothing to place", group.ID())
+		}
+		if repository := o.refers("spec.gitOps.repositoryRef"); repository != nil && repository.Get("spec.access.admin") != true {
+			say(o, "spec.gitOps.repositoryRef", "this content can start applications, so the repository needs `access.admin: true`")
+		}
+	}
+}
+
 func serverBinding(m *loader, say say) {
 	for _, o := range m.Objects("GitServer") {
 		binding := o.refers("spec.addonBindingRef")
@@ -550,6 +576,17 @@ func repositories(m *loader, say say) {
 			say(m.Environment, "", "the folder `gitops-repos/%s/` belongs to no `GitRepository`", folder)
 		}
 	}
+}
+
+// RootOf says what the root of a group reads: the folder of the group in the repository of its engines (ADDONS-47).
+func (m *Model) RootOf(group *Object) map[string]any {
+	repository := m.Object("GitRepository", m.engine(group.StandsFor()[0]).Text("spec.repositoryRef"))
+	return map[string]any{"name": group.Name, "repository": m.URL(repository), "branch": repository.Text("spec.branch"), "path": "clusters/" + group.Name}
+}
+
+// URL gives the address of a GitRepository.
+func (m *Model) URL(repository *Object) string {
+	return strings.TrimSuffix(m.Object("GitServer", repository.Text("spec.serverRef")).Text("spec.url"), "/") + "/" + repository.Text("spec.project") + ".git"
 }
 
 // engine gives the GitOpsEngine of a cluster, or nil.

@@ -58,7 +58,8 @@ again](build.md#connecting-again).
 - **DESTROY-83** When a unit goes together with the thing that holds it, such as
   an add-on with its cluster or a pool with its storage cluster, Bootwright MUST
   drop its record after the removal of that thing, and call nothing for it. It gives the
-  note `os.left` for each installed system among them.
+  note `os.left` for each installed system among them. Only the run that places the root
+  of a group goes by itself (GROUPS-14).
 - **DESTROY-84** One add-on, and one storage object, can be removed alone while its
   holder stays, when its implementation has `remove`. Else it is
   refused (`destroy.not-removable`). An add-on that Git owns

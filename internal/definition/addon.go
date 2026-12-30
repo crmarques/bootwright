@@ -78,7 +78,8 @@ type Step struct {
 type K8sStep struct {
 	Values       []string   `json:"values"`
 	Facts        []string   `json:"facts"`
-	Source       string     `json:"source"` // `package` or `repository`
+	PlacesRootOf string     `json:"placesRootOf"` // an object input
+	Source       string     `json:"source"`       // `package` or `repository`
 	KeepOutOfGit bool       `json:"keepOutOfGit"`
 	CABundles    []string   `json:"caBundles"`
 	Existing     []Existing `json:"existing"`
@@ -480,8 +481,21 @@ func (v *addonCheck) k8s(at string, step *Step) {
 	if chart == component {
 		v.say(at, "the folder `%s/` must hold either a `Chart.yaml` or a `kustomization.yaml`", folder)
 	}
+	if k.PlacesRootOf != "" {
+		if !slices.ContainsFunc(a.Inputs.Objects, func(in *ObjectInput) bool {
+			return in.Name == k.PlacesRootOf && in.Kind == "ClusterGroup" && in.Required
+		}) {
+			v.say(at+".placesRootOf", "`%s` is no required input of the kind `ClusterGroup`", k.PlacesRootOf)
+		}
+		if slices.ContainsFunc(a.Flow, func(other *Step) bool { return other != step && other.K8s != nil && other.K8s.PlacesRootOf != "" }) {
+			v.say(at+".placesRootOf", "only one step of an add-on can place the root of a group")
+		}
+	}
 	if chart || !component {
 		return
+	}
+	if k.PlacesRootOf != "" {
+		v.say(at+".placesRootOf", "a Kustomize step cannot place the root of a group: use a chart")
 	}
 	data, _ := fs.ReadFile(a.Files, folder+"/kustomization.yaml")
 	docs, err := yamltext.Parse(v.at.file[:strings.LastIndexByte(v.at.file, '/')+1]+folder+"/kustomization.yaml", data)

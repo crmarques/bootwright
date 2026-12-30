@@ -48,16 +48,23 @@ def engine_file(call, one):
 
 
 def groups(call):
-    """The groups whose root is here, each with its mark (GROUPS-9)."""
-    found = {one["name"]: one["mark"] for one in [call.inputs.get("group")] if one}
+    """The groups whose root is here, each with its mark (GROUPS-9). One that something else places has none (GROUPS-13)."""
+    found = {one["name"]: None if one.get("placed") else one["mark"] for one in [call.inputs.get("group")] if one}
     if any(one["group"] not in found for one in call.inputs["applications"] if "group" in one):
         raise Failure("engine.not-ready", "The call does not name the group of an application.")
     return found
 
 
+def placed(world, call):
+    """The root that something else placed here, or None."""
+    return next((world.thing("root/%s on %s" % (group, call.inputs["cluster"]["name"])) for group in groups(call)), None)
+
+
 def render(call):
     urls = {git["name"]: git["url"] for git in call.inputs["repositories"]}
     files = {engine_file(call, one): "path: %s\nurl: %s\n" % (one["path"], urls[one["repository"]]) for one in call.inputs["applications"]}
+    if None in groups(call).values():  # whatever places the group has to take its applications away with the root
+        files = {name: text + "goes: with the root\n" * name.startswith("clusters/%s/" % call.inputs["group"]["name"]) for name, text in files.items()}
     if call.context.startswith("$"):  # the files of a runbook, which has no world
         return {"files": files}
     return open_world(call)[0].result(files=files)
@@ -65,7 +72,9 @@ def render(call):
 
 def create(call):
     world, name = open_world(call)
-    thing = world.thing(name)
+    thing, ours = world.thing(name), any(groups(call).values())
+    if ours and placed(world, call):
+        raise Failure("safety.foreign", "The root of the group does not have our mark.")
     if thing is None:
         thing = {"owner": call.mark, "applications": {}, "repositories": [], "on": "cluster/" + call.inputs["cluster"]["name"]}
         world.effect("engine", name, thing)
@@ -75,7 +84,8 @@ def create(call):
             thing["applications"][one["name"]] = {"path": path, "repository": repository, "automatic": False}
             if "group" in one:
                 thing["applications"][one["name"]]["group"] = one["group"]
-    thing.update({"groups": groups(call)} if groups(call) else {})
+    if ours:
+        thing["groups"] = groups(call)
     thing["repositories"] = sorted(set(thing["repositories"]) | {one["name"] for one in call.inputs["repositories"]})
     # A test looks whether each login that the engine has still works.
     logins = world.path("logins-" + call.inputs["cluster"]["name"])
@@ -112,6 +122,8 @@ def compare(call):
 def activate(call):
     world, name = open_world(call)
     thing, engine = world.thing(name), next(one["name"] for one in call.inputs["repositories"] if one["engine"])
+    if None in groups(call).values() and placed(world, call) is None:
+        raise Failure("engine.not-ready", "The root of the group does not come.")
     for one in call.inputs["applications"]:
         file = engine_file(call, one)
         subprocess.run(["git", "-C", folder(world, call, engine), "cat-file", "-e", call.inputs["commits"][engine] + ":" + file], check=True)
@@ -123,14 +135,21 @@ def activate(call):
 def read(call):
     world, name = open_world(call)
     thing = world.thing(name)
+    if thing is None and None in groups(call).values() and placed(world, call):  # what places it was faster than the engine
+        thing = {"owner": call.mark, "applications": {}}
     if thing is None:
         return world.answer("absent", commits={})
     if thing["owner"] != call.mark:
         return world.answer("foreign", commits={})
     found = {"commits": {}}
     if groups(call):
-        there = thing.get("groups") == groups(call)
+        root, ours = placed(world, call), any(groups(call).values())
+        if ours and root:
+            return world.answer("foreign", "The root of the group does not have our mark.", **found)
+        there = thing.get("groups") == groups(call) if ours else root is not None
         found["group"] = ["root"] * there + sorted(one for one in thing["applications"] if "group" in thing["applications"][one])
+        if root and root.get("leaves"):
+            found["leaving"] = ["root"]
         if not there:
             return world.answer("partial", "It does not have the root of the group.", **found)
     for one in call.inputs["applications"]:
@@ -145,6 +164,8 @@ def read(call):
 
 def remove(call):
     world, name = open_world(call)
+    if None in groups(call).values():
+        world.broken("it would take away what something else places")
     if set((world.thing(name) or {}).get("groups") or {}) - set(groups(call)):
         world.broken("it leaves the root of a group")
     if world.thing(name):

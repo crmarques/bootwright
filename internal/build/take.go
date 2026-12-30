@@ -221,7 +221,7 @@ func (t *try) unchanged(ctx context.Context, begun string) error {
 // renewed the value since (SECRETS-115).
 func (t *try) believe(kept in) error {
 	from := store.Source{Commit: t.commit, Digest: t.Digest}
-	r := store.Record{Unit: t.ID, State: store.Working, Owner: t.mark(t.ID), Needs: t.Needs, Made: made(), Outputs: in{}, Facts: in{}, Built: from, Known: from}
+	r := store.Record{Unit: t.ID, State: store.Working, Owner: t.mark(t.ID), Needs: t.Needs, Places: t.Places(), Made: made(), Outputs: in{}, Facts: in{}, Built: from, Known: from}
 	gives, outputs, facts := t.gives(), asMap(kept["outputs"]), t.facts(t.Object)
 	for name := range outputs {
 		if gives[name].schema == nil {

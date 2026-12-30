@@ -132,7 +132,11 @@ func (p *page) engine(o *input.Object) {
 		if reads = append(reads, repository); run.Primary() == target {
 			runs = append(runs, p.run(run))
 			if run.Target != target {
-				inputs["group"] = in{"name": run.Target.Name, "mark": "${OWNER}/" + run.Target.ID()}
+				group := in{"name": run.Target.Name, "mark": "${OWNER}/" + run.Target.ID()}
+				if plan.Placing(p.Model, nil, run.Target.ID()) != "" {
+					group["placed"] = true
+				}
+				inputs["group"] = group
 			}
 		}
 	}

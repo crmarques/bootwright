@@ -260,6 +260,12 @@ spec:
                   items:
                     type: string
 
+                placesRootOf:
+                  type: string
+                  description: >-
+                    The object input of the kind `ClusterGroup` whose root this content
+                    places. The chart gets what this root reads (ADDONS-47).
+
                 source:
                   type: string
                   description: >-

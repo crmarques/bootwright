@@ -96,6 +96,21 @@ example-instance:
 The certificates of an input in `caBundles` are in `data` as `<input>.ca.crt`, and in
 `values.yaml` as the map `<input>` with the key `ca.crt`.
 
+### What a step places
+
+A step whose content brings the [root of a group](groups.md#a-root-that-something-else-places)
+names in `placesRootOf` the object input with this group. Its chart then gets what this
+root reads, under the name of the input:
+
+```yaml
+example-instance:
+  group:
+    name: production
+    repository: https://git.example.test/platform/engines.git
+    branch: main
+    path: clusters/production
+```
+
 ### What a program gets
 
 A program has the function `program(call)`, and can have `read(call)` and
@@ -110,6 +125,7 @@ A program has the function `program(call)`, and can have `read(call)` and
 | `inputs`: `target` | `Kind/name` of the target |
 | `inputs`: `cluster` | Only on a cluster: `kubeconfig`, the path of a private file |
 | `inputs`: `clusters` | The same, by `Kind/name`, for each cluster that is the target, an object of the inputs, or a member of a [group](groups.md) among them |
+| `inputs`: `places` | Only of a run that places the root of a group: `name` of the group, `mark`, the owner mark for this root, and `objects`, what the workloads of the group have in Git |
 | `objects` | The target, the objects of the inputs, and the members of a group among them, with `spec` and facts |
 | `secrets` | Per secret input, by the name of the input, its parts as files |
 | `hosts` | The Machine that is the target, or the members of a storage cluster that an input names |
@@ -133,6 +149,7 @@ A program has the function `program(call)`, and can have `read(call)` and
   | `requires` of an input | Its kind is `KubernetesCluster` or `ClusterGroup`. |
   | `source: repository` | It is the only step. |
   | `keepOutOfGit` | Only in the add-on that delivers `gitOpsEngine`. `caBundles` only together with it. |
+  | `placesRootOf` | Names a required object input of the kind `ClusterGroup`, in only one step, and this one has a chart. |
 
 - **ADDONS-22** The `README.md` MUST say what the add-on installs, what must exist
   before, what its removal leaves, and what HANDOVER-14 asks for.
@@ -143,6 +160,9 @@ A program has the function `program(call)`, and can have `read(call)` and
   [above](#from-the-add-on-to-the-cluster): only the values and facts that the step
   names, as text in `inputs.yaml` and with their type in `values.yaml`. An optional
   value without a value is left out.
+- **ADDONS-47** A step with `placesRootOf` MUST get what the root of this group reads, as
+  shown [above](#what-a-step-places): the name of the group, and the address, the branch
+  and the folder of its engine files. What else this root holds is knowledge of the add-on.
 - **ADDONS-24** When `gitops-repos/` holds the folder of a step, Bootwright MUST render
   that one and write nothing ([repositories](git.md)).
 - **ADDONS-25** Rendering MUST need no network. A remote base, a chart from a

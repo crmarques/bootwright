@@ -493,11 +493,28 @@ func (t *try) asked(p addon.Program, own string) *call.Call {
 			objects[name] = one.Object.Name
 		}
 	}
+	if group := t.Run.Places(); group != nil {
+		c.Inputs["places"] = in{"name": group.Name, "mark": t.mark(group.ID()), "objects": t.inGitOf(group)}
+	}
 	binding, spec := t.describe(t.Object), maps.Clone(t.Object.Spec)
 	delete(spec, "overrides")
 	spec["inputs"] = in{"values": p.Inputs["values"], "objects": objects, "secrets": secrets}
 	binding["spec"], c.Object = spec, binding
 	return c
+}
+
+// inGitOf gives the objects that the workloads of a group have in Git, as their records name them.
+func (t *try) inGitOf(group *input.Object) []any {
+	all := []any{}
+	for _, run := range t.model.RunsOn(group) {
+		r, _ := t.record(run.ID())
+		for _, o := range r.Objects {
+			if !isSecret(run, o) {
+				all = append(all, in{"apiVersion": o.APIVersion, "kind": o.Kind, "namespace": o.Namespace, "name": o.Name})
+			}
+		}
+	}
+	return all
 }
 
 // loggedIn gives the call of a program the login of each cluster by its ID, and that of the target alone (GROUPS-4). Of a

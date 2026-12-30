@@ -153,7 +153,7 @@ func (t *try) work(ctx context.Context) error {
 		}
 	}
 	err := t.change(t.ID, func(r *store.Record) { // BUILD-11
-		r.State, r.Removing, r.Destroying, r.Error, r.Owner, r.Needs = store.Working, false, false, nil, t.mark(t.ID), t.Needs
+		r.State, r.Removing, r.Destroying, r.Error, r.Owner, r.Needs, r.Places = store.Working, false, false, nil, t.mark(t.ID), t.Needs, t.Places()
 		r.Built, r.Known = store.Source{Commit: t.commit, Digest: t.Digest}, store.Source{}
 		r.Steps, r.Started, r.Ended, r.Log = nil, now(), time.Time{}, ""
 		takeBack(r, false) // what is built again is handed over again

@@ -61,7 +61,8 @@ func regrouped(id string, r Record, m *input.Model) (news []string) {
 }
 
 // Groups gives each group that a run names, or that has the cluster of an engine, as the record keeps it: with the primary and
-// the members, whose order says nothing.
+// the members, whose order says nothing. The run that places the root of the group also has its workloads there, so a new one
+// connects it again.
 func (u *Unit) Groups(m *input.Model) map[string]string {
 	groups := map[string]string{}
 	for _, group := range m.Objects("ClusterGroup") {
@@ -71,10 +72,45 @@ func (u *Unit) Groups(m *input.Model) map[string]string {
 				members = append(members, member.Name)
 			}
 			slices.Sort(members)
-			groups[group.ID()] = strings.TrimSpace(group.Text("spec.primaryRef") + " of " + strings.Join(members, ", "))
+			about := strings.TrimSpace(group.Text("spec.primaryRef") + " of " + strings.Join(members, ", "))
+			if u.Run != nil && u.Run.Places() == group {
+				var workloads []string
+				for _, run := range m.RunsOn(group) {
+					workloads = append(workloads, run.Binding.Name)
+				}
+				slices.Sort(workloads)
+				about += " with " + strings.Join(workloads, ", ")
+			}
+			groups[group.ID()] = about
 		}
 	}
 	return groups
+}
+
+// Places gives the group whose root the content of a run places, or an empty text (GROUPS-13).
+func (u *Unit) Places() string {
+	if u.Run == nil || u.Run.Places() == nil {
+		return ""
+	}
+	return u.Run.Places().ID()
+}
+
+// Placing gives the run that places the root of a group (GROUPS-13), or an empty text. A record says so, or the input when
+// there is one.
+func Placing(m *input.Model, records map[string]Record, group string) string {
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		if records[id].Places == group {
+			return id
+		}
+	}
+	if m != nil {
+		for _, run := range m.Runs {
+			if placed := run.Places(); placed != nil && placed.ID() == group {
+				return run.ID()
+			}
+		}
+	}
+	return ""
 }
 
 // Must gives the needs without which the work on a unit cannot begin. A run that is only connected again goes on without the

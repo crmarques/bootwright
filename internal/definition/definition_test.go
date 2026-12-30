@@ -272,6 +272,9 @@ func TestAddons(t *testing.T) {
 		{"        facts:", "        keepOutOfGit: true\n        facts:", "only an add-on that delivers `gitOpsEngine`"},
 		{"          - greeting\n", "          - greeting\n\n        existing:\n          - {apiVersion: v1, kind: Namespace, name: post, fromRun: true}\n", "`fromRun` makes no sense in the first step"},
 		{"  flow:", "  repeatable: maybe\n  flow:", "this must be `true` or `false`"},
+		{"        facts:", "        placesRootOf: greeting\n        facts:", "`greeting` is no required input of the kind `ClusterGroup`"},
+		{"        facts:", "        placesRootOf: box\n        facts:", "`box` is no required input of the kind `ClusterGroup`"},
+		{"          - greeting\n", "          - greeting\n\n        placesRootOf: box\n", "a Kustomize step cannot place the root of a group: use a chart"},
 	} {
 		files := demo(t)
 		text := string(files["addons/hello/addon.yaml"].Data)

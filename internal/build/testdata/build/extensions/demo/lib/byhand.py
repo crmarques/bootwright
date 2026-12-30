@@ -388,6 +388,7 @@ open=$(jq -r --slurpfile names "$FILES/names.json" '. as $all
     urls = {one["url"]: one["name"] for one in call.real.inputs["repositories"]}
     applications = {}
     group = call.inputs.get("group")
+    placed = group and group.get("placed")
     for one, real in zip(call.inputs["applications"], call.real.inputs["applications"]):
         only_git = "path" not in one
         applications[one["name"]] = {"path": one["file"]["path"] if only_git else one["path"], "automatic": False,
@@ -401,7 +402,7 @@ change "%(name)s" '.applications = $new[0].applications + .applications
   | . + ($new[0] | {groups} | map_values(values))' --slurpfile new "$FILES/wanted.json"
 """, {"engine.json": {"owner": call.mark, "applications": {}, "repositories": [], "on": "cluster/" + cluster["name"]},
               "wanted.json": dict({"applications": applications, "repositories": sorted(one["name"] for one in repositories)},
-                                  **{"groups": {group["name"]: group["mark"]}} if group else {})}, words)
+                                  **{"groups": {group["name"]: group["mark"]}} if group and not placed else {})}, words)
         return page.answer()
     known = {"commits": call.inputs["commits"], "applications": applications, "repositories": [
         {"name": one["name"], "url": one["url"], "engine": one["engine"], "password": one["login"]["password"]} for one in repositories]}
@@ -409,6 +410,11 @@ change "%(name)s" '.applications = $new[0].applications + .applications
         page.block("See that the engine would change nothing", "Each application finds its folder in Git.",
                    first + 'democtl compare "%(cluster)s" "$FILES/known.json"\n', {"known.json": known}, words)
     else:
+        if placed:
+            page.block("Look for the root of the group", "Something else places it here.", first + """\
+found=$(democtl get "root/%(group)s on %(cluster)s")
+[ -n "$found" ] || stop 'The root of the group is not here.'
+""", None, dict(words, group=group["name"]))
         page.block("Let the engine take over", "From now on, it applies what is in Git.", first + """\
 democtl compare "%(cluster)s" "$FILES/known.json" activate
 there "%(name)s"
@@ -434,6 +440,22 @@ make "%(name)s" "$FILES/probe.json"
 jq -j .token <<< "$found" > "${%(p)s_CHECK_TOKEN_FILE}"
 """, {"probe.json": {"owner": call.mark, "token": "new", "on": "cluster/" + call.inputs["target"].partition("/")[2], "size": call.inputs["config"]["size"],
                      "class": call.inputs["values"]["class"]}}, words, makes=[page.variable("CHECK_TOKEN")])
+    return page.answer()
+
+
+def mover(call):
+    """The program of an add-on that places the root of a group."""
+    page, places = Page(call), call.inputs["places"]
+    primary = call.objects[call.inputs["objects"]["group"]]["spec"]["primaryRef"]
+    words = {"name": "mover/" + call.unit, "root": "root/%s on %s" % (places["name"], primary)}
+    if call.inputs["operation"] == "read":
+        page.block("Check the hub", "It is there, and it is ours.", 'there "%(name)s"\n', None, words)
+        return page.answer()
+    page.block("Let the hub place the root", "The root of the group comes to the primary.", """\
+make "%(name)s" "$FILES/hub.json"
+make "%(root)s" "$FILES/root.json"
+""", {"hub.json": {"owner": call.mark, "on": "cluster/" + call.inputs["target"].partition("/")[2], "mark": places["mark"], "objects": places["objects"]},
+     "root.json": {"owner": call.mark, "on": "cluster/" + primary}}, words)
     return page.answer()
 
 

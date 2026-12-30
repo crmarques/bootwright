@@ -45,7 +45,7 @@ type Login struct{ User, File string }
 func New(model *input.Model, repository *input.Object) *Repository {
 	server := model.Object("GitServer", repository.Text("spec.serverRef"))
 	return &Repository{Name: repository.Name, ours: server.Get("spec.managed") != false, Branch: repository.Text("spec.branch"), Access: repository.Get("spec.access"),
-		URL: strings.TrimSuffix(server.Text("spec.url"), "/") + "/" + repository.Text("spec.project") + ".git"}
+		URL: model.URL(repository)}
 }
 
 // Look reads the branch with the read login. When it does not exist, commit is empty, and files holds nothing. copies and

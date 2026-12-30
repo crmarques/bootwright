@@ -554,9 +554,19 @@ func (t *try) standing(c *cluster) in {
 			group = run.Target.ID()
 		}
 	}
-	if group != "" {
-		inputs["group"] = in{"name": strings.TrimPrefix(group, "ClusterGroup/"), "mark": t.mark(group)}
+	if group == "" {
+		return inputs
 	}
+	about, m := in{"name": strings.TrimPrefix(group, "ClusterGroup/"), "mark": t.mark(group)}, t.model
+	if t.asRecorded { // what placed the root went before
+		m = nil
+	}
+	if placed := plan.Placing(m, t.known(), group) != ""; placed && t.cleans { // what the group has here stays (GROUPS-13)
+		return inputs
+	} else if placed {
+		about["placed"] = true
+	}
+	inputs["group"] = about
 	return inputs
 }
 

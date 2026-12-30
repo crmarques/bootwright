@@ -110,12 +110,17 @@ func (n *needs) binding(run *input.Run) {
 		n.object(n.model.Object("AddonBinding", name.(string)))
 	}
 	n.capabilities(run.Needs())
+	if group := run.Places(); group != nil {
+		for _, workload := range n.model.RunsOn(group) {
+			n.add(workload.ID())
+		}
+	}
 }
 
 // handOver is the order at the end: every add-on, then every repository, then the engines. An engine cannot stand without
 // the repositories that its applications read, and it waits until every add-on of its cluster is done. What failed on
-// another cluster holds up nothing. A workload counts on every member, which may have to take it over (GROUPS-9). That a
-// GitServer waits for its add-on comes from its field.
+// another cluster holds up nothing. A workload counts on every member, which may have to take it over (GROUPS-9). What places
+// the root of their group counts there too (GROUPS-13). That a GitServer waits for its add-on comes from its field.
 func (n *needs) handOver() {
 	u := n.unit
 	switch u.Object.Kind.Name {
@@ -127,6 +132,9 @@ func (n *needs) handOver() {
 		}
 	case "GitOpsEngine":
 		for _, run := range n.model.Runs {
+			if group := run.Places(); group != nil && slices.Contains(group.StandsFor(), u.Target) {
+				u.Awaits = append(u.Awaits, run.ID())
+			}
 			if !run.On(u.Target) {
 				continue
 			}
