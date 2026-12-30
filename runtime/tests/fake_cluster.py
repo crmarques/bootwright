@@ -22,6 +22,7 @@ KINDS = {"v1": [("namespaces", "Namespace", False), ("configmaps", "ConfigMap", 
          "example.com/v1": [("widgets", "Widget", True)],
          "apiextensions.k8s.io/v1": [("customresourcedefinitions", "CustomResourceDefinition", False)]}
 LATE = ("lates", "Late", True)
+SHORT = {"persistentvolumeclaims": ["pvc"], "persistentvolumes": ["pv"]}
 # An API server that does not serve a kind. The client makes "the server could not find the requested resource" of it.
 NOT_SERVED = 404, {"Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff"}, b"404 page not found\n"
 CLIENT = shutil.which("oc") or shutil.which("kubectl")
@@ -131,7 +132,7 @@ class Cluster:
         for version, kinds in self.kinds.items():
             if path == base(version):
                 return {"kind": "APIResourceList", "apiVersion": "v1", "groupVersion": version, "resources": [
-                    {"name": plural, "singularName": "", "namespaced": namespaced, "kind": kind,
+                    {"name": plural, "singularName": "", "namespaced": namespaced, "kind": kind, "shortNames": SHORT.get(plural, []),
                      "verbs": ["get", "list", "patch", "create", "delete"]} for plural, kind, namespaced in kinds]}
         # The client asks here whether the server itself refuses fields that it does not know.
         if path == "/openapi/v3":

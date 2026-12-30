@@ -15,11 +15,12 @@ import yaml
 
 import storage
 from cluster import argocd, behind, decoded, rule
-from products import ARGO
+from products import ARGO, mount
 from world import End, ceph, fake
 
 gitlab = fake("extensions/gitlab", "fake_gitlab")
 BACKEND = pathlib.Path(subprocess.run(["git", "--exec-path"], capture_output=True, text=True, check=True).stdout.strip(), "git-http-backend")
+GITALY = "repo-data-gitlab-gitaly-0"  # the volume with the repositories
 QUIET = {"PATH": "/usr/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
 argocd.SPACE = ARGO
 
@@ -82,9 +83,7 @@ def service(here, host):
     """The volume of the workload behind a name in the cluster, when it runs."""
     name, space = host.split(".")[:2]
     one = here.find("apps/v1", "StatefulSet", name, space)
-    if one and one.get("status", {}).get("readyReplicas"):
-        return here.find("v1", "PersistentVolumeClaim", "data-%s-0" % name, space)["metadata"]["uid"]
-    return None
+    return mount(here, "data-%s-0" % name, space)[0] if one and one.get("status", {}).get("readyReplicas") else None
 
 
 def trouble(here, chart, space):
@@ -98,9 +97,9 @@ def trouble(here, chart, space):
     psql, redis, store = chart["global"]["psql"], chart["global"]["redis"], chart["global"]["appConfig"]
     login, trust = found[psql["password"]["secret"]], found[psql["ssl"]["secret"]]
     data = service(here, psql["host"])
-    if data not in here.databases or not here.databases[data].takes(*(decoded(login, part) for part in ("password", "client.crt"))):
+    if not data or not data.content or not data.content.takes(*(decoded(login, part) for part in ("password", "client.crt"))):
         return "PG::ConnectionBad: connection to server at %s failed" % psql["host"]
-    if decoded(trust, "ca.crt") != here.databases[data].trust:
+    if decoded(trust, "ca.crt") != data.content.trust:
         return "PG::ConnectionBad: SSL error: certificate verify failed"
     if not service(here, redis["host"]) or decoded(found[redis["auth"]["secret"]], "password") != here.redis.password:
         return "RedisClient::AuthenticationError: WRONGPASS invalid username-password pair"
@@ -122,19 +121,26 @@ def instance(here, one):
         if ran:
             here.world.say("GitLab of %s stops: its operator is gone (%s)" % (here.name, operator and operator.get("status")))
         return
-    volume = here.have("v1", "PersistentVolumeClaim", "repo-data-gitlab-gitaly-0", space, spec={
+    here.have("v1", "PersistentVolumeClaim", GITALY, space, spec={
         "storageClassName": chart["gitlab"]["gitaly"]["persistence"]["storageClass"], "resources": {"requests": {"storage": "50Gi"}}})
-    why = "it starts" if here.age(one) < 5 or volume.get("status", {}).get("phase") != "Bound" else trouble(here, chart, space)
+    volume, why = mount(here, GITALY, space)
+    why = "it starts" if here.age(one) < 5 else why or trouble(here, chart, space)
     if why:
         if ran:
             here.world.say("GitLab of %s stops: %s" % (here.name, why))
         return here.tell(one, "Available=False: " + why, phase="Preparing", version=one["spec"]["chart"]["version"])
-    uid = volume["metadata"]["uid"]
-    known = here.gitlabs[uid] = here.gitlabs.get(uid) or GitLab(here.folder / uid)
+    known = volume.content = volume.content or GitLab(volume.folder)
     here.have("v1", "Pod", "gitlab-toolbox-7f9c", space, labels={"app": "toolbox"}, status={"containerStatuses": [{"name": "toolbox", "ready": True}]})
     here.programs[space, "gitlab-toolbox"] = lambda command, text: toolbox(known, command, text)
     here.site(chart["global"]["hosts"]["gitlab"]["name"], known.answer, *here.pair_of(here.find("v1", "Secret", "gitlab-tls", space)))
     here.tell(one, "Available", phase="Running", version=one["spec"]["chart"]["version"])
+
+
+@rule("Pod")
+def alone(here, one):
+    """The pod of the Toolbox goes with its GitLab."""
+    if one["metadata"].get("labels", {}).get("app") == "toolbox" and not here.every("apps.gitlab.com/v1beta1", "GitLab"):
+        here.drop(one)
 
 
 def toolbox(known, command, text):
@@ -201,9 +207,10 @@ def data_service(here, one):
         here.redis = Redis(decoded(held["login"], "password"), here.pair_of(held["tls"]))
     if name == "postgres":
         login = next(each["valueFrom"]["secretKeyRef"] for each in one["spec"]["template"]["spec"]["containers"][0]["env"] if each["name"] == "GITLAB_PASSWORD")
-        volume = here.find("v1", "PersistentVolumeClaim", "data-postgres-0", space)["metadata"]["uid"]
-        here.databases.setdefault(volume, Database(decoded(here.find("v1", "Secret", login["name"], space), login["key"]), decoded(held["trust"], "ca.crt")))
-        here.programs[space, "statefulset/postgres"] = lambda command, text: query(here.databases[volume], text)
+        volume, _ = mount(here, "data-postgres-0", space)
+        if volume:
+            volume.content = volume.content or Database(decoded(here.find("v1", "Secret", login["name"], space), login["key"]), decoded(held["trust"], "ca.crt"))
+            here.programs[space, "statefulset/postgres"] = lambda command, text: query(volume.content, text)
 
 
 def query(database, text):

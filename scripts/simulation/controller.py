@@ -8,7 +8,7 @@ import re
 import time
 
 import box
-from machines import keyscan, login, systemd_run
+from machines import keyscan, login, systemd_run, tidy
 from world import CONTROLLER, End, ceph, fake
 
 nginx = fake("extensions/nginx", "fake_host")
@@ -36,6 +36,13 @@ class Controller(nginx.Host):
         self.world, self.commands, self.effects, self.stop_before, self.loaded, self.units = world, [], [], None, {}, {}
         self.images, self.containers, self.firewall = set(), [], True
         self.definitions, self.permanent, self.runtime = {}, set(), set()
+
+    def burn(self):
+        """Another computer has the address now. Its administrator put the keys there that they trust, and `/root` is as before."""
+        self.world.close(ADDRESS, self.port)
+        for place in "/var/lib/bootwright", "/run/bootwright", "/etc/containers/systemd", "/etc/systemd/system":
+            tidy(place)
+        self.__init__(self.world)
 
     def podman(self, *words):
         if words[:2] == ("image", "exists"):

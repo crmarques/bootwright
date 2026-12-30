@@ -12,7 +12,7 @@ import yaml
 
 import storage
 from cluster import CONFIG, OLM, decoded, encoded, led, now, rule
-from products import PACKAGES, definitions, serve
+from products import PACKAGES, definitions, mount, serve
 from world import End, fake
 
 register = fake("addons/acs-member", "test_register")
@@ -295,20 +295,21 @@ def central(here, one):
     spec, space = one["spec"]["central"], one["metadata"]["namespace"]
     password, shown = (here.find("v1", "Secret", spec[name]["name"], space) for name in ("adminPasswordSecret", "defaultTLSSecret"))
     claim = spec["db"]["persistence"]["persistentVolumeClaim"]
-    volume = here.have("v1", "PersistentVolumeClaim", claim["claimName"], space, spec={"storageClassName": claim["storageClassName"], "resources": {
+    here.have("v1", "PersistentVolumeClaim", claim["claimName"], space, spec={"storageClassName": claim["storageClassName"], "resources": {
         "requests": {"storage": claim["size"]}}})
+    volume, why = mount(here, claim["claimName"], space)
     identity = here.find("v1", "Secret", "central-tls", space)
     if identity and labels(identity).get("app.stackrox.io/managed-by") != "operator":
         return here.tell(one, "Deployed=False", "Irreconcilable=True: Secret central-tls is not of the operator")
-    if not password or not shown or volume.get("status", {}).get("phase") != "Bound" or here.age(one) < 3:
-        return here.tell(one, "Deployed", "Available=False: Deployment central is not ready")
+    if not password or not shown or not volume or here.age(one) < 3:
+        return here.tell(one, "Deployed", "Available=False: Deployment central is not ready: " + why)
     if not identity:
         identity = here.make("v1", "Secret", "central-tls", space, labels={"app.stackrox.io/managed-by": "operator"}, data=encoded(**{
             name: "%s-%s" % (name, secrets.token_hex(8)) for name in ("ca_pem", "ca-key_pem", "jwt-key_pem", "cert_pem", "key_pem")}))
     identity["metadata"]["ownerReferences"] = [{"apiVersion": one["apiVersion"], "kind": one["kind"], **{
         name: one["metadata"][name] for name in ("name", "uid")}}]
     # What it knows is on its volume.
-    here.center = here.centers.setdefault(volume["metadata"]["uid"], Center())
+    here.center = volume.content = volume.content or Center()
     here.center.login, here.center.authority = "admin:" + decoded(password, "password"), identity["data"]["ca.pem"]
     here.site(spec["exposure"]["route"]["host"], here.center.answer, *here.pair_of(shown))
     here.tell(one, "Deployed", "Available", "Irreconcilable=False", productVersion="5.0.2")

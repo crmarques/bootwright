@@ -2,8 +2,11 @@
 
 import copy
 import ipaddress
+import re
 import secrets
+import uuid
 
+import box
 import cluster
 from cluster import ACCOUNT, OLM, encoded, rule, served
 
@@ -64,7 +67,7 @@ def subscription(here, one):
     silent = sorted(catalogs & here.silent)
     if silent or spec["source"] not in catalogs:
         here.tell(one, "ResolutionFailed=True: failed to populate resolver cache from source %s/openshift-marketplace: error using catalogsource"
-                  " openshift-marketplace/%s: no answer" % ((silent or [spec["source"]])[0],) * 2)
+                  " openshift-marketplace/%s: no answer" % (((silent or [spec["source"]])[0],) * 2))
         return
     if spec["name"] not in PACKAGES:
         here.world.wrong("nobody knows the operator `%s`" % spec["name"])
@@ -128,11 +131,7 @@ def missing(here, one):
                 return "references non-existent %s key: %s" % (kind.lower(), key)
     claims = ["%s-%s-0" % (claim["metadata"]["name"], one["metadata"]["name"]) for claim in one["spec"].get("volumeClaimTemplates", [])]
     claims += [volume["persistentVolumeClaim"]["claimName"] for volume in template.get("volumes", []) if "persistentVolumeClaim" in volume]
-    for name in claims:
-        claim = here.find("v1", "PersistentVolumeClaim", name, space)
-        if not claim or claim.get("status", {}).get("phase") != "Bound":
-            return "pod has unbound immediate PersistentVolumeClaims: " + name
-    return ""
+    return next((why for _, why in (mount(here, name, space) for name in claims) if why), "")
 
 
 @rule("Deployment.apps")
@@ -163,12 +162,63 @@ def account_token(here, one):
         here.put(dict(one, data=encoded(token="account-" + secrets.token_hex(16), ca_crt=here.keys["server"][1], namespace=space)))
 
 
+# --- Volumes -------------------------------------------------------------------------------------------------------------------------
+
+class Volume:
+    """One in the storage: its files, what a stand-in knows of them, and the cluster whose pods had it last."""
+
+    def __init__(self, handle):
+        self.folder, self.content, self.user = box.WORLD / "volumes" / handle, None, None
+
+
 @rule("PersistentVolumeClaim")
 def claim(here, one):
+    """It gets the volume that waits for it, or a new one of its class."""
     if one.get("status", {}).get("phase") == "Bound":
         return
-    name = one["spec"].get("storageClassName")
-    here.tell(one, phase="Bound" if here.find("storage.k8s.io/v1", "StorageClass", name or "") else "Pending")
+    about, spec = {part: one["metadata"][part] for part in ("namespace", "name")}, one["spec"]
+    kind = here.find("storage.k8s.io/v1", "StorageClass", spec.get("storageClassName") or "")
+    volume = next((each for each in here.every("v1", "PersistentVolume") if about.items() <= each["spec"]["claimRef"].items()
+                   and "uid" not in each["spec"]["claimRef"]), None)
+    if not volume and kind:
+        volume = here.make("v1", "PersistentVolume", "pvc-" + one["metadata"]["uid"], spec={
+            "accessModes": spec.get("accessModes", []), "capacity": spec.get("resources", {}).get("requests", {}), "storageClassName": spec["storageClassName"],
+            "persistentVolumeReclaimPolicy": kind["reclaimPolicy"], "claimRef": about, "csi": {
+                "driver": kind["provisioner"], "volumeHandle": str(uuid.uuid4())}})
+    if volume:
+        volume["spec"]["claimRef"]["uid"], spec["volumeName"] = one["metadata"]["uid"], volume["metadata"]["name"]
+        here.tell(volume, phase="Bound")
+    here.tell(one, phase="Bound" if volume else "Pending")
+
+
+@rule("PersistentVolume")
+def volume_alone(here, one):
+    """When its claim is gone, its policy says what comes."""
+    owner = one["spec"]["claimRef"]
+    found = here.find("v1", "PersistentVolumeClaim", owner["name"], owner["namespace"])
+    if "uid" not in owner or found and found["metadata"]["uid"] == owner["uid"]:
+        return
+    if one["spec"]["persistentVolumeReclaimPolicy"] == "Retain":
+        return here.tell(one, phase="Released")
+    here.world.volumes.pop(one["spec"]["csi"]["volumeHandle"], None)
+    here.drop(one)
+
+
+def mount(here, claim, space):
+    """The volume that a pod gets for a claim, or why the pod waits. Pods of two clusters on one volume destroy it."""
+    found = here.find("v1", "PersistentVolumeClaim", claim, space)
+    if not found or found.get("status", {}).get("phase") != "Bound":
+        return None, "pod has unbound immediate PersistentVolumeClaims: " + claim
+    handle = here.find("v1", "PersistentVolume", found["spec"]["volumeName"])["spec"]["csi"]["volumeHandle"]
+    if here.on and not here.writers():
+        return None, "MountVolume.MountDevice failed for volume %s: rbd: map failed: (108) Cannot send after transport endpoint shutdown" % handle
+    volume = here.world.volumes.setdefault(handle, Volume(handle))
+    other = volume.user
+    if other not in (None, here) and other.up and any(
+            each["spec"]["csi"]["volumeHandle"] == handle and each["status"].get("phase") == "Bound" for each in other.every("v1", "PersistentVolume")):
+        here.world.wrong("pods of %s and of %s have the volume of %s at the same time" % (other.name, here.name, claim))
+    volume.user = here
+    return volume, ""
 
 
 # --- The network -------------------------------------------------------------------------------------------------------------------
@@ -225,11 +275,14 @@ def ingress_controller(here, one):
 
 @rule("StatefulSet.apps")
 def balancer(here, one):
-    """The first balancer that is ready holds the shared address, also for the other cluster."""
-    if one["metadata"]["namespace"] == "global-load-balancer" and one.get("status", {}).get("readyReplicas"):
+    """The first balancer that is ready holds the shared address, also for the other cluster. It leads each of its names to the cluster that has it."""
+    space = one["metadata"]["namespace"]
+    if space == "global-load-balancer" and one.get("status", {}).get("readyReplicas"):
         join = one["spec"]["template"]["spec"]["initContainers"][0]
         address = next(variable["value"] for variable in join["env"] if variable["name"] == "ADDRESS")
         here.gate(address, 80, lambda *_: (301, {"Location": "https://%s/" % address}, b""))
+        here.shared = set(re.findall(r"ssl_sni -i (\S+) }", here.find("v1", "ConfigMap", "balancer", space)["data"]["haproxy.cfg"]))
+        here.gate(address, 443, here.route, *here.world.certificate("ingress-" + here.name, "*.apps." + here.domain))
 
 
 @rule("NMState.nmstate.io", "kubernetes-nmstate-operator")

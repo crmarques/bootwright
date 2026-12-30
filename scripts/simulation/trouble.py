@@ -26,10 +26,20 @@ def sort(stage, unit):
     return " ".join([kind, *spec.get("hardware", {"provided": 0}), *spec.get("os", {})])
 
 
+def calls():
+    """The processes of calls on the controller."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        with contextlib.suppress(OSError), open("/proc/%s/cmdline" % pid) as stream:
+            words = stream.read().split("\0")
+            found += [" ".join(words)] if any(word.endswith("/launcher.py") for word in words) else []
+    return found
+
+
 def cuts(stage):
-    """`apply` dies in each kind of unit, right after its start and once more some time later, and the next one goes on from there."""
+    """`apply` ends in each kind of unit, right after its start and once more some time later, and the next one goes on from there."""
     stage.prepare()
-    dice, known, code = random.Random(4), collections.Counter(), -9
+    dice, known = random.Random(4), collections.Counter()
 
     def strike(line, process):
         found = re.match(r"[\d:]{8} (\w+/\S+): (?!Waiting|still)", line)
@@ -38,23 +48,26 @@ def cuts(stage):
             return
         known[kind] += 1
         struck.append(process)
-        # Every second time the whole controller loses its power, and not only the program.
-        everything = sum(known.values()) % 2 == 0
+        # In turn the program is killed, somebody interrupts it, or the whole controller loses its power.
+        way = sum(known.values()) % 3
 
-        def die():
+        def end():
             if process.poll() is not None:
                 return
-            victims = sorted(guard.below({process.pid})) if everything else []
-            stage.world.say("--- %s dies in %s" % ("the controller" if everything else "`apply`", kind))
+            victims = sorted(guard.below({process.pid})) if way == 0 else []
+            stage.world.say("--- in %s, %s" % (kind, ["the controller dies", "`apply` is killed", "`apply` is interrupted"][way]))
             for one in [process.pid, *victims]:
                 with contextlib.suppress(ProcessLookupError):
-                    os.kill(one, signal.SIGKILL)
-        threading.Timer(dice.uniform(0, 4) if known[kind] == 1 else dice.uniform(5, 40), die).start()
-    while code == -9:
+                    os.kill(one, signal.SIGINT if way == 2 else signal.SIGKILL)
+        threading.Timer(dice.uniform(0, 4) if known[kind] == 1 else dice.uniform(5, 40), end).start()
+    while True:
         struck = []
-        stage.apply(code=(0, -9), watch=strike)
-        code = stage.code
-    stage.world.say("--- it died in %s" % ", ".join(sorted(known)))
+        stage.apply(code=(0, 130, -signal.SIGKILL), watch=strike)
+        if stage.code == 0:
+            break
+        if stage.code == 130 and calls():
+            raise Wrong("after the interrupt, calls still run: %s" % calls())  # BUILD-17
+    stage.world.say("--- it ended in %s" % ", ".join(sorted(known)))
     stage.whole()
 
 
@@ -112,7 +125,7 @@ def full(stage):
 
 def weather(stage, behind, cluster):
     """Hardware is busy or breaks connections, a server needs minutes to start, and a cluster has a bad hour."""
-    world, here = stage.world, stage.world.platforms[cluster]
+    world = stage.world
     for name in behind:
         world.bmcs[name].faults += [("GET", "", BUSY), ("GET", "", "lost"), ("POST", "InsertMedia", BUSY), ("PATCH", "", "lost after"),
                                     ("POST", "Reset", "lost after")]
@@ -120,6 +133,7 @@ def weather(stage, behind, cluster):
 
     def spoil(line, process, spoiled=[]):
         if not spoiled and re.match(r"[\d:]{8} AddonBinding/\S+@%s: " % cluster, line):
+            here = world.platforms[cluster]
             here.slow, here.silent = MINUTE, {"certified-operators"}
             world.soon(2 * MINUTE, here.silent.clear)
             world.soon(MINUTE / 2, here.rest, MINUTE)

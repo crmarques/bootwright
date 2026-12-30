@@ -1,5 +1,6 @@
 """What is played. Each scenario goes on with the world as the one before left it, and begins with `build` when it is the first."""
 
+import json
 import re
 import shlex
 import subprocess
@@ -11,6 +12,7 @@ import box
 import person
 import rhel
 import yaml
+from cluster import newer
 from stage import BOOTWRIGHT, Stage, Wrong
 from trouble import corners, cuts
 
@@ -22,15 +24,18 @@ def build(stage):
     stage.run("runbook", "--to", "/root/runbook")
     stage.apply()
     stage.whole()
+    if not stage.only:
+        person.save_volumes(stage)
 
 
 def change(stage):
-    """People change in Git what the input has a field for, and what it has not. `capture` takes both."""
+    """People change in Git what the input has a field for, and what it has not. And they update a cluster. `capture` takes all of it."""
     pools = [pool for values in stage.inputs.bound("metallb") for pool in values["pools"] if "-" in pool["addresses"][0]]
     old = pools[0]["addresses"][0]
     new, added = re.sub(r"\d+$", lambda found: str(int(found[0]) - 1), old), {}
-    (balancer, _), (content, places) = (next((spec, names) for spec, names in stage.inputs.bindings(addon)
-                                             if len(names) > 1 and "perCluster" not in spec["gitOps"]) for addon in ("metallb", "git-content"))
+    (balancer, _), (content, places) = (next((spec, names) for spec, names in stage.inputs.bindings(addon) if len(names) > 1 and
+                                             spec["targets"]["kind"] != "ClusterGroup" and "perCluster" not in spec["gitOps"])
+                                        for addon in ("metallb", "git-content"))
 
     def fewer(folder):
         file = next(file for file in folder.rglob("*.yaml") if old in file.read_text())
@@ -47,13 +52,37 @@ def change(stage):
     person.push(stage, content["gitOps"]["repositoryRef"], "One more object", more)
     person.wait("the new object", lambda: all(stage.world.platforms[name].find(
         added["apiVersion"], added["kind"], "more", added["metadata"].get("namespace")) for name in places))
+    cluster = places[0]
+    release = newer(stage.inputs.spec("KubernetesCluster", cluster)["version"])
+    person.oc(stage, cluster, "patch", "clusterversions", "version", "--type", "merge", "-p", json.dumps({"spec": {"desiredUpdate": {"version": release}}}))
+    person.wait("the update of " + cluster, lambda: stage.world.platforms[cluster].release == release)
     stage.calm()
     stage.run("capture", "--check", code=3)
     stage.run("capture", "--yes")
     stage.inputs.load()
+    if stage.inputs.spec("KubernetesCluster", cluster)["version"] != release:
+        raise Wrong("`capture` did not take the new release into the input")
     if new not in [pool["addresses"][0] for values in stage.inputs.bound("metallb") for pool in values["pools"]]:
         raise Wrong("`capture` did not take the new address into the input")
     stage.whole()
+
+
+def move(stage):
+    """GitLab moves to the other member of its group while both work, and Git goes on with it."""
+    stage.calm()
+    binding, members = next(stage.inputs.bindings("gitlab"))
+    group = binding["targets"]["names"][0]
+    old = stage.inputs.spec("ClusterGroup", group)["primaryRef"]
+    new = next(name for name in members if name != old)
+    person.stop_gitlab(stage, old, group)
+    before = stage.picture()
+    person.start_gitlab(stage, new)
+    person.lead(stage, group, new)
+    stage.run("capture", "--yes")
+    stage.apply()
+    stage.calm()
+    stage.whole()
+    stage.compare(before, person.Loss(stage.inputs, []))
 
 
 # --- Losses --------------------------------------------------------------------------------------------------------------------------------
@@ -65,55 +94,120 @@ def lose(stage, machines):
     before = stage.picture()
     loss = person.burn(stage, machines)
     person.tidy(stage, loss)
-    if loss.has(stage.inputs, "acm-backup-schedule"):
-        person.take_over(stage, loss)
-    left = person.leave(stage, loss)
-    stage.run("forget", "--name", ",".join("Machine/" + name for name in loss.named), "--confirm", stage.inputs.context)
-    stage.run("capture", "--yes", code=(0, 1))  # what needs a lost thing gives no answer
+    old = rescue(stage, loss)
+    forget(stage, loss)
+    if old:
+        person.fence(stage, old, "rm <address>/32")
     stage.apply()
-    if left:
-        person.come_back(stage, left)
-        stage.apply()
     person.rejoin(stage, loss)
     stage.calm()
     stage.whole()
     stage.compare(before, loss)
 
 
+def forget(stage, loss):
+    """What is lost has no records any more, each group has a primary that lives, and the content comes from Git or its copies."""
+    stage.run("forget", "--name", ",".join("Machine/" + name for name in loss.named), "--confirm", stage.inputs.context)
+    person.follow(stage, loss)
+    stage.run("capture", "--yes", code=(0, 1))  # what needs a lost thing gives no answer
+
+
+def rescue(stage, loss):
+    """What exists only once goes on somewhere else. Gives the cluster whose nodes the storage blocks now."""
+    old = next((name for name, _ in stage.inputs.once("gitlab") if name in loss.clusters), None)
+    if old:
+        person.cut_gitlab(stage, old)
+        person.start_gitlab(stage, next(name for name in next(stage.inputs.bindings("gitlab"))[1] if name not in loss.clusters))
+    if loss.has(stage.inputs, "acm-backup-schedule"):
+        person.take_over(stage, loss)
+    return old
+
+
 def cluster(stage):
-    """A physical cluster is lost, with the clusters on it. Nothing that exists only once was there."""
-    names = [name for name, _ in stage.inputs.all("KubernetesCluster")]
-    losses = [person.Loss(stage.inputs, stage.inputs.members(name)) for name in names if not stage.inputs.below(stage.inputs.members(name)[0])]
-    first = {spec.get("primaryRef") for _, spec in stage.inputs.all("ClusterGroup")} | {name for name, _ in stage.inputs.once("gitlab")}
-    lose(stage, next(one.named for one in losses if not first.intersection(one.clusters)))
+    """A physical cluster burns, with the clusters on it. It is one without the active hub."""
+    names = [name for name, _ in stage.inputs.all("KubernetesCluster") if not stage.inputs.below(stage.inputs.members(name)[0])]
+    losses = [person.Loss(stage.inputs, stage.inputs.members(name)) for name in names]
+    lose(stage, next(one.named for one in losses if active(stage) not in one.clusters))
 
 
 def hub(stage):
     """The active hub is lost."""
-    lose(stage, stage.inputs.members(next(name for name, _ in stage.inputs.once("acm-backup-schedule"))))
+    lose(stage, stage.inputs.members(active(stage)))
+
+
+def active(stage):
+    """The hub that makes the backups."""
+    return next(name for name, _ in stage.inputs.once("acm-backup-schedule"))
+
+
+def of_site(stage):
+    """The machines of the site that has the active hub."""
+    place = stage.inputs.spec("Machine", stage.inputs.members(active(stage))[0])["siteRef"]
+    return [name for name, spec in stage.inputs.all("Machine") if spec.get("siteRef") == place and name in stage.world.machines]
+
+
+def fire(stage):
+    """The site of the active hub burns, with everything there."""
+    lose(stage, of_site(stage))
+
+
+def blackout(stage):
+    """A site has no power for a while. Nobody does anything, and then all is as before."""
+    stage.calm()
+    before, names = stage.picture(), of_site(stage)
+    ran = person.darken(stage, names)
+    stage.run("status", code=(0, 1))
+    stage.run("capture", "--check", code=1)
+    person.light(stage, names, ran)
+    stage.calm()
+    stage.whole()
+    stage.compare(before, person.Loss(stage.inputs, []))
 
 
 def site(stage):
-    """The site of the active hub is lost, with everything there."""
-    machine = stage.inputs.members(next(name for name, _ in stage.inputs.once("acm-backup-schedule")))[0]
-    place = stage.inputs.spec("Machine", machine)["siteRef"]
-    lose(stage, [name for name, spec in stage.inputs.all("Machine") if spec.get("siteRef") == place and name in stage.world.machines])
+    """A site is lost, and the other one takes over: examples/cloud-platform/README.md, "When site 1 is lost". It lives alone for a while. Then the
+    power is back: the storage hosts still have their data, and the clusters are built again."""
+    stage.calm()
+    before, names = stage.picture(), of_site(stage)
+    storage = [one["machineRef"] for _, spec in stage.inputs.all("StorageCluster") for one in spec["nodes"]]
+    ran, loss = person.darken(stage, names), person.Loss(stage.inputs, set(names).difference(storage))
+    home = loss.clusters[0]  # it runs the hub
+    if not rescue(stage, loss):
+        person.fence(stage, home)  # GitLab was at the other site, but the hub must not come back either
+    forget(stage, loss)
+    stage.run("apply", "--confirm", stage.inputs.context, code=1)
+    person.light(stage, names, ran)
+    person.wait("the lost cluster", lambda: stage.world.platforms[home].up)
+    for name in loss.named:
+        stage.world.machines[name].erase()
+    person.fence(stage, home, "rm <address>/32")
+    stage.apply()
+    stage.calm()
+    stage.whole()
+    stage.compare(before, loss)
+
+
+def controller(stage):
+    """The controller burns. A new one goes on with the last export."""
+    stage.calm()
+    before = stage.picture()
+    forget(stage, person.Loss(stage.inputs, [person.replace_controller(stage)]))
+    stage.apply()
+    stage.whole()
+    stage.compare(before, person.Loss(stage.inputs, []))
 
 
 def everything(stage):
-    """Only the controller is left, with its copies of the repositories."""
+    """Only the input repository and the last export are left."""
     stage.calm()
-    before, loss = stage.picture(), person.burn(stage, stage.world.machines)
-    person.tidy(stage, loss)
+    before, new = stage.picture(), person.replace_controller(stage)
+    loss = person.burn(stage, stage.world.machines)
     for name in stage.provided:
         rhel.provide(stage.world.machines[name])
         stage.know(name)
         stage.enter(name)
     stage.inputs.commit("New machines of others")
-    stage.run("destroy", "--all", "--confirm", stage.inputs.context, code=(0, 1))
-    if set(stage.chosen().values()) != {"build"}:
-        stage.run("forget", "--all", "--confirm", stage.inputs.context)
-    stage.run("capture", "--yes")
+    forget(stage, person.Loss(stage.inputs, [*loss.named, new]))
     stage.apply()
     stage.whole()
     stage.compare(before, loss)
@@ -160,7 +254,7 @@ def hand(stage):
             play(line)
 
 
-SCENARIOS = {one.__name__: one for one in (build, change, cluster, hub, site, everything, destroy, cuts, corners, hand)}
+SCENARIOS = {one.__name__: one for one in (build, change, move, cluster, hub, blackout, site, fire, controller, everything, destroy, cuts, corners, hand)}
 
 
 def play(given):

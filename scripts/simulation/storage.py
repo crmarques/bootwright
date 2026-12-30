@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import re
+import time
 import types
 import urllib.parse
 
@@ -30,7 +31,7 @@ class Objects(objects.Ceph):
     """What one cluster holds beside its hosts and daemons."""
 
     def __init__(self, world, fsid):
-        folder = box.WORLD / "storage" / fsid
+        folder = box.WORLD / "storage" / ("%s-%d" % (fsid, time.monotonic_ns()))
         folder.mkdir(parents=True)
         super().__init__(folder)
         self.world, self.fsid, self.cluster = world, fsid, world.clusters[fsid]
@@ -124,8 +125,8 @@ def reach(world, host, trust, bucket, *keys):
 
 
 def of(world, fsid):
-    """What the cluster holds. A new cluster has nothing."""
-    if fsid not in world.storage:
+    """What the cluster holds. A new cluster has nothing, also one that a second bootstrap gave the same number."""
+    if fsid not in world.storage or world.storage[fsid].cluster is not world.clusters[fsid]:
         world.storage[fsid] = Objects(world, fsid)
     return world.storage[fsid]
 
@@ -174,6 +175,15 @@ def has_image(world, cluster, kind, host, known=ceph.has_image):
     return known(world, cluster, kind, host)
 
 
+def block(world, fsid, cluster, words, _):
+    """`ceph osd blocklist range add ADDRESS/32 SECONDS`, or `rm` without the last word: who has this address writes nothing any more."""
+    address, _, bits = words[1].partition("/")
+    if bits != "32" or words[0] == "rm" and address not in world.blocked:
+        raise End(22, err="Error EINVAL: %s is no entry of the blocklist" % words[1])
+    (world.blocked.add if words[0] == "add" else world.blocked.remove)(address)
+    return "%sblocklisting %s\n" % ("" if words[0] == "add" else "un-", words[1])
+
+
 def add_host(world, fsid, cluster, words, _):
     return ceph.apply(world, fsid, cluster, [], json.dumps({
         "service_type": "host", "hostname": words[0], "addr": words[1], "labels": words[3].split(",")}))
@@ -185,6 +195,8 @@ def look_for_monitor(world, fsid, own, err, known=ceph.look_for_monitor):
     """`ceph` without a limit waits for ever until a monitor answers."""
     try:
         known(world, fsid, own, err)
+    except FileNotFoundError:  # its caller was killed
+        raise ceph.Cut from None
     except StopIteration:
         if not ceph.quorum(world, fsid):
             raise ceph.Hangs from None
@@ -304,16 +316,18 @@ def doors(world):
 
 def serve(world):
     """Opens and closes the doors, after each program."""
-    before, world.doors = world.doors, {}
-    for address, port, answer, pair in doors(world):
-        number = hashlib.sha256(repr(pair).encode()).hexdigest()[:16]
-        world.doors[address, port] = number, answer
+    before = world.doors
+    world.doors = {(address, port): (hashlib.sha256(repr(pair).encode()).hexdigest()[:16], answer, pair) for address, port, answer, pair in doors(world)}
+
+    def lead(place):
+        return lambda *request: world.doors.get(place, (None, lambda *_: None))[1](*request)
+    for (address, port), (number, _, pair) in world.doors.items():
         if before.pop((address, port), [""])[0] != number:
             files = [box.WORLD / "storage" / (number + end) for end in (".crt", ".key")] if pair else []
             for file, text in zip(files, pair or []):
                 file.write_text(text)
             box.address("add", address)
-            world.listen(address, port, lambda *request, place=(address, port): world.doors[place][1](*request), *reversed(files))
+            world.listen(address, port, lead((address, port)), *reversed(files))
     for place in before:
         world.close(*place)
 
@@ -323,8 +337,9 @@ def furnish(world, inputs):
     ceph.ceph, ceph.unreachable, ceph.look_for_monitor, ceph.PROGRAMS["cephadm"] = play, unreachable, look_for_monitor, export
     ceph.no_login = lambda world, host, user, public: shut(world, world.host, host) or no_login(world, host, user, public)
     ceph.has_image = has_image
-    ceph.WRITES.update({"orch host rm": remove_host, "orch host add": add_host})
+    ceph.WRITES.update({"orch host rm": remove_host, "orch host add": add_host, "osd blocklist range": block})
     ceph.READS["cephadm get-pub-key"] = lambda world, fsid, cluster, words: cluster["key"] + "\n"
+    ceph.READS["osd blocklist ls"] = lambda world, fsid, cluster, words: "".join("cidr:%s:0/32\n" % one for one in sorted(world.blocked))
     ceph.READS["osd tree"] = lambda world, fsid, cluster, words: "".join("host %s\n" % host for host in cluster["crush"])
     world.storage, world.doors = {}, {}
     world.after.append(serve)

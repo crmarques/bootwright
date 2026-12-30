@@ -14,6 +14,7 @@ import signal
 import subprocess
 import threading
 import time
+import urllib.error
 import uuid
 
 import box
@@ -76,6 +77,8 @@ class Computer:
             if run:
                 try:
                     run(self)
+                except urllib.error.HTTPError as error:  # nobody publishes the medium any more
+                    self.world.say("%s stands still, because it cannot read the medium: %s" % (self.name, error))
                 except Exception as error:
                     if not life.is_set():
                         self.world.wrong("%s: %r" % (self.name, error))
@@ -212,11 +215,10 @@ class Machine(Computer):
         super().hold(system)
         self.sign("sda")
 
-    def burn(self):
-        """It is lost, and a new one takes its place, with the same address of its controller. Gives the numbers on its parts by the old ones. The
-        data disks keep theirs: a finished storage cluster names them (extensions/ceph/README.md, "Replace a host")."""
+    def erase(self):
+        """Nothing is on its disks any more."""
         self.power_off()
-        block, others = self.folder / "sys/class/block", {}
+        block = self.folder / "sys/class/block"
         for disk in self.disks:
             for part in block.glob(disk["name"] + "[0-9]*"):
                 (self.folder / "dev" / part.name).unlink()
@@ -227,7 +229,12 @@ class Machine(Computer):
             shutil.rmtree(volume)
         for holder in block.glob("*/holders/*"):
             holder.unlink()
-        root = self.disks[0]
+
+    def burn(self):
+        """It is lost, and a new one takes its place, with the same address of its controller. Gives the numbers on its parts by the old ones. The
+        data disks keep theirs: a finished storage cluster names them (extensions/ceph/README.md, "Replace a host")."""
+        self.erase()
+        root, others = self.disks[0], {}
         others[root["serialNumber"]] = root["serialNumber"] = root["serialNumber"].partition("-NEW")[0] + "-NEW%d" % time.monotonic()
         self.label(root)
         for nic in self.host.get("nics", []):
@@ -295,9 +302,17 @@ class Bmc(redfish.FakeBmc):
         """It answers for the machine as that is now, with a certificate of this authority, or of the one that the input trusts."""
         self.uuid = self.machine.uuid
         self.ports = {str(number): {"MACAddress": address.upper()} for number, address in enumerate(self.machine.nics, 1)}
-        world, provider, at = self.world, self.machine.inputs.spec("MachineProvider", self.machine.host["providerRef"]), self.machine.host["bmc"]["address"].split("/")[2]
+        world, provider, at = self.world, self.machine.inputs.spec("MachineProvider", self.machine.host["providerRef"]), self.name
         world.listen(world.names.get(at) or world.outside(at), 443, lambda handler, *request: self.answer(*request[:2], handler.headers, request[2]),
                      *world.certificate(authority or provider["defaults"]["bmc"]["tls"]["trustBundleRef"], at))
+
+    def hide(self):
+        """It has no power."""
+        self.world.close(self.world.names[self.name], 443)
+
+    @property
+    def name(self):
+        return self.machine.host["bmc"]["address"].split("/")[2]
 
     def live(self):
         while True:

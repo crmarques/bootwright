@@ -16,7 +16,7 @@ import products  # noqa: F401  Its rules
 import virtual  # noqa: F401
 import fleet  # noqa: F401
 import git  # noqa: F401
-from cluster import Cluster, addresses, debug, execute
+from cluster import Cluster, addresses, debug, execute, newer
 from world import CONTROLLER, End, ceph
 
 SITE = "mirror.openshift.com"
@@ -274,9 +274,10 @@ def image(world, *words):
 def furnish(world, inputs):
     """Before anybody asks for something in the internet."""
     world.installs, world.platforms = {}, {}
+    world.volumes, world.blocked = {}, set()  # what is in the storage by its handle, and the addresses that must not write there
     world.media["openshift"] = medium
     clusters = [spec for _, spec in inputs.all("KubernetesCluster") if spec.get("extension") == "openshift"]
     if clusters:
-        outside.SITES[SITE] = site(sorted({spec["version"] for spec in clusters}))
+        outside.SITES[SITE] = site(sorted({one for spec in clusters for one in (spec["version"], newer(spec["version"]))}))
     ceph.PROGRAMS.update({"oc-image": image, "oc-debug": debug, "oc-exec": execute})
     world.give(CONTROLLER, "oc-image", "oc-debug", "oc-exec", "oc-port-forward")

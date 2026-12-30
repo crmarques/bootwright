@@ -82,7 +82,8 @@ class System:
             if not (machine.folder / ("etc/ssh/ssh_host_%s_key" % kind)).exists():
                 subprocess.run(["ssh-keygen", "-q", "-t", kind, "-N", "", "-C", "", "-f", machine.folder / ("etc/ssh/ssh_host_%s_key" % kind)], check=True)
         tidy(machine.folder / "run")
-        (machine.folder / "run/systemd/system").mkdir(parents=True)
+        for place in "systemd/system", "lock":
+            (machine.folder / "run" / place).mkdir(parents=True)
         machine.enters, machine.host_keys, machine.stopped = self.enters, self.host_keys, self.stop
         machine.begin()
         with machine.world.lock:

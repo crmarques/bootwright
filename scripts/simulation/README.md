@@ -21,27 +21,31 @@ make simulate SCENARIO=build,hand              # then the world stands, and you 
 | Scenario | What is played |
 | --- | --- |
 | `build` | Validate, plan, build, and write the runbook. Then `plan` has nothing to do, and `capture` finds no difference |
-| `change` | People change in Git what the input has a field for, and what it has not. `capture` takes both |
+| `change` | People change in Git what the input has a field for, and what it has not, and update a cluster. `capture` takes all of it |
+| `move` | GitLab moves to the other member of its group while both work |
 | `cluster` | A physical cluster burns, with the clusters on it, and is built again on new disks |
 | `hub` | The active hub burns, with what exists only once there. Another one takes over |
-| `site` | Everything at the site of the active hub burns, also a half of the storage |
-| `everything` | Only the controller is left |
+| `blackout` | The site of the active hub has no power for a while. Nobody does anything |
+| `site` | The same site is lost. The other one takes over and lives alone, until the power is back |
+| `fire` | The same site burns, also its half of the storage |
+| `controller` | The controller burns, and a new one goes on with the last export |
+| `everything` | Only the input repository and the last export are left |
 | `destroy` | Everything goes |
-| `cuts` | `apply` dies in each kind of unit, soon and later, and starts again. Every second time the whole controller dies |
+| `cuts` | `apply` ends in each kind of unit, soon and later, and starts again. In turn it is killed, interrupted, or the whole controller dies |
 | `corners` | Wrong logins and certificates, a full disk, busy hardware, slow and silent products |
 
-The first six and `destroy` go on with the world as it is, so begin with `build`. After a
-loss, the person does what `specs/lifecycle/copies.md` and the pages of the products say. The
-commands to replace a host of the storage come right out of the page. What was not lost must
-be the same object as before, and what was built again must have the same objects as the first
-time.
+All but `build`, `cuts` and `corners` go on with the world as it is, so begin with `build`.
+After a loss, the person does what `specs/lifecycle/copies.md` and the pages of the products
+say. The commands to replace a host of the storage and to move GitLab come right out of the
+pages. What was not lost must be the same object as before, and what was built again must have
+the same objects as the first time.
 
 It ends with `Good.`, or with what was wrong, the log of the unit that failed, and every
 line `ODD:` for something that a stand-in did not expect. `simulate.py --keep FOLDER`
 also gives you all logs and the files of all machines.
 
-It needs no root, no network, and 4 GB of free memory. `build` takes about 15 minutes, and
-each other scenario 5 to 20.
+It needs no root, no network, and 4 GB of free memory. `build` takes about 15 minutes,
+`cuts` half an hour, and each other scenario up to 20 minutes.
 These programs must be there: `unshare`, `ip`, `python3` with `yaml`, `openssl`, `ssh`,
 `gpg`, `git`, `podman`, `mkksiso`, `nmstatectl`, `helm`, `kustomize`, and `oc` or
 `kubectl`.

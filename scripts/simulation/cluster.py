@@ -98,6 +98,12 @@ def decoded(secret, key):
     return base64.b64decode(secret["data"][key]).decode()
 
 
+def newer(release):
+    """The next one."""
+    line, _, patch = release.rpartition(".")
+    return "%s.%d" % (line, int(patch) + 1)
+
+
 def encoded(**values):
     """The data of a Secret. `_` in a name stands for a dot."""
     return {name.replace("_", "."): base64.b64encode(str(value).encode()).decode() for name, value in values.items()}
@@ -109,7 +115,7 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
     def __init__(self, world, files, content, members):
         self.world, self.members, self.keys, self.kinds, self.born = world, members, content, {}, {}
         self.config, self.agent = files["install-config.yaml"], files["agent-config.yaml"]
-        self.name = self.config["metadata"]["name"]
+        self.name, self.release = self.config["metadata"]["name"], content["version"]
         self.domain = "%s.%s" % (self.name, self.config["baseDomain"])
         self.folder = box.WORLD / "clusters" / content["token"]
         self.folder.mkdir(parents=True)
@@ -126,9 +132,10 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         self.first = next(name for name, machine in members.items() if self.agent["rendezvousIP"] in machine.addresses)
         self.stage, self.up, self.on = "bootstrap", False, set()
         # What `products`, `virtual`, `fleet` and `git` keep here.
-        self.operators, self.guests, self.agents, self.centers, self.gitlabs, self.databases, self.redis = set(), {}, {}, {}, {}, {}, None
+        self.operators, self.guests, self.agents, self.redis = set(), {}, {}, None
         self.silent, self.back, self.slow = set(), 0, 1  # catalogs that give no answer, and how many seconds an operator needs
         self.sites, self.gates = {}, {}  # what answers behind the router by host name, and at which more addresses the cluster answers
+        self.shared = set()  # the names that its balancer also finds on another cluster
         self.programs = {}  # what `oc exec` finds in a pod: by namespace and start of the name, `answer(command, input)`
         self.birth(files)
         world.platforms[self.name] = self
@@ -169,10 +176,6 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         given = given["spec"].get("defaultNetwork", {}).get("ovnKubernetesConfig", {})
         self.make(OPERATOR, "Network", "cluster", spec={"defaultNetwork": {"type": "OVNKubernetes", "ovnKubernetesConfig": {
             "mtu": 1400, "genevePort": 6081, **given, "gatewayConfig": {"ipv4": {}, "ipv6": {}, "routingViaHost": False, **given.get("gatewayConfig", {})}}}})
-
-    @property
-    def release(self):
-        return self.keys["version"]
 
     def member(self, machine):
         """A machine starts from its disk, and is a node of this cluster."""
@@ -240,6 +243,10 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         return super()._answer(method, path, query, body, content)
 
     # What rules use.
+
+    def writers(self):
+        """The nodes that are on, without those that the storage blocks."""
+        return [name for name in sorted(self.on) if not self.world.blocked.intersection(addresses(self.host(name)))]
 
     def age(self, one):
         """Seconds since the object was made."""
@@ -328,9 +335,10 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         if self.stage == "done":
             self.gate(self.ingress, 443, self.route, *self.world.certificate("ingress-" + self.name, "*.apps." + self.domain))
         self.operators = {one["spec"]["displayName"] for one in self.every(OLM, "ClusterServiceVersion") if one["status"].get("phase") == "Succeeded"}
-        for one in list(self.objects.values()):
+        for path, one in list(self.objects.items()):
             for operator, function in RULES.get(group(one), []):
-                if self.objects.get(self.path(one)) is one and (not operator or operator in self.operators):
+                one = self.objects.get(path)  # as the rules before left it
+                if one and (not operator or operator in self.operators):
                     function(self, one)
         self.sites = self.sites_now
         self.open(self.gates_now)
@@ -351,22 +359,28 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
 
     def show(self, connection, name, _):
         """A route can have a certificate of its own."""
-        pair = self.sites.get(name, (None, ()))[1]
+        _, pair = self.behind(name)
         if pair:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(pair[1], pair[0])
             connection.context = context
 
+    def behind(self, name):
+        """What answers for a name, and with which certificate of its own."""
+        others = [one for one in list(self.world.platforms.values()) if one.up] if name in self.shared else []
+        return next((one.sites[name] for one in [self, *others] if name in one.sites), (None, ()))
+
     def route(self, handler, method, path, body):
         """The router finds a server by its name."""
-        answer, _ = self.sites.get(handler.headers.get("Host", "").partition(":")[0], (None, None))
+        answer, _ = self.behind(handler.headers.get("Host", "").partition(":")[0])
         return answer(handler, method, path, body) if answer else (503, {}, b"<h1>Application is not available</h1>")
 
     def pair_of(self, secret):
         """The files of the key and the certificate in a Secret."""
         files = [self.folder / (secret["metadata"]["uid"] + end) for end in (".key", ".crt")]
         for file, name in zip(files, ("tls.key", "tls.crt")):
-            file.write_text(decoded(secret, name))
+            if not file.exists() or file.read_text() != decoded(secret, name):  # else somebody can read it at this moment
+                file.write_text(decoded(secret, name))
         return files
 
     def take(self, *request):
@@ -395,6 +409,8 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         if self.stage == "install" and all_there:
             self.stage, self.done = "done", time.monotonic()
         done = self.stage == "done" and time.monotonic() - self.done > 2
+        if done:  # the real one needs an hour for an update
+            self.release = version["spec"].get("desiredUpdate", {}).get("version", self.release)
         for name in OPERATORS:
             one = self.have(CONFIG, "ClusterOperator", name, spec={})
             self.tell(one, "Available" if done else "Available=False: it starts", "Progressing=False" if done else "Progressing", "Degraded=False")
@@ -429,7 +445,8 @@ def debug(world, *words):
     if name not in one.on:
         raise End(1, err='Error from server (NotFound): nodes "%s" not found' % name)
     if command[0] == "shutdown":
-        world.soon(int(command[2]) * 60 - 10, one.members[name].shut_down)
+        machine, life = one.members[name], one.members[name].life
+        world.soon(int(command[2]) * 60 - 10, lambda: life.is_set() or machine.shut_down())  # another end of its power ends the plan too
     elif command[0] != "true":
         world.wrong("nobody knows `%s` on a node" % " ".join(command))
 

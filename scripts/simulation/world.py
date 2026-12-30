@@ -51,6 +51,7 @@ class World(ceph.World):
         self.names, self.unknown = {}, set()  # what the name server says, and what somebody asked in vain
         self.authorities, self.started = {}, time.monotonic()
         self.after = []  # what looks at the state after each program, with the lock
+        self.given_to = {}  # by program, its input
         for name, text in ("program", ceph.CLIENT), ("cut", ""), ("effects", ""):
             (box.WORLD / name).write_text(text)
         (box.WORLD / "program").chmod(0o755)
@@ -77,6 +78,24 @@ class World(ceph.World):
         timer = threading.Timer(seconds, act)
         timer.daemon = True
         timer.start()
+
+    def play(self, client):
+        """All programs take turns. One that reads its input does so before its turn: in a pipe, another one of them writes it."""
+        def read():
+            try:
+                with open("/proc/%s/fd/4" % client) as stream:
+                    self.given_to[client] = stream.read()
+            except OSError:
+                return  # it is gone
+            self.play(client)
+        words = pathlib.Path(self.folder, "ask." + client).read_text().split("\0")
+        if "-" in words and client not in self.given_to:
+            threading.Thread(target=read, daemon=True).start()
+        else:
+            super().play(client)
+
+    def given(self):
+        return self.given_to.pop(self.client) if self.client in self.given_to else super().given()
 
     def answer(self, name, arguments):
         done = super().answer(name, arguments)

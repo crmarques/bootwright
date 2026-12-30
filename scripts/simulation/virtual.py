@@ -67,12 +67,12 @@ class Guest(Computer):
         if found and self.node and self.node not in self.host.on:
             self.node = None
             return self.host.ends(found)
-        now = found and found["metadata"]["uid"]
+        nodes = self.host.writers()  # its disk is in the storage too
+        now = found["metadata"]["uid"] if found and nodes else None
         if now != self.instance:
             self.power_off()
             self.instance = now
             if now:
-                nodes = sorted(self.host.on)
                 self.node = nodes[len([one for one in self.host.guests.values() if one.on]) % len(nodes)]
                 self.power_on()
 

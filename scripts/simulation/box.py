@@ -43,6 +43,8 @@ def furnish(keep):
     root = pathlib.Path("/tmp")
     clients = {name: os.path.realpath(shutil.which(name)) for name in CLIENTS if shutil.which(name)}
     keep = keep and os.path.realpath(keep)
+    if keep:
+        os.makedirs(keep, exist_ok=True)
     do("mount", "-t", "tmpfs", "-o", "mode=755,size=40g", "tmpfs", root)
 
     def bring(source, place, *options):

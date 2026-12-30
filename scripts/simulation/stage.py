@@ -22,8 +22,8 @@ BOOTWRIGHT = box.REPOSITORY / "bin/bootwright"
 PERSON = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "HOME": "/root"}  # the environment of who types
 
 
-# What comes and goes by itself, or with a new registration.
-PASSING = re.compile("/(installplans|pods|backups|restores|schedules|persistentvolumes)/|/secrets/tls-cert-sensor$")
+# What comes and goes by itself, or with a new registration. A former primary keeps the limits of the root of its group.
+PASSING = re.compile("/(installplans|pods|backups|restores|schedules|persistentvolumes)/|/secrets/tls-cert-sensor$|/appprojects/root-")
 
 
 def plain(path):
