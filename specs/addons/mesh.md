@@ -39,6 +39,9 @@ Service that shall be reached from another cluster exists there too, with the sa
 the label `istio.io/global: "true"`. The rules are the same on every member, because each
 cluster looks only at its own.
 
+The gateway for users is content too, with its certificate and its routes. The
+[load balancer](load-balancer.md) leads a domain to it.
+
 ## Rules
 
 - **CLUSTER-ADDONS-58** `service-mesh` MUST pin its operator to one version with an approval,

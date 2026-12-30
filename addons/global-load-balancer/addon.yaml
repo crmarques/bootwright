@@ -86,12 +86,11 @@ spec:
       - name: applications
         type: list
         description: >-
-          The names that go over the address, each once. A name that is not here is
-          refused.
+          The names that go over the address, each once. A name that is neither here nor
+          below one of `domains` is refused.
 
         schema:
           type: array
-          minItems: 1
 
           items:
             type: object
@@ -114,6 +113,42 @@ spec:
                 pattern: ^/[A-Za-z0-9._~/-]*$
                 default: /
 
+      - name: domains
+        type: list
+        required: false
+        description: >-
+          Domains with a gateway that knows its applications, as in a service mesh. All
+          names below them go there, without a list. A name of `applications` comes first.
+
+        schema:
+          type: array
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - domain
+              - gateways
+
+            properties:
+              domain:
+                type: string
+                description: >-
+                  The domain, in lower case and without a star. It does not go to the
+                  gateway itself. For a name that fits two domains, the first one counts.
+                pattern: ^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.)+[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+
+              gateways:
+                type: object
+                description: >-
+                  The address of the gateway on each cluster, by the name of the cluster. It
+                  answers at port 443 with a certificate for every name below the domain.
+                minProperties: 1
+
+                additionalProperties:
+                  type: string
+
       - name: proxyImage
         type: string
         description: An image with HAProxy 2.8 or later and bash, with a digest.
@@ -135,7 +170,8 @@ spec:
     secrets:
       - name: trustBundle
         type: caBundle
-        description: The authorities that sign the certificates of the applications.
+        description: >-
+          The authorities that sign the certificates of the applications and the gateways.
 
   flow:
     # Fails in seconds instead of after the start.
@@ -154,6 +190,7 @@ spec:
           - routerID
           - clusters
           - applications
+          - domains
           - proxyImage
           - keepalivedImage
 

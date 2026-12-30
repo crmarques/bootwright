@@ -70,6 +70,74 @@ This is content of the workload, not of this add-on:
 | Only some may ask | An `AuthorizationPolicy` with their service accounts, the same on every cluster |
 | Something outside of the mesh must reach a workload | A `PeerAuthentication` with `PERMISSIVE` in its namespace |
 
+## How users reach an application
+
+Users come in through a gateway. It is content of yours too, in Git: one `Gateway` for each
+domain, and a route for each application. The gateway sends a request to a copy of the
+application on any cluster of the mesh, so it does not matter which gateway takes it. The
+add-on [global-load-balancer](../global-load-balancer/README.md) gives the gateways of all
+clusters one address, with an entry in its `domains`.
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: users
+  namespace: mesh-users
+
+spec:
+  gatewayClassName: istio
+
+  infrastructure:
+    annotations:
+      metallb.io/address-pool: services
+      # Another one on each cluster. The balancer names it.
+      metallb.io/loadBalancerIPs: 198.51.100.11
+
+    # For two pods. Copy the ConfigMap of `k8s/gateway/` with this name in all its places.
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: users
+
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      hostname: "*.mesh.example.test"
+
+      tls:
+        certificateRefs:
+          - name: mesh-users
+
+      allowedRoutes:
+        namespaces:
+          from: Selector
+
+          selector:
+            matchLabels:
+              users: mesh
+```
+
+- **Certificate:** one for `*.mesh.example.test`, as a `kubernetes.io/tls` Secret in this
+  namespace on each cluster, for example from cert-manager. It does not go to Git. With it, a
+  new application needs none of its own.
+- **On every cluster the same,** also where no copy runs: the `HTTPRoute` of an application
+  with `users` as its parent, its namespace, and its Service with the label
+  `istio.io/global: "true"`. A gateway without the route answers 404, although the application
+  runs on the other cluster.
+- **Rules:** an `AuthorizationPolicy` of the application also names the service account
+  `users-istio` of `mesh-users`. That is who asks now.
+- **No copy that it reaches:** the gateway answers 503. By itself, it shares the requests out
+  over all copies of all clusters. A `DestinationRule` can prefer the own cluster, and leave
+  copies out that fail
+  ([how](https://istio.io/latest/docs/ambient/install/multicluster/failover/)).
+
+A gateway finds the copies on other clusters only with the switch
+`AMBIENT_ENABLE_MULTI_NETWORK_INGRESS`. Istio itself has it off. This add-on sets it, as the
+steps of Red Hat do for a mesh over several clusters, which is generally available since
+Service Mesh 3.5. The tables of supported features do not name the switch.
+
 Leave these outside of the mesh: the Git server, Argo CD, the hubs, storage, cert-manager and
 the scanner of the security center. They must work before the mesh does, or bring their own
 encryption.
@@ -98,3 +166,5 @@ its pods send their traffic to a proxy that is gone.
 ## Not proved yet
 
 This package never ran on OpenShift. Its channel and CSV come from the source of the vendor.
+A gateway for users was only read in the documents and the source of the vendor. Ask it for an
+application that runs only on the other cluster before users depend on it.

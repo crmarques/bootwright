@@ -83,6 +83,9 @@ frontend https
   {{- range .Values.applications }}
   use_backend {{ .host }} if { req.ssl_sni -i {{ .host }} }
   {{- end }}
+  {{- range .Values.domains }}
+  use_backend domain:{{ .domain }} if { req.ssl_sni -i -m end .{{ .domain }} }
+  {{- end }}
 
 # Nothing goes here. A balancer that reaches no cluster gives the address away.
 backend clusters
@@ -103,9 +106,29 @@ backend {{ $app.host }}
   option httpchk
   http-check send meth GET uri {{ $app.path | default "/" }} ver HTTP/1.1 hdr Host {{ $app.host }}
   http-check expect ! rstatus ^(404|5)
-  default-server check check-ssl check-sni {{ $app.host }} verify required verifyhost {{ $app.host }} ca-file /run/balancer/ca.crt inter 3s fastinter 1s fall 2 rise 2 on-marked-down shutdown-sessions
+  {{- include "check" $app.host | nindent 2 }}
   {{- range $name, $cluster := $.Values.clusters }}
   server {{ $name }} {{ $cluster.ingress }}:443
   {{- end }}
 {{- end }}
+{{- if .Values.domains }}
+
+# A gateway finds an application on whichever cluster it runs, and answers also when no
+# copy runs. So the balancer only asks whether it has the certificate of the domain, and
+# leaves the gateway of its own cluster only when it does not.
+{{- end }}
+{{- range $one := .Values.domains }}
+
+backend domain:{{ $one.domain }}
+  mode tcp
+  {{- include "check" (print "balancer-check." $one.domain) | nindent 2 }}
+  {{- range $name, $address := $one.gateways }}
+  server {{ $name }} {{ $address }}:443{{ if ne $name $.Values.target.name }} backup{{ end }}
+  {{- end }}
+{{- end }}
 {{ end -}}
+
+{{/* Who answers a connection for this name with a certificate that is valid for it. */}}
+{{- define "check" -}}
+default-server check check-ssl check-sni {{ . }} verify required verifyhost {{ . }} ca-file /run/balancer/ca.crt inter 3s fastinter 1s fall 2 rise 2 on-marked-down shutdown-sessions
+{{- end -}}

@@ -51,6 +51,14 @@ spec:
         - host: shop.example.test
           path: /health
 
+      # Only with a gateway that finds its applications itself, as in a service mesh.
+      domains:
+        - domain: mesh.example.test
+
+          gateways:
+            apps-east: 198.51.100.11
+            apps-west: 198.51.100.21
+
       proxyImage: registry.example.test/haproxy@sha256:<digest>
       keepalivedImage: registry.example.test/keepalived@sha256:<digest>
 
@@ -60,10 +68,25 @@ spec:
 
 | Step | Does |
 | --- | --- |
-| `names` | The program `check-names.py`: every name leads to `address`, and no address has two uses. It changes nothing. |
+| `names` | The program `check-names.py`: every name and every domain leads to `address`, and no address has two uses. It changes nothing. |
 | `balancer` | The namespace `global-load-balancer` with one pod for each entry of `peers`, each on another node |
 | `trust` | The authorities of `trustBundle` as the Secret `trust`. The pods wait for it. |
 | `answers` | The program `check-address.py`: every balancer here is ready, and `address` answers. It changes nothing. |
+
+## A list of names, or a domain
+
+| | `applications` | `domains` |
+| --- | --- | --- |
+| For | Applications behind the ingress of the cluster, such as GitLab | Applications behind a gateway that also reaches those on the other clusters, such as [the one of a service mesh](../service-mesh/README.md#how-users-reach-an-application) |
+| A new application needs | An entry here, and its route | Only its route at the gateway of each cluster |
+| The balancer asks | Each cluster for each name | Each gateway for a certificate that is valid for `balancer-check.<domain>`. Every name below the domain has the same one. |
+| A connection goes to | A cluster that has the application | The gateway of the cluster whose balancer has the address. To the one of another cluster only when this gateway shows no valid certificate. |
+| No copy runs | The connection is closed | The gateway answers, usually with 503 |
+| Nobody knows the name | The connection is closed | The gateway answers, usually with 404 |
+
+A name in `applications` counts first. But give it no name below a domain: a browser that has
+a connection to the gateway uses it for this name too, because the certificate fits, and gets
+a 404. The domain itself, here `mesh.example.test`, does not go to the gateway.
 
 ## What must exist before
 
@@ -82,9 +105,12 @@ spec:
   MetalLB holds them.
 - A `routerID` that nothing else uses for VRRP there, such as a router or the `ingress`
   service of Ceph.
-- A DNS record for each name that leads to `address`.
+- A DNS record that leads to `address`, for each name and for `*.<domain>` of each domain.
 - On each cluster, a route for the name with a certificate that `trustBundle` signs. On a
   cluster without the application the route can be missing.
+- For a domain, a gateway on each cluster, at an address that stays, with a certificate for
+  `*.<domain>` that `trustBundle` signs. It can come later than the balancers. Until then,
+  the connections are closed.
 - Images with HAProxy 2.8 or later and bash, and with keepalived, iproute and bash. The
   release of OpenShift has both: `oc adm release info --image-for=haproxy-router` and
   `--image-for=keepalived-ipfailover`.
@@ -100,10 +126,11 @@ cluster.
 | HAProxy, keepalived or the whole site of the holder is gone | 3 seconds |
 | HAProxy hangs, or the holder reaches no cluster any more | 6 to 10 seconds |
 | The pod is stopped in order, as in an upgrade | 1 second |
+| The gateway of a domain is gone on the cluster that has the address | 5 seconds, or 9 when its address does not even refuse |
 | A name was added | No break. The name works after about 4 seconds, plus up to a minute until the cluster gives the change to the pods. |
 
 Connections through the holder end when it goes, and clients connect again. After a
-change of `applications`, an old connection ends after one hour at the latest.
+change of the names, an old connection ends after one hour at the latest.
 
 ## See who has the address
 
@@ -125,8 +152,12 @@ oc exec -n global-load-balancer balancer-0 -c keepalived -- ip -4 -o address sho
 - **An application that runs twice gets clients in both places**, also when a lost site
   comes back with its old copy. For one that may only write in one place, such as
   GitLab, clean the old copy up before its site gets its network back.
-- An application without a running copy means a connection that is closed, and no page
-  with an error. An expired certificate looks the same.
+- An application of the list without a running copy means a connection that is closed, and
+  no page with an error. An expired certificate looks the same.
+- **The balancer does not see whether a gateway reaches the other cluster.** When it does
+  not, it still counts, and an application that runs only there answers 503. One that runs
+  on both can lose requests ([more](../service-mesh/README.md#how-users-reach-an-application)).
+  You can send everybody to the other gateway: see the table below.
 - A cluster counts as without the application when it answers 404. When yours answers
   404 for `/`, give another `path`.
 - With HTTP/2, a browser can use one connection for two names that share a wildcard
@@ -151,6 +182,8 @@ oc exec -n global-load-balancer balancer-0 -c keepalived -- ip -4 -o address sho
 | --- | --- |
 | Start | OpenShift starts the pods. |
 | Add a name | First the DNS record, then `applications` in the folder of **every** cluster in Git, in one commit |
+| Send a domain to one cluster only | Take the other gateways out of its `gateways`, in the folder of **every** cluster. What runs only where the last gateway does not reach is then gone. |
+| See whether a gateway counts | `oc logs -n global-load-balancer balancer-0 -c haproxy` has a line `domain:<domain>/<cluster> is DOWN` with the reason, or `is UP` |
 | Renew the authorities | Put the old **and** the new ones into `ca.crt` of the Secret `trust`, on every cluster. Take the old one out only when every certificate comes from the new one. Else all names stop within seconds. |
 | A pod is not ready | `oc logs` of `haproxy` says it when a new configuration or `ca.crt` is refused. The last good one works on. Correct it before a node restarts: a new pod has no good one. |
 | Upgrade | Change the images in the folder of one cluster, look at it, then the other one |
@@ -182,5 +215,7 @@ clusters:
   configuration
 - That the ingress of a cluster answers 503 or 404 for a name without a running
   application
+- A domain with the real gateway of a mesh. The gateway in the trial was a fake one with a
+  certificate for `*.<domain>`.
 - That a node with the bridge offers `bridge.network.kubevirt.io/<bridge>` to a pod that
   is no virtual machine

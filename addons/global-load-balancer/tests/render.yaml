@@ -37,6 +37,18 @@
       - host: shop.example.test
         path: /health
 
+    domains:
+      - domain: mesh.example.test
+
+        gateways:
+          hub: 198.51.100.11
+          other: 198.51.100.21
+
+      - domain: other.example.test
+
+        gateways:
+          other: 198.51.100.22
+
     proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
     keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
 
@@ -160,6 +172,8 @@
             tcp-request content reject
             use_backend git.example.test if { req.ssl_sni -i git.example.test }
             use_backend shop.example.test if { req.ssl_sni -i shop.example.test }
+            use_backend domain:mesh.example.test if { req.ssl_sni -i -m end .mesh.example.test }
+            use_backend domain:other.example.test if { req.ssl_sni -i -m end .other.example.test }
 
           # Nothing goes here. A balancer that reaches no cluster gives the address away.
           backend clusters
@@ -191,6 +205,21 @@
             default-server check check-ssl check-sni shop.example.test verify required verifyhost shop.example.test ca-file /run/balancer/ca.crt inter 3s fastinter 1s fall 2 rise 2 on-marked-down shutdown-sessions
             server hub 198.51.100.10:443
             server other 198.51.100.20:443
+
+          # A gateway finds an application on whichever cluster it runs, and answers also when no
+          # copy runs. So the balancer only asks whether it has the certificate of the domain, and
+          # leaves the gateway of its own cluster only when it does not.
+
+          backend domain:mesh.example.test
+            mode tcp
+            default-server check check-ssl check-sni balancer-check.mesh.example.test verify required verifyhost balancer-check.mesh.example.test ca-file /run/balancer/ca.crt inter 3s fastinter 1s fall 2 rise 2 on-marked-down shutdown-sessions
+            server hub 198.51.100.11:443
+            server other 198.51.100.21:443 backup
+
+          backend domain:other.example.test
+            mode tcp
+            default-server check check-ssl check-sni balancer-check.other.example.test verify required verifyhost balancer-check.other.example.test ca-file /run/balancer/ca.crt inter 3s fastinter 1s fall 2 rise 2 on-marked-down shutdown-sessions
+            server other 198.51.100.22:443 backup
 
     - apiVersion: apps/v1
       kind: StatefulSet
@@ -586,6 +615,42 @@
 
       - host: shop.example.test
         path: /health
+
+    proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+- case: a domain with a star
+  step: balancer
+  refused: domains[0].domain
+
+  values:
+    address: 192.0.2.10
+    subnet: 192.0.2.0/24
+    gateway: 192.0.2.1
+    bridge: br-services
+    routerID: 77
+
+    clusters:
+      hub:
+        ingress: 198.51.100.10
+
+        peers:
+          - 192.0.2.11
+          - 192.0.2.12
+
+      other:
+        ingress: 198.51.100.20
+
+        peers:
+          - 192.0.2.21
+
+    applications: []
+
+    domains:
+      - domain: "*.mesh.example.test"
+
+        gateways:
+          hub: 198.51.100.11
 
     proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
     keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000

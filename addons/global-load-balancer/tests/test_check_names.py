@@ -65,6 +65,38 @@ class Names(unittest.TestCase):
         self.values["applications"] *= 2
         self.assertIn("names git.example.com, shop.example.com more than once", self.refused())
 
+    def test_domains(self):
+        gateways = {"east": "198.51.100.11", "west": "198.51.100.21"}
+        self.values["domains"] = [{"domain": "mesh.example.com", "gateways": gateways}]
+        self.assertIn("*.mesh.example.com leads to no address", self.refused())
+        # The record of the domain itself says nothing about the names below it.
+        self.names["mesh.example.com"] = ["192.0.2.10"]
+        self.assertIn("*.mesh.example.com leads to no address", self.refused())
+        self.names["balancer-check.mesh.example.com"] = ["198.51.100.11"]
+        self.assertIn("*.mesh.example.com leads to 198.51.100.11", self.refused())
+        self.names["balancer-check.mesh.example.com"] = ["192.0.2.10"]
+        self.check()
+        # Behind the ingress of its own cluster, and the same one for two domains.
+        gateways["west"] = "198.51.100.20"
+        self.values["domains"].append({"domain": "shop.example.com", "gateways": gateways})
+        self.names["balancer-check.shop.example.com"] = ["192.0.2.10"]
+        self.check()
+        self.values["domains"][1]["domain"] = "mesh.example.com"
+        self.assertIn("`domains` names mesh.example.com more than once", self.refused())
+
+    def test_gateways(self):
+        self.names["balancer-check.mesh.example.com"] = ["192.0.2.10"]
+        for gateways, text in (
+                ({"east": "192.0.2.10"}, "192.0.2.10 has more than one use"),
+                ({"east": "192.0.2.21"}, "192.0.2.21 has more than one use"),
+                ({"east": "198.51.100.20"}, "198.51.100.20 has more than one use"),
+                ({"east": "198.51.100.11", "west": "198.51.100.11"}, "198.51.100.11 has more than one use"),
+                ({"esat": "198.51.100.11"}, "`domains` names `esat`, which is no entry of `clusters`"),
+                ({"east": "gateway.example.com"}, "An address is wrong")):
+            with self.subTest(gateways=gateways):
+                self.values["domains"] = [{"domain": "mesh.example.com", "gateways": gateways}]
+                self.assertIn(text, self.refused())
+
     def test_it_comes_first(self):
         text = (HERE.parent / "addon.yaml").read_text()
         steps = [text.index("    - name: %s\n" % name) for name in ("names", "balancer", "trust", "answers")]
@@ -97,12 +129,17 @@ class Names(unittest.TestCase):
             book.check_shell(self)
             return "".join(text for _, text in book.follow(times=1))
 
+        self.values["domains"] = [{"domain": "mesh.example.com", "gateways": {"east": "198.51.100.11"}}]
         self.assertEqual("", follow('printf "%s\\n" "192.0.2.10 STREAM $2" "192.0.2.10 DGRAM"'))
         said = follow('[ "$2" = git.example.com ] && echo "192.0.2.10 STREAM" || echo "198.51.100.10 STREAM"')
         self.assertIn("shop.example.com leads to 198.51.100.10", said)
         self.assertNotIn("git.example.com leads", said)
         self.assertIn("These names do not lead to 192.0.2.10", said)
         self.assertIn("git.example.com leads to no address", follow("exit 2"))
+        self.assertIn("balancer-check.mesh.example.com leads to 198.51.100.11",
+                      follow('[ "$2" = balancer-check.mesh.example.com ] && echo "198.51.100.11 STREAM" || echo "192.0.2.10 STREAM"'))
+        self.values["applications"] = []
+        self.assertEqual("", follow('echo "192.0.2.10 STREAM"'))
 
 
 if __name__ == "__main__":

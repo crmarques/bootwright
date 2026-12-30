@@ -41,7 +41,7 @@ quotas, one policy, limits for a namespace. Bootwright writes all other content 
   cluster, `*.partners` of `ocp-east` and `ocp-west`, the S3 address, the Ceph dashboard
   (`ceph-mgmt.ceph-stretch.clusters.example.test`), Git, `security.example.test`, which
   leads to `*.apps` of `hub-east`, and `shop.example.test`, which leads to the shared
-  address 192.0.2.18.
+  address 192.0.2.18. `*.mesh.example.test` leads there too.
 - Your own time servers, web proxy, LDAP, sign-on (OIDC) and Red Hat Satellite.
 - Subscriptions of Red Hat and IBM.
 - The key with which Red Hat signs its releases, in
@@ -71,7 +71,10 @@ exclude them there ([how](../../addons/ingress-controller/README.md)).
 `global-load-balancer` gives both workload clusters one address together. A name in its
 list finds the application on whichever of them it runs, also after a move or when a
 site is lost. The network `shared-address` must reach both sites as one layer-2 network
-([more](../../addons/global-load-balancer/README.md)).
+([more](../../addons/global-load-balancer/README.md)). Names below `mesh.example.test` need no
+list. They go to a [gateway of the service
+mesh](../../addons/service-mesh/README.md#how-users-reach-an-application) on each cluster,
+which you add to `gitops-repos/`. Until it is there, they do not answer.
 
 **FIPS is off.** IBM Ceph 9.9.1 probably does not start with FIPS: a program for its
 licence fails, and its manager with the certificate of the dashboard. So this example

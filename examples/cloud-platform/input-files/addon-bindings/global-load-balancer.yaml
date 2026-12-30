@@ -45,6 +45,14 @@ spec:
       applications:
         - host: shop.example.test
 
+      # Names of the service mesh. The gateways are your own content.
+      domains:
+        - domain: mesh.example.test
+
+          gateways:
+            ocp-east: 203.0.113.109
+            ocp-west: 203.0.113.239
+
       proxyImage: registry.example.test/platform/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
       keepalivedImage: registry.example.test/platform/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
 

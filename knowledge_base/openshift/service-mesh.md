@@ -37,6 +37,15 @@ log of `ztunnel` on the node of the client.
 - **Names.** A Service with the same name and namespace on both clusters is one Service for
   the mesh. All clusters need the same `meshID` and trust domain, and each one its own
   `clusterName` and `network`.
+- **A gateway for users** (class `istio`) also reaches the copies on the other cluster, but
+  only with `AMBIENT_ENABLE_MULTI_NETWORK_INGRESS: "true"`. Istio has it off, and the steps of
+  Red Hat for 3.5 set it. All of this point is read in the source, not seen.
+  - It answers 404 for a name without a route. Without a copy that runs, it answers 503. When
+    it does not reach the cluster of the copy, it first tries three times, up to 10 seconds
+    each.
+  - `/healthz/ready` at port 15021 says only that the proxy runs and once got a
+    configuration. It stays good when the certificate is missing and nobody answers at 443. So
+    ask for a TLS connection instead.
 - **OpenShift's own Istio** starts only for a `GatewayClass` of its own controller. It lives
   beside this one.
 - **A look of the node that asks the other cluster.** The proof of Bootwright uses a pod whose

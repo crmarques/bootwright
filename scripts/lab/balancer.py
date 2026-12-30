@@ -2,10 +2,10 @@
 """Runs the balancers of the add-on `global-load-balancer` with the real HAProxy and keepalived, and breaks them.
 
 It needs no root: everything lies in network namespaces of its own. Two clusters have two balancers each and a fake
-router of OpenShift. One client is in the shared network, another one behind its router. The addresses of the clusters are
-in the shared network too, which is the hardest case for the routes of a balancer.
+router of OpenShift and a fake gateway of a service mesh. One client is in the shared network, another one behind its
+router. The addresses of the clusters are in the shared network too, which is the hardest case for the routes of a balancer.
 
-It takes about four minutes, and says for each case what came out.
+It takes about three minutes, and says for each case what came out.
 """
 
 import argparse
@@ -23,15 +23,20 @@ import yaml
 CHART = pathlib.Path(__file__).resolve().parents[2] / "addons/global-load-balancer/k8s/balancer"
 ADDRESS, ROUTER = "192.0.2.10", "192.0.2.1"
 PODS = {"east-0": ("east", 0), "east-1": ("east", 1), "west-0": ("west", 0), "west-1": ("west", 1)}
+OTHER = {"east": "west", "west": "east"}
 NAMES = ["git.example.test", "both.example.test"]
+DOMAIN = "mesh.example.test"
 IMAGE = "registry.example.test/none@sha256:" + "0" * 64
 VALUES = {"address": ADDRESS, "subnet": "192.0.2.0/24", "gateway": ROUTER, "bridge": "br-services", "routerID": 77,
           "clusters": {"east": {"ingress": "192.0.2.101", "peers": ["192.0.2.11", "192.0.2.12"]},
                        "west": {"ingress": "192.0.2.102", "peers": ["192.0.2.21", "192.0.2.22"]}},
+          "domains": [{"domain": DOMAIN, "gateways": {"east": "192.0.2.111", "west": "192.0.2.112"}}],
           "proxyImage": IMAGE, "keepalivedImage": IMAGE}
 
 # Like a router of OpenShift: 503 and another certificate for a name that has no application there. `-NAME` in the file
 # of the applications is one with pages of its own for errors, whose certificate also covers the name: it answers 404.
+# A gateway is the same with another certificate: it has one for all names, answers 404 for a name without a route, and 503
+# for an application without a copy that it reaches.
 FAKE = r'''
 import http.server, pathlib, ssl, sys, time
 name, address, tls, apps = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
@@ -58,7 +63,7 @@ def context(host):
     return made
 
 known = {one.stem: context(one.stem) for one in tls.glob("*.example.test.crt")}
-main = context("default.apps.test")
+main = context(sys.argv[5])
 def choose(connection, host, _):
     if host in known and {host, "-" + str(host)} & set(apps.read_text().split()):
         connection.context = known[host]
@@ -131,9 +136,9 @@ class World:
         new = "-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes"
         sh("cd %s; openssl req -x509 %s -days 2 -subj /CN=test -keyout ca.key -out ca.crt" % (tls, new))
         sh("cd %s; openssl req -x509 %s -days 2 -subj /CN=other -keyout other.key -out other.crt" % (tls, new))
-        for name in names + ["default.apps.test"]:
+        for name, covers in [(name, name) for name in names + ["default.apps.test"]] + [(DOMAIN, "*." + DOMAIN)]:
             sh("cd %s; openssl req %s -subj /CN=%s -keyout %s.key -out request; openssl x509 -req -in request -CA ca.crt -CAkey ca.key"
-               " -CAcreateserial -days 2 -extfile <(echo subjectAltName=DNS:%s) -out %s.crt" % (tls, new, name, name, name, name))
+               " -CAcreateserial -days 2 -extfile <(echo subjectAltName=DNS:%s) -out %s.crt" % (tls, new, name, name, covers, name))
         (self.folder / "trust").mkdir()
         shutil.copy(tls / "ca.crt", self.folder / "trust")
 
@@ -159,6 +164,8 @@ class World:
         for space, bridge, address in (("r-east", "site-east", 101), ("r-west", "site-west", 102), ("near", "site-east", 50)):
             self.link(space, "eth0", bridge, "192.0.2.%d/24" % address)
             sh("ip route add default via " + ROUTER, space)
+        for cluster, address in VALUES["domains"][0]["gateways"].items():
+            sh("ip address add %s/24 dev eth0" % address, "r-" + cluster)
         sh("ip link add far0 type veth peer name eth0 netns far; ip address add 198.51.100.1/24 dev far0; ip link set far0 up")
         sh("ip address add 198.51.100.50/24 dev eth0; ip link set eth0 up; ip route add default via 198.51.100.1", "far")
 
@@ -189,6 +196,16 @@ class World:
     def start(self, name, command):
         with open(self.folder / (name + ".log"), "ab") as log:
             self.running[name] = subprocess.Popen(command, stdout=log, stderr=log, stdin=subprocess.DEVNULL)
+
+    def router(self, cluster):
+        self.fake("r-" + cluster, cluster, VALUES["clusters"][cluster]["ingress"], "apps-" + cluster, "default.apps.test")
+
+    def gateway(self, cluster, certificate=DOMAIN):
+        self.fake("r-%s-gateway" % cluster, cluster, VALUES["domains"][0]["gateways"][cluster], "apps-gateway", certificate)
+
+    def fake(self, name, cluster, address, applications, certificate):
+        self.start(name, ["ip", "netns", "exec", "r-" + cluster, sys.executable, "-I", str(self.folder / "fake.py"), cluster, address,
+                          str(self.folder / "tls"), str(self.folder / applications), certificate])
 
     def begin(self, pod, script):
         self.start("%s-%s" % (pod, script), self.box(pod, script))
@@ -242,14 +259,16 @@ class World:
         (self.folder / "fake.py").write_text(FAKE)
         self.applications("east", *NAMES)
         self.applications("west", "both.example.test")
+        self.applications("gateway", "pay." + DOMAIN, "-none." + DOMAIN)
         for cluster in "east", "west":
-            self.start("r-" + cluster, ["ip", "netns", "exec", "r-" + cluster, sys.executable, "-I", str(self.folder / "fake.py"), cluster,
-                                        VALUES["clusters"][cluster]["ingress"], str(self.folder / "tls"), str(self.folder / ("apps-" + cluster))])
+            self.router(cluster)
+            self.gateway(cluster)
         for pod in PODS:
             subprocess.run(self.box(pod, "join.sh"), check=True, timeout=30, stdout=subprocess.DEVNULL)
             self.begin(pod, "run.sh")
             self.begin(pod, "hold.sh")
         self.clients()
+        self.domains()
         self.failures()
         self.changes()
         self.sites()
@@ -272,6 +291,40 @@ class World:
         wrong = [one for one in (self.ask(client=client) for client in ("near", "far") * 4) if not one.startswith("west ")]
         self.say(not wrong, "east answers 404 for it, and nobody goes there: %s" % wrong)
         self.applications("east", "both.example.test")
+
+    def domains(self):
+        own = self.holders()[0].split("-")[0]
+        other, pay = OTHER[own], "pay." + DOMAIN
+        there = lambda cluster: self.ask(pay).startswith(cluster + " ")
+        answers = [self.ask(pay) for _ in range(8)]
+        self.say(all(one.startswith(own + " ") and one.endswith(" 200") for one in answers),
+                 "a name below the domain goes to the gateway of the holder's cluster, %s: %s" % (own, answers[0]))
+        answers = [self.ask(name + DOMAIN) for name in ("none.", "down.") * 6 if not time.sleep(0.5)]
+        self.say(sorted({" ".join((one.split()[0], one.split()[-1])) for one in answers}) == [own + " 404", own + " 503"] and there(own),
+                 "no route, or no copy that runs: this gateway says so, and stays: %s, %s" % tuple(answers[:2]))
+        self.say(self.ask(DOMAIN).endswith(" 000"), "the domain itself is refused")
+        self.kill("r-%s-gateway" % own)
+        self.after("this gateway is gone, and %s takes over" % other, lambda: there(other))
+        self.gateway(own)
+        self.until(lambda: there(own))
+        address = "ip address %%s %s/24 dev eth0" % VALUES["domains"][0]["gateways"][own]
+        sh(address % "del", "r-" + own)
+        self.after("nobody answers at its address any more", lambda: there(other))
+        sh(address % "add", "r-" + own)
+        self.kill("r-%s-gateway" % own)
+        self.gateway(own, "default.apps.test")
+        time.sleep(8)
+        self.say(there(other), "it is back without its certificate, and nobody goes there: " + self.ask(pay))
+        self.kill("r-%s-gateway" % own)
+        self.gateway(own)
+        self.after("it has its certificate again", lambda: there(own))
+        for cluster in own, other:
+            self.kill("r-%s-gateway" % cluster)
+        self.after("no gateway is there: the connection is closed", lambda: self.ask(pay).endswith(" 000"))
+        self.say(self.works(host="both.example.test"), "and the applications of the list go on: " + self.ask("both.example.test"))
+        for cluster in own, other:
+            self.gateway(cluster)
+        self.after("both are back", lambda: there(own))
 
     def failures(self):
         old = self.holders()[0]
@@ -340,7 +393,7 @@ class World:
             with open(self.folder / "config" / cluster / "balancer/haproxy.cfg", "a") as config:
                 config.write("\nnonsense here\n")
         time.sleep(8)
-        self.say(self.works(), "a configuration that HAProxy refuses changes nothing")
+        self.say(self.works() and self.works(host="pay." + DOMAIN), "a configuration that HAProxy refuses changes nothing")
         shutil.copy(self.folder / "tls/other.crt", self.folder / "trust/ca.crt")
         self.render(NAMES + ["new.example.test"])
         self.after("only a new authority: every name is gone, as the README says", lambda: not self.works())
@@ -358,12 +411,13 @@ class World:
         self.applications("west", *NAMES)
         time.sleep(8)
         lost = self.holders()[0].split("-")[0]
-        other = {"east": "west", "west": "east"}[lost]
+        other = OTHER[lost]
         for name in [one for one in self.running if one.startswith((lost, "r-" + lost))]:
             self.kill(name)
         for pod in [one for one in PODS if one.startswith(lost)]:
             sh("ip link set net1 down", pod)
         self.after("the site of the holder is lost", lambda: self.ask().startswith(other + " "))
+        self.after("a name below the domain", lambda: self.ask("pay." + DOMAIN).startswith(other + " "))
         try:
             subprocess.run(self.box("lost", "join.sh"), capture_output=True, timeout=8)
             self.say(False, "a balancer without the shared network joined")
