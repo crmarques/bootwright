@@ -134,3 +134,29 @@ func TestTheLoginOfAMachine(t *testing.T) {
 		t.Errorf("the login is %+v: %v", login, err)
 	}
 }
+
+// A member of a storage cluster is lost and forgotten, and nobody knows a host key of it until it is built again. The other
+// one is still asked. When nobody can be asked, no call starts.
+//
+// Proves: CALLS-20
+func TestAMemberWithoutAHostKey(t *testing.T) {
+	t.Parallel()
+	const cluster, user, one, lost = "StorageCluster/store", "ObjectUser/user", "Machine/store-01", "Machine/store-02"
+	w := newWorld(t)
+	w.second()
+	w.input(edit{"input-files/storage/store.yaml", "    - machineRef: store-01\n", "    - machineRef: store-01\n    - machineRef: store-02\n"})
+	w.build(one, lost, cluster, user)
+	w.forget(lost)
+	put := func(key any) {
+		r := w.record(one)
+		r.Outputs["hostKey"] = key
+		w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	}
+	known := w.record(one).Outputs["hostKey"]
+	put("")
+	w.refused("calls.host-key", "destroy", user)
+	put(known)
+	if r := w.run(t.Context(), "destroy", user); r.failures() != "" {
+		t.Error(r.failures())
+	}
+}

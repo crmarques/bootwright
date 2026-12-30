@@ -172,9 +172,9 @@ class Remote(Case):
 
     def test_no_host_key(self):
         self.host.login["hostKey"] = None
-        with self.assertRaises(Failure) as raised:
+        with self.assertRaises(ssh.NotConnected) as raised:
             self.host.run(["true"])
-        self.assertEqual("calls.host-key", raised.exception.code)
+        self.assertIn("knows no SSH host key of %s" % self.host.name, raised.exception.message)
         self.assertEqual([], self.connections())
 
     def test_a_silent_server(self):

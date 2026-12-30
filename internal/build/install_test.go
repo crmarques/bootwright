@@ -109,17 +109,23 @@ func TestAPublicationGoesBeforeAnythingElse(t *testing.T) {
 	}
 }
 
+// second declares `store-02`, a machine like `store-01`.
+func (w *world) second() {
+	w.Helper()
+	file := w.path("input/input-files/machines/store-01.yaml")
+	data, err := os.ReadFile(file)
+	w.must(err)
+	second := strings.NewReplacer("store-01", "store-02", "STORE-01", "STORE-02", "192.0.2.31", "192.0.2.32").Replace(string(data))
+	w.must(os.WriteFile(strings.Replace(file, "store-01", "store-02", 1), []byte(second), 0o600))
+}
+
 // Two machines behind one hardware controller start one after the other.
 //
 // Proves: MACHINES-104, MACHINES-105
 func TestOneDriveServesOneStart(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	file := w.path("input/input-files/machines/store-01.yaml")
-	data, err := os.ReadFile(file)
-	w.must(err)
-	second := strings.NewReplacer("store-01", "store-02", "STORE-01", "STORE-02", "192.0.2.31", "192.0.2.32").Replace(string(data))
-	w.must(os.WriteFile(strings.Replace(file, "store-01", "store-02", 1), []byte(second), 0o600))
+	w.second()
 	w.input(edit{"input-files/machines/host-store-02.yaml", "https://192.0.2.203/v1/Systems/1", "https://192.0.2.201:443/v1/Systems/2"})
 	var rules []rule
 	units := []string{"Machine/store-01", "Machine/store-02"}

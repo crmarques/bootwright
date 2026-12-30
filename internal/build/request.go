@@ -125,10 +125,9 @@ func noted(c *call.Call, to func(*fail.Error)) {
 
 // start runs a call with a log of its own. keep stores what it gives, and gets the outputs of an event at once.
 func (t *try) start(ctx context.Context, c *call.Call, keep func(map[string]any) error) (*call.Result, error) {
-	for _, machine := range slices.Sorted(maps.Keys(c.Hosts)) {
-		if err := reachable(machine, c.Hosts[machine]); err != nil {
-			return nil, err
-		}
+	known := func(machine string) bool { return reachable(machine, c.Hosts[machine]) == nil }
+	if machines := slices.Sorted(maps.Keys(c.Hosts)); len(machines) > 0 && !slices.ContainsFunc(machines, known) {
+		return nil, reachable(machines[0], c.Hosts[machines[0]]) // a module could ask nobody (CALLS-20)
 	}
 	file, name, err := t.logs.New(c.Unit, c.Operation.Name)
 	if err != nil {

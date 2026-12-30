@@ -247,7 +247,7 @@ class Host:
         if self._config is None:
             key = (self.login.get("hostKey") or "").split()
             if len(key) < 2:
-                raise Failure("calls.host-key", "No SSH host key is declared or recorded for %s." % self.name)
+                raise NotConnected("Bootwright knows no SSH host key of %s, so nothing would prove who answers there." % self.name)
             folder = os.path.join(self.call.private, "ssh-" + self.name)
             os.makedirs(folder, mode=0o700, exist_ok=True)
             known, config = os.path.join(folder, "known_hosts"), os.path.join(folder, "config")
