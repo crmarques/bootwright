@@ -20,8 +20,9 @@ spec:
       - name: members
         type: list
         description: >-
-          The names of both clusters, the same as in the group of `pair`. Git needs
-          them, and they never change.
+          The names of both clusters, the same as in the group of `pair`. They stand here
+          again because the content in Git names them, and it takes nothing from a group.
+          They never change.
 
         schema:
           type: array
@@ -41,6 +42,7 @@ spec:
         requires:
           - fleetMember
           - dataFoundation
+          - trustedIngress
 
   flow:
     # It changes nothing. What is wrong here would let the next steps wait for ever.

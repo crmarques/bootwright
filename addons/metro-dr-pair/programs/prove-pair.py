@@ -26,13 +26,16 @@ def program(call):
         text = now.problem()  # after a write, it is about the time before, so there is one more look
         if text:
             raise wait.NotYet(text)
-        return True
+        return now
 
-    wait.until(call, "the pair is proved", look, every=10, passes=(kube.Unavailable,), code="addons.not-ready")
+    proved = wait.until(call, "the pair is proved", look, every=10, passes=(kube.Unavailable,), code="addons.not-ready")
     for name in names:
         if name not in members:
-            call.note("`%s` is lost, so there is no pair until it is back and `bootwright apply` ran again. `%s` was checked." % (
-                name, " and ".join(members)))
+            text = "`%s` is lost, so there is no pair until it is back and `bootwright apply` ran again. `%s` was checked." % (name, " and ".join(members))
+            if not proved.fence(name):
+                text += (" No address of `%s` is in `spec.cidrs` of DRCluster/%s. So it cannot be cut off from the storage until a person writes"
+                         " the addresses of its nodes there." % (name, name))
+            call.note(text)
 
 
 def read(call):
@@ -53,15 +56,18 @@ def remove(call):
         used = [one["metadata"]["name"] for one in hub.list(RAMEN, "DRPlacementControl")
                 if pair.field(one, "spec", "drPolicyRef", "name") == pair.NAME]
         fenced = [one["metadata"]["name"] for one in hub.list(RAMEN, "DRCluster")
-                  if one["metadata"]["name"] in call.inputs["values"]["members"] and pair.field(one, "spec", "clusterFence") not in pair.OPEN]
+                  if one["metadata"]["name"] in call.inputs["values"]["members"] and pair.field(one, "spec", "clusterFence")]
         return [used, fenced]
 
     used, fenced = wait.until(call, "the hub answers", look, passes=(kube.Unavailable,), code="addons.not-ready")
     if used:
         raise Failure("addons.not-ready", "The pair protects %s. Take the protection of these workloads away first." % ", ".join(sorted(used)))
     if fenced:
-        raise Failure("addons.not-ready", "%s is cut off from the storage. Without the pair, nobody could let it in again. Take the fence away first."
-                      % " and ".join(sorted(fenced)))
+        # With any value there, the operator looks for the other member when it deletes this one. It finds it only through the
+        # policy, and as long as there is a policy, it deletes nothing.
+        raise Failure("addons.not-ready", "`clusterFence` is set in DRCluster/%s. With it, the operator could never delete the pair. Set it to"
+                      " `Unfenced`, wait until `status.phase` is `Unfenced` and the condition `Clean` is `True`, and only then delete the field."
+                      " Deleted earlier, the hub says `Available`, and the storage still blocks the cluster." % " and DRCluster/".join(sorted(fenced)))
 
 
 def clusters(call):
@@ -79,8 +85,8 @@ def objects(cluster, wanted):
 
 def asked(member):
     """What a member says, and whether the agent of the hub may write there."""
-    review = member.command(["create", "--validate=false", "-f", "-", "-o", "json"], input=json.dumps(pair.REVIEW))
-    return [*objects(member, pair.MEMBER), json.loads(review)]
+    answers = member.command(["create", "--validate=false", "-f", "-", "-o", "json"], input=json.dumps(pair.REVIEWS))
+    return [*objects(member, pair.MEMBER), *pair.parsed(answers)]
 
 
 def write(hub, cluster, patch):
@@ -101,7 +107,7 @@ of() { # NAME LOGIN: what a member says, and whether the agent of the hub may wr
   kubectl --kubeconfig "$2" --namespace %(space)s get --output json \\
     %(kinds)s > "$FILES/$1"
   kubectl --kubeconfig "$2" create --validate=false --output json \\
-    --filename "$FILES/review.json" > "$FILES/$1-may"
+    --filename "$FILES/reviews.json" > "$FILES/$1-may"
 }
 proved() {
   local said sign name patch
@@ -134,7 +140,7 @@ def runbook(call):
     (hub_space, hub_kinds), (space, kinds) = pair.HUB, pair.MEMBER
     return {"programs": ["kubectl", "python3"], "instructions": [{
         "title": "Prove the pair",
-        "files": {"pair.py": code, "review.json": json.dumps(pair.REVIEW, indent=2) + "\n"},
+        "files": {"pair.py": code, "reviews.json": json.dumps(pair.REVIEWS, indent=2) + "\n"},
         "run": PROVE % {
             "hub": call.inputs["cluster"]["kubeconfig"], "limit": LIMIT, "names": " ".join(names),
             "space": space, "kinds": spelled(kinds), "hub_space": hub_space, "hub_kinds": spelled(hub_kinds),

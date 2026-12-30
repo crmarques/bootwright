@@ -19,7 +19,7 @@ spec:
     - requiredClusterSelector:
         celSelector:
           celExpressions:
-            - {{ printf "managedCluster.metadata.name in %s" (.Values.members | toJson) | quote }}
+            - {{ printf "managedCluster.metadata.name in %s" (.Values.members | sortAlpha | toJson) | quote }}
 
   # A lost member stays registered. Else its applications would be deleted on the hub.
   tolerations:

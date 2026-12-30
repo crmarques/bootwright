@@ -1,5 +1,5 @@
 {{- /* The right to write applications of Argo CD on a member, for the agent of the hub. OpenShift can keep the rights on the objects of operators out of `admin`, which the agent has. The label adds this role to those of the agent. */}}
-{{- range .Values.members }}
+{{- range .Values.members | sortAlpha }}
 ---
 apiVersion: work.open-cluster-management.io/v1
 kind: ManifestWork

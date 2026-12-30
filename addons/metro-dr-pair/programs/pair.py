@@ -18,15 +18,16 @@ NAME = "metro-dr"  # of each object that the chart makes
 HUB = "openshift-gitops", (("multicluster.odf.openshift.io/v1alpha1", "MirrorPeer"), ("ramendr.openshift.io/v1alpha1", "DRCluster"),
                            ("ramendr.openshift.io/v1alpha1", "DRPolicy"), ("apps.open-cluster-management.io/v1beta1", "GitOpsCluster"),
                            ("cluster.open-cluster-management.io/v1", "ManagedCluster"))
-MEMBER = "openshift-storage", (("ramendr.openshift.io/v1alpha1", "DRClusterConfig"), ("operator.open-cluster-management.io/v1", "Klusterlet"),
+MEMBER = "openshift-storage", (("csiaddons.openshift.io/v1alpha1", "CSIAddonsNode"), ("operator.open-cluster-management.io/v1", "Klusterlet"),
                                ("storage.k8s.io/v1", "CSINode"), ("v1", "ConfigMap"))
 # Whether the agent of the hub may write applications there. The answer comes with the object, so each question makes one.
-REVIEW = {"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview", "spec": {
+REVIEWS = {"apiVersion": "v1", "kind": "List", "items": [{"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview", "spec": {
     "user": "system:serviceaccount:open-cluster-management-agent:klusterlet-work-sa",
-    "resourceAttributes": {"namespace": "openshift-gitops", "group": "argoproj.io", "resource": "applications", "verb": "create"}}}
+    "resourceAttributes": {"namespace": "openshift-gitops", "group": "argoproj.io", "resource": resource, "verb": verb}}}
+    for resource in ("applications", "appprojects") for verb in ("create", "update", "delete")]}
 DRIVER, MONITORS = "openshift-storage.rbd.csi.ceph.com", "rook-ceph-mon-endpoints"
 HOURS = 24
-OPEN = (None, "", "Unfenced")  # what `clusterFence` holds when no fence is wanted
+OPEN = (None, "", "Unfenced", "ManuallyUnfenced")  # what `clusterFence` holds when no fence is wanted
 
 
 class Pair:
@@ -38,11 +39,17 @@ class Pair:
 
     # --- The addresses ---
 
+    def told(self, name):
+        """For each node of a member, the addresses from which it uses the storage, as the storage driver there says them."""
+        nodes = {}
+        for one in every(self.members.get(name, []), "CSIAddonsNode"):
+            nodes.setdefault(field(one, "spec", "driver", "nodeID"), set()).update(
+                network(cidr) for storage in field(one, "status", "networkFenceClientStatus") or []
+                for client in storage.get("ClientDetails") or [] for cidr in client.get("cidrs") or [])
+        return nodes
+
     def used(self, name):
-        """The addresses from which the nodes of a member use the storage, as they told themselves."""
-        found = every(self.members.get(name, []), "DRClusterConfig")
-        return {network(one) for config in found for access in field(config, "status", "storageAccessDetails") or []
-                for one in access.get("cidrs") or []}
+        return set().union(*self.told(name).values())
 
     def fence(self, name):
         cluster = one_of(self.hub, "DRCluster", name)
@@ -105,18 +112,21 @@ class Pair:
         if cluster is None:
             yield "the hub has no DRCluster/%s yet" % name
             return
-        nodes = [one["metadata"]["name"] for one in every(items, "CSINode")
-                 if any(driver["name"] == DRIVER for driver in field(one, "spec", "drivers") or [])]
-        told = self.used(name)
-        if not nodes or len(told) < len(nodes):
-            yield "`%s` has %d nodes with the storage driver, and they told %d addresses. A fence would miss a node" % (name, len(nodes), len(told))
+        nodes, told = [driver["nodeID"] for one in every(items, "CSINode") for driver in field(one, "spec", "drivers") or []
+                       if driver["name"] == DRIVER], self.told(name)
+        silent = sorted(node for node in nodes if not told.get(node))
+        if silent or not nodes:
+            yield "a fence of `%s` would miss %s: the storage driver there did not tell its address yet" % (name, ", ".join(silent) or "each node")
+        yield says(cluster, "Clean")
         yield says(cluster, "Validated")
         yield says(cluster, "CIDRsValidated")
         time = field(one_of(items, "Klusterlet", "klusterlet"), "spec", "workConfiguration", "appliedManifestWorkEvictionGracePeriod")
         if time != "INFINITE" and hours(time or "") < HOURS:
             yield "the agent of `%s` keeps what a lost hub brought for %s and not for %d hours" % (name, time or "one hour", HOURS)
-        if not any(field(one, "status", "allowed") for one in every(items, "SubjectAccessReview")):
-            yield "the agent of the hub may not write applications on `%s` yet" % name
+        may = [field(one, "spec", "resourceAttributes") for one in every(items, "SubjectAccessReview") if field(one, "status", "allowed")]
+        for one in REVIEWS["items"]:
+            if one["spec"]["resourceAttributes"] not in may:
+                yield "the agent of the hub may not %(verb)s %(resource)s of Argo CD on `%%s` yet" % one["spec"]["resourceAttributes"] % name
 
     def agreed(self):
         policy = one_of(self.hub, "DRPolicy", NAME)
@@ -174,10 +184,20 @@ def says(found, kind):
     return "%s has no condition `%s` yet" % (what, kind)
 
 
+def parsed(text):
+    """The objects that `kubectl` printed: a list, or one after the other."""
+    found, decoder = [], json.JSONDecoder()
+    text = text.strip()
+    while text:
+        one, end = decoder.raw_decode(text)
+        found += one["items"] if "items" in one else [one]
+        text = text[end:].strip()
+    return found
+
+
 def read(path):
     with open(path, encoding="utf-8") as stream:
-        found = json.load(stream)
-    return found["items"] if "items" in found else [found]
+        return parsed(stream.read())
 
 
 def main(first, second, hub, *files):

@@ -90,10 +90,11 @@ class Prove(Case):
     def test_the_question_about_the_right(self):
         self.program()
         for name in NAMES:
-            self.assertEqual({"user": "system:serviceaccount:open-cluster-management-agent:klusterlet-work-sa", "resourceAttributes": {
-                "namespace": "openshift-gitops", "group": "argoproj.io", "resource": "applications", "verb": "create"}}, self.apis[name].asked[0])
-        self.apis["west"].may = False
-        self.refused("addons.not-ready", "may not write applications on `west`")
+            self.assertEqual([{"user": "system:serviceaccount:open-cluster-management-agent:klusterlet-work-sa", "resourceAttributes": {
+                "namespace": "openshift-gitops", "group": "argoproj.io", "resource": resource, "verb": verb}}
+                for resource in ("applications", "appprojects") for verb in ("create", "update", "delete")], self.apis[name].asked)
+        self.apis["west"].denied = ["update"]
+        self.refused("addons.not-ready", "may not update applications of Argo CD on `west`")
 
     def test_a_cut_after_each_effect(self):
         """Nobody hears of the write, or the program ends right after it. The next run ends the work and repeats nothing."""
@@ -148,7 +149,16 @@ class Prove(Case):
         [note] = self.program().notes
         self.assertIn("`west` is lost, so there is no pair until it is back", note["message"])
         self.assertEqual(ADDRESSES["east"], self.cluster("east")["spec"]["cidrs"])
+        self.assertNotIn("cidrs", note["message"])
         self.assertEqual("Fenced", self.cluster("west")["spec"]["clusterFence"])
+        # Nobody can fence it now, and the product does not say so.
+        gone = self.cluster("west")
+        gone["spec"]["cidrs"] = []
+        for change in (lambda: None, lambda: self.apis["hub-a"].drop(gone)):
+            change()
+            [note] = self.program().notes
+            self.assertIn("No address of `west` is in `spec.cidrs` of DRCluster/west. So it cannot be cut off", note["message"])
+        self.apis["hub-a"].put(gone)
         self.apis["west"] = lost
         self.refused("addons.not-ready", "`west` is cut off from the storage")
 
@@ -158,10 +168,10 @@ class Prove(Case):
 
     def test_read(self):
         self.assertEqual("present", prove.read(world.call("read", self.apis)).name)
-        self.apis["west"].may = False
+        self.apis["west"].denied = ["update"]
         found = prove.read(world.call("read", self.apis))
         self.assertEqual("partial", found.name)
-        self.assertIn("may not write applications on `west`", found.reason)
+        self.assertIn("may not update applications of Argo CD on `west`", found.reason)
         self.apis["hub-a"].drop(self.apis["hub-a"].find(RAMEN, "DRPolicy", "metro-dr"))
         self.assertEqual("absent", prove.read(world.call("read", self.apis)).name)
 
@@ -172,8 +182,12 @@ class Prove(Case):
         self.apis["hub-a"].put(world.thing(RAMEN, "DRPlacementControl", "shop", "openshift-gitops", spec={"drPolicyRef": {"name": "metro-dr"}}))
         self.refused("addons.not-ready", "The pair protects shop", operation="remove")
         self.apis["hub-a"].drop(self.apis["hub-a"].find(RAMEN, "DRPlacementControl", "shop", "openshift-gitops"))
-        self.cluster("east")["spec"]["clusterFence"] = "Fenced"
-        self.refused("addons.not-ready", "east is cut off from the storage", operation="remove")
+        # The product cannot delete a DRCluster while the field has any value, also after the fence was lifted.
+        for state in ("Fenced", "ManuallyFenced", "Unfenced", "ManuallyUnfenced"):
+            self.cluster("east")["spec"]["clusterFence"] = state
+            self.refused("addons.not-ready", "`clusterFence` is set in DRCluster/east", "wait until `status.phase` is `Unfenced`", operation="remove")
+        del self.cluster("east")["spec"]["clusterFence"]
+        prove.remove(world.call("remove", self.apis, 60))
         self.assertEqual([], self.writes())
 
     # --- By hand ---
@@ -193,15 +207,15 @@ class Prove(Case):
         book.check_shell(self)
 
     def test_by_hand_refused(self):
-        self.apis["west"].may = False
+        self.apis["west"].denied = ["update"]
         [(_, printed)] = self.page(0).follow()
-        self.assertIn("may not write applications on `west`", printed)
+        self.assertIn("may not update applications of Argo CD on `west`", printed)
         self.fresh()
         self.cluster("west")["spec"]["cidrs"] = ["192.0.2.0/24"]
         self.apis["east"].asked.clear()
         [(_, printed)] = self.page().follow()
         self.assertIn("A fence of `west` would block 192.0.2.0/24", printed)
-        self.assertEqual(([], 1), (self.writes(), len(self.apis["east"].asked)))  # it does not wait and look again
+        self.assertEqual(([], 6), (self.writes(), len(self.apis["east"].asked)))  # it does not wait and look again
         self.apis["west"].silent = True
         self.assertEqual(1, len(self.page(0).follow()))
 

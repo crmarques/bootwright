@@ -17,24 +17,28 @@ from world import NAMES, pair  # noqa: E402
 
 class Judgment(unittest.TestCase):
     def setUp(self):
-        self.hub, self.members = world.on_the_hub(), {name: [*world.on_a_member(name), world.allowed()] for name in NAMES}
+        self.hub, self.members = world.on_the_hub(), {name: [*world.on_a_member(name), *world.answers()] for name in NAMES}
 
     def part(self, kind, name, member=None):
         return pair.one_of(self.members[member] if member else self.hub, kind, name)
+
+    def driver(self, node):
+        """What the storage driver of a node says about the addresses."""
+        return self.part("CSIAddonsNode", node + "-nodeplugin", node.partition("-")[0])["status"]["networkFenceClientStatus"][0]
 
     def judge(self):
         return pair.Pair(NAMES, self.hub, self.members)
 
     def by_hand(self):
-        """The same as a person gets it: from files, and the answer about the right in one of its own."""
+        """The same as a person gets it: from files, and the answers about the right in one of their own, one after the other."""
         with tempfile.TemporaryDirectory() as folder:
             files = []
             for name, items in [("hub", self.hub), *self.members.items()]:
-                parts = [{"kind": "List", "items": [one for one in items if one["kind"] != "SubjectAccessReview"]},
-                         *(one for one in items if one["kind"] == "SubjectAccessReview")]
-                for number, content in enumerate(parts):
+                said = [json.dumps(one, indent=4) for one in items if one["kind"] == "SubjectAccessReview"]
+                rest = json.dumps({"kind": "List", "items": [one for one in items if one["kind"] != "SubjectAccessReview"]})
+                for number, content in enumerate([rest, "\n".join(said) + "\n"] if said else [rest]):
                     file = pathlib.Path(folder, "%s-%d" % (name, number))
-                    file.write_text(json.dumps(content))
+                    file.write_text(content)
                     files.append(str(file) if name == "hub" else "%s=%s" % (name, file))
             done = subprocess.run([sys.executable, "-I", pair.__file__, *NAMES, *files],
                                   capture_output=True, text=True, check=True)
@@ -62,10 +66,11 @@ class Judgment(unittest.TestCase):
             ("MirrorPeer", "metro-dr", {"phase": "Configuring", "message": "no agent"}, "MirrorPeer/metro-dr is `Configuring`: no agent"),
             ("MirrorPeer", "metro-dr", {}, "MirrorPeer/metro-dr is `not there`"),
             ("GitOpsCluster", "metro-dr", {"phase": "failed"}, "GitOpsCluster/metro-dr is `failed`"),
-            ("DRCluster", "west", {"conditions": world.true("CIDRsValidated")}, "DRCluster/west has no condition `Validated`"),
-            ("DRCluster", "west", {"conditions": world.true("Validated")}, "DRCluster/west has no condition `CIDRsValidated`"),
-            ("DRCluster", "east", {"conditions": [dict(world.true("Validated")[0], observedGeneration=2)]}, "is from an older state"),
-            ("DRCluster", "east", {"conditions": [{"type": "Validated", "status": "False", "message": "s3BucketNotFound"}]},
+            ("DRCluster", "west", {"conditions": world.true("Clean", "CIDRsValidated")}, "DRCluster/west has no condition `Validated`"),
+            ("DRCluster", "west", {"conditions": world.true("Clean", "Validated")}, "DRCluster/west has no condition `CIDRsValidated`"),
+            ("DRCluster", "west", {"conditions": world.true("Validated", "CIDRsValidated")}, "DRCluster/west has no condition `Clean`"),
+            ("DRCluster", "east", {"conditions": [dict(world.true("Clean")[0], observedGeneration=2)]}, "is from an older state"),
+            ("DRCluster", "east", {"conditions": [*world.true("Clean"), {"type": "Validated", "status": "False", "message": "s3BucketNotFound"}]},
              "`Validated` of DRCluster/east is `False`: s3BucketNotFound"),
             ("DRPolicy", "metro-dr", {}, "DRPolicy/metro-dr has no condition `Validated`"),
             ("DRPolicy", "metro-dr", {"conditions": world.true("Validated")}, "no storage class is on both members"),
@@ -96,18 +101,23 @@ class Judgment(unittest.TestCase):
                     self.missing("the agent of `west` keeps what a lost hub brought for")
 
     def test_the_right_of_the_agent(self):
-        self.members["west"][-1] = world.allowed(False)
-        self.missing("the agent of the hub may not write applications on `west` yet")
+        for number, one in enumerate(pair.REVIEWS["items"]):
+            with self.subTest(one["spec"]["resourceAttributes"]):
+                self.setUp()
+                self.members["west"][number - 6]["status"] = {"allowed": False}
+                self.missing("the agent of the hub may not %(verb)s %(resource)s of Argo CD on `west` yet" % one["spec"]["resourceAttributes"])
+        self.members["west"] = [one for one in self.members["west"] if one["kind"] != "SubjectAccessReview"]
+        self.missing("may not create applications of Argo CD on `west`")
 
     def test_a_node_without_an_address(self):
-        """The product says nothing about it."""
-        for access in self.part("DRClusterConfig", "east", "east")["status"]["storageAccessDetails"]:
-            access["cidrs"].pop()
-        self.missing("`east` has 2 nodes with the storage driver, and they told 1 addresses")
-        self.part("DRClusterConfig", "east", "east")["status"] = {}
-        self.missing("they told 0 addresses")
+        """The product says nothing about it. More addresses of another node do not count for this one."""
+        self.driver("east-1")["ClientDetails"][0]["cidrs"].append("192.0.2.12/32")
+        self.driver("east-2")["ClientDetails"].clear()
+        self.missing("a fence of `east` would miss east-2: the storage driver there did not tell its address")
+        self.members["east"] = [one for one in self.members["east"] if one["metadata"].get("name") != "east-1-nodeplugin"]
+        self.missing("a fence of `east` would miss east-1, east-2")
         self.members["east"] = [one for one in self.members["east"] if one["kind"] != "CSINode"]
-        self.missing("`east` has 0 nodes")
+        self.missing("a fence of `east` would miss each node")
 
     def test_addresses_are_added_and_none_goes(self):
         for before, more in [(None, ["192.0.2.11/32", "192.0.2.12/32"]), (["192.0.2.12"], ["192.0.2.11/32"]),
@@ -141,15 +151,19 @@ class Judgment(unittest.TestCase):
 
     def test_both_members_behind_one_address(self):
         for name in NAMES:
-            self.part("DRClusterConfig", name, name)["status"]["storageAccessDetails"].append({"cidrs": ["203.0.113.1/32"]})
+            self.driver(name + "-1")["ClientDetails"].append({"id": "x", "cidrs": ["203.0.113.1/32"]})
         self.refused("A fence of `east` would block 203.0.113.1/32", "`west` uses the storage from")
 
     def test_a_fenced_member(self):
-        for state in ("Fenced", "ManuallyFenced", "ManuallyUnfenced"):
+        for state in ("Fenced", "ManuallyFenced"):
             self.part("DRCluster", "west")["spec"]["clusterFence"] = state
             self.refused("`west` is cut off from the storage", state)
-        self.part("DRCluster", "west")["spec"]["clusterFence"] = "Unfenced"
-        self.assertEqual("", self.judge().problem())
+        for state in ("Unfenced", "ManuallyUnfenced"):
+            self.part("DRCluster", "west")["spec"]["clusterFence"] = state
+            self.assertEqual("", self.judge().problem())
+        # A person wants the fence to go, and the storage still blocks the cluster.
+        self.part("DRCluster", "west")["status"]["conditions"][0].update(status="False", message="Cluster successfully fenced")
+        self.missing("`Clean` of DRCluster/west is `False`: Cluster successfully fenced")
 
     def test_a_lost_member(self):
         """The other one is still judged, also against the fence of the lost one, which has the most to do now."""
@@ -159,8 +173,8 @@ class Judgment(unittest.TestCase):
         self.part("MirrorPeer", "metro-dr")["status"] = {"phase": "Configuring"}
         self.part("DRPolicy", "metro-dr")["status"] = {}
         self.assertEqual("", self.judge().problem())
-        self.members["east"][-1] = world.allowed(False)
-        self.missing("may not write applications on `east`")
+        self.members["east"][-1]["status"] = {"allowed": False}
+        self.missing("may not delete appprojects of Argo CD on `east`")
         self.part("DRCluster", "west")["spec"]["cidrs"].append("192.0.2.12/32")
         self.refused("A fence of `west` would block 192.0.2.12/32")
 

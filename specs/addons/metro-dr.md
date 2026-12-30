@@ -44,8 +44,10 @@ It protects no workload, moves nothing and never fences.
 - **METRO-DR-3** Before it writes anything, `metro-dr-pair` MUST refuse `members` that are not
   the two clusters of the group (`input.invalid`). It MUST prove that every hub and both
   members trust the certificate of the object store of each member, and else name the cluster
-  and the store (`trust.tls-verification-failed`). It changes no trust: this restarts every
-  node.
+  and the store (`trust.tls-verification-failed`). It changes no trust: with a new authority,
+  the nodes of a cluster are not ready for a short time. So each member needs
+  `trustedIngress` ([CLUSTER-ADDONS-65](networks.md)), and `validate` refuses a pair without
+  it.
 - **METRO-DR-4** The hub's agent MUST get the right to write Argo CD applications and their
   projects on the two members, and on no other cluster.
 - **METRO-DR-5** Bootwright MUST add each address from which a member uses the storage to the
@@ -61,16 +63,20 @@ It protects no workload, moves nothing and never fences.
   | Asked | Must hold |
   | --- | --- |
   | The hub | The pair and its registration for applications are ready. The policy is valid, and has a storage class that both members have on the same storage. |
-  | The hub, for each member | It reaches the object store. The member is not fenced, and its fence has every address that the member uses. |
-  | Each member | Every node with the storage driver has told its address. The time of METRO-DR-1 is there, and so is the right of METRO-DR-4. |
+  | The hub, for each member | It reaches the object store. No fence is wanted, and none is left at the storage. The fence would have every address that the member uses. |
+  | Each member | Each single node with the storage driver has told its address. The time of METRO-DR-1 is there. The agent may create, change and delete what METRO-DR-4 names. |
 
 - **METRO-DR-8** While a member is lost (GROUPS-4), only the other one MUST be proved, and a
-  note says that there is no pair. The next `apply` after its return proves both.
+  note says that there is no pair. When the fence of the lost one has no address, the note
+  says that nobody can fence it before a person writes them. The next `apply` after its
+  return proves both.
 
 ### The end
 
 - **METRO-DR-9** The removal MUST fail before it changes anything (`addons.not-ready`) while a
-  workload is protected by the pair or a member is fenced.
+  workload is protected by the pair, or while `clusterFence` of a member has any value, also
+  the one for a fence that was lifted. With a value there, the product never finishes the
+  removal. The message says in which order the value goes.
 
 ## Kinds
 

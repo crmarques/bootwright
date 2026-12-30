@@ -1,13 +1,14 @@
 # Proves: METRO-DR-4, METRO-DR-6
 #
 # What the chart makes of the values. The tests of `internal/addon` render each case.
-- case: two clusters
+- case: two clusters in any order
   step: pair
 
+  # The product names the buckets after both clusters in the order of the content.
   values:
     members:
-      - east
       - west
+      - east
 
   objects:
     # Without `clusterFence` anywhere: this list is everything that Git gets.

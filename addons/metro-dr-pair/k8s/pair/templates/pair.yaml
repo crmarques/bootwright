@@ -9,7 +9,7 @@ spec:
   manageS3: true
 
   items:
-{{- range .Values.members }}
+{{- range .Values.members | sortAlpha }}
     - clusterName: {{ . | quote }}
 
       storageClusterRef:
@@ -27,6 +27,6 @@ spec:
   schedulingInterval: 0m
 
   drClusters:
-{{- range .Values.members }}
+{{- range .Values.members | sortAlpha }}
     - {{ . | quote }}
 {{- end }}

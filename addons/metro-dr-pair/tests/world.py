@@ -24,13 +24,14 @@ HUB = {"multicluster.odf.openshift.io/v1alpha1": [("mirrorpeers", "MirrorPeer", 
        RAMEN: [("drclusters", "DRCluster", False), ("drpolicies", "DRPolicy", False), ("drplacementcontrols", "DRPlacementControl", True)],
        "apps.open-cluster-management.io/v1beta1": [("gitopsclusters", "GitOpsCluster", True)],
        "cluster.open-cluster-management.io/v1": [("managedclusters", "ManagedCluster", False)]}
-MEMBER = {RAMEN: [("drclusterconfigs", "DRClusterConfig", False)],
+CSI = "csiaddons.openshift.io/v1alpha1"
+MEMBER = {CSI: [("csiaddonsnodes", "CSIAddonsNode", True)],
           "operator.open-cluster-management.io/v1": [("klusterlets", "Klusterlet", False)],
           "storage.k8s.io/v1": [("csinodes", "CSINode", False)],
           "route.openshift.io/v1": [("routes", "Route", True)],
           "authorization.k8s.io/v1": [("subjectaccessreviews", "SubjectAccessReview", False)]}
 ADDRESSES = {"east": ["192.0.2.11/32", "192.0.2.12/32"], "west": ["198.51.100.11/32", "198.51.100.12/32"]}
-REVIEW, MONITORS = "SubjectAccessReview", "a=192.0.2.101:3300,b=198.51.100.101:3300,c=[2001:db8::3]:3300"
+MONITORS = "a=192.0.2.101:3300,b=198.51.100.101:3300,c=[2001:db8::3]:3300"
 
 
 def true(*kinds):
@@ -44,7 +45,7 @@ def thing(version, kind, name, space=None, status=None, **more):
 
 def on_the_hub():
     clusters = [thing(RAMEN, "DRCluster", name, spec={"s3ProfileName": "s3profile-%s" % name, "cidrs": list(ADDRESSES[name])},
-                      status={"conditions": true("Validated", "CIDRsValidated")}) for name in NAMES]
+                      status={"phase": "Available", "conditions": true("Clean", "Validated", "CIDRsValidated")}) for name in NAMES]
     known = [thing("cluster.open-cluster-management.io/v1", "ManagedCluster", name, status={"clusterClaims": [
         {"name": "id.k8s.io", "value": "id-of-" + name}, {"name": "platform", "value": "Other"}]}) for name in [*NAMES, "local-cluster"]]
     return [*clusters, *known,
@@ -57,28 +58,30 @@ def on_the_hub():
 
 def on_a_member(name, host="store.example.test"):
     nodes = [thing("storage.k8s.io/v1", "CSINode", "%s-%d" % (name, number), spec={"drivers": [
-        {"name": "other.example.test", "nodeID": "x"}, {"name": pair.DRIVER, "nodeID": "x"}]}) for number in (1, 2)]
-    return [*nodes, thing("storage.k8s.io/v1", "CSINode", "without-storage", spec={"drivers": None}),
-            thing(RAMEN, "DRClusterConfig", name, spec={}, status={"storageAccessDetails": [
-                {"storageProvisioner": pair.DRIVER, "cidrs": list(ADDRESSES[name])},
-                {"storageProvisioner": "openshift-storage.cephfs.csi.ceph.com", "cidrs": list(ADDRESSES[name])}]}),
+        {"name": "other.example.test", "nodeID": "x"}, {"name": pair.DRIVER, "nodeID": "%s-%d" % (name, number)}]}) for number in (1, 2)]
+    drivers = [thing(CSI, "CSIAddonsNode", node["metadata"]["name"] + "-" + kind, "openshift-storage", status=status, spec={"driver": {
+        "name": pair.DRIVER, "nodeID": node["metadata"]["name"]}}) for node, address in zip(nodes, ADDRESSES[name]) for kind, status in [
+            ("nodeplugin", {"networkFenceClientStatus": [{"networkFenceClassName": "rbd", "ClientDetails": [{"id": "x", "cidrs": [address]}]}]}),
+            ("provisioner", {"state": "Connected"})]]
+    return [*nodes, *drivers, thing("storage.k8s.io/v1", "CSINode", "without-storage", spec={"drivers": None}),
             thing("operator.open-cluster-management.io/v1", "Klusterlet", "klusterlet", spec={
                 "workConfiguration": {"appliedManifestWorkEvictionGracePeriod": "24h0m0s"}}),
             thing("v1", "ConfigMap", pair.MONITORS, "openshift-storage", data={"data": MONITORS}),
             thing("route.openshift.io/v1", "Route", "s3", "openshift-storage", spec={"host": host})]
 
 
-def allowed(yes=True):
-    return thing("authorization.k8s.io/v1", "SubjectAccessReview", "", status={"allowed": yes})
+def answers(*denied):
+    """What the member says to each question. The verbs in `denied` are refused."""
+    return [dict(one, metadata={}, status={"allowed": one["spec"]["resourceAttributes"]["verb"] not in denied}) for one in pair.REVIEWS["items"]]
 
 
 class Api(fake_api.Api):
-    """`may` says whether the agent of the hub may write there, `asked` holds the questions, and `writes` each change. A
-    `silent` one gives no answer."""
+    """`denied` has the verbs that the agent of the hub may not use there, `asked` the questions, and `writes` each change.
+    A `silent` one gives no answer."""
 
     def __init__(self, folder, kinds, objects):
         super().__init__(folder, *certificate(folder), copy.deepcopy(kinds))
-        self.may, self.silent, self.asked, self.writes = True, False, [], []
+        self.denied, self.silent, self.asked, self.writes = [], False, [], []
         for one in objects:
             self.put(one)
 
@@ -86,15 +89,18 @@ class Api(fake_api.Api):
         return super().takes(argv) and argv[1] == "--kubeconfig=" + self.kubeconfig
 
     def path(self, one):
-        return super().path(one) if one["kind"] != REVIEW else "/apis/%s/subjectaccessreviews/" % one["apiVersion"]
+        return super().path(one) if one["kind"] not in ("List", "SubjectAccessReview") else "/apis/authorization.k8s.io/v1/subjectaccessreviews/"
 
     def answer(self, handler, method, path, body):
         return None if self.silent else super().answer(handler, method, path, body)
 
     def _answer(self, method, path, query, body, content):
         if method == "POST" and path.endswith("/subjectaccessreviews"):
-            self.asked.append(json.loads(body)["spec"])
-            return dict(json.loads(body), status={"allowed": self.may})
+            given = json.loads(body)
+            given = given.get("items", [given])  # the stand-in sends them together, and gets what the real client prints
+            self.asked += [one["spec"] for one in given]
+            said = [dict(one, status={"allowed": one["spec"]["resourceAttributes"]["verb"] not in self.denied}) for one in given]
+            return 201, {"Content-Type": "application/json"}, "\n".join(map(json.dumps, said)).encode()
         if method != "GET":
             self.writes.append((path.rpartition("/")[2], json.loads(body)))
         return super()._answer(method, path, query, body, content)
