@@ -87,7 +87,7 @@ func (l *look) place(ctx context.Context) error {
 	l.digests = after.Digests
 	for _, u := range after.Units { // a member that came is a new need, and one that went is none any more (CAPTURE-7)
 		if i := slices.IndexFunc(l.units, func(one *unit) bool { return one.ID == u.ID }); i >= 0 {
-			l.units[i].Needs = u.Needs
+			l.units[i].Needs, l.units[i].Run = u.Needs, u.Run
 		}
 	}
 	return l.prove(model, before)

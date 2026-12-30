@@ -52,7 +52,7 @@ is a state that is `captured`: true, but never built.
   checked out branch, as the account of the operator, and mark the commit. It
   refuses to start with uncommitted changes (`input.uncommitted`).
 - **CAPTURE-7** The records MUST take the new input as `known`, with its needs, and keep
-  `built`. So `apply` afterwards finds nothing to do but to connect again (BUILD-21), and `state show` names what was
+  `built`. An output of a run that repeats an input takes its new value too. So `apply` afterwards finds nothing to do but to connect again (BUILD-21), and `state show` names what was
   never built, also each platform repository whose content was only captured. A workload
   that Git does not own yet, and whose [group](../gitops/groups.md) has another primary
   now, keeps its record as it was: `apply` and `destroy` still have to find it on the old

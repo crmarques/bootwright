@@ -283,17 +283,9 @@ func (t *try) lastDays() error {
 // steps fills in what a run did. objects has a list in JSON for each step that applied some. What a list lacks is missed
 // later: see ours.
 func (t *try) steps(r *store.Record, objects in) error {
-	outputs := map[string]map[string]any{}
 	for _, s := range t.Run.Addon.Flow {
 		r.Steps = append(r.Steps, s.Name)
-		if s.Program != nil {
-			outputs[s.Name] = map[string]any{}
-			for _, o := range s.Program.Outputs {
-				outputs[s.Name][o.Name] = r.Outputs[s.Name+"/"+o.Name]
-			}
-			continue
-		}
-		if s.K8s != nil && s.K8s.Source == "repository" {
+		if s.Program != nil || s.K8s != nil && s.K8s.Source == "repository" {
 			continue
 		}
 		list, _ := definition.Decode([]byte(text(objects[s.Name])))
@@ -311,7 +303,7 @@ func (t *try) steps(r *store.Record, objects in) error {
 			r.Objects = append(r.Objects, addon.Recorded(s, cluster, ref, uid))
 		}
 	}
-	r.Facts = t.resolved(t.Run).Given(outputs)
+	r.Facts = t.resolved(t.Run).Kept(r.Outputs)
 	return nil
 }
 

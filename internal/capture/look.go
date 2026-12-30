@@ -149,8 +149,9 @@ type unit struct {
 	asked    plan.Unit // the unit with the values that Git has
 	values   []Value
 	left     []Left
-	fits     []string // the inputs that are the same, as paths of the unit
-	compared []string // the places in the binding
+	fits     []string       // the inputs that are the same, as paths of the unit
+	compared []string       // the places in the binding
+	gives    map[string]any // its outputs with the new input
 }
 
 func (u *unit) done() bool { return u.record.State == store.Done }
@@ -371,6 +372,11 @@ func (l *look) judge(ctx context.Context) (*Found, error) {
 	}
 	l.notChecked()
 	err := l.place(ctx)
+	for _, u := range l.units {
+		if u.Run != nil {
+			u.gives = l.resolved(l.files, u.Unit).Kept(u.record.Outputs)
+		}
+	}
 	slices.SortStableFunc(l.Left, func(a, b Left) int {
 		return cmp.Or(strings.Compare(a.Object, b.Object), strings.Compare(a.Path, b.Path))
 	})

@@ -331,6 +331,19 @@ func (r *Run) Given(outputs map[string]map[string]any) map[string]any {
 	return given
 }
 
+// Kept gives the same from the outputs of a record. So one that repeats an input has the value of now.
+func (r *Run) Kept(record map[string]any) map[string]any {
+	outputs := map[string]map[string]any{}
+	for name, value := range record {
+		step, output, _ := strings.Cut(name, "/")
+		if outputs[step] == nil {
+			outputs[step] = map[string]any{}
+		}
+		outputs[step][output] = value
+	}
+	return r.Given(outputs)
+}
+
 // kubernetesTypes are those of specs/trust/secrets.md. Any other one is `Opaque`.
 var kubernetesTypes = map[string]string{"usernamePassword": "kubernetes.io/basic-auth", "tlsCertificate": "kubernetes.io/tls",
 	"sshKeyPair": "kubernetes.io/ssh-auth", "dockerConfigJson": "kubernetes.io/dockerconfigjson"}

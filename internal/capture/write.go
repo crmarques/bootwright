@@ -70,6 +70,9 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 		}
 		if u.answered() && !u.moved {
 			r.Known, r.Needs, r.Uses = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs, uses(r, u.Unit, records)
+			if len(r.Facts)+len(u.gives) > 0 {
+				r.Facts = u.gives
+			}
 		}
 		if !reflect.DeepEqual(r, records[u.ID]) {
 			if err := w.Put(r); err != nil {

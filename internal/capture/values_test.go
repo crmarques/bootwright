@@ -134,6 +134,9 @@ func TestAnUpgradeInGitComesBackAfterALoss(t *testing.T) {
 	if r[cacheOnWest].Known.Commit != w.Head() || r[cacheOnWest].Known.Digest == r[cacheOnWest].Built.Digest || r[cacheOnHub].Known.Digest != r[cacheOnHub].Built.Digest {
 		t.Errorf("the records are %+v and %+v", r[cacheOnWest], r[cacheOnHub])
 	}
+	if west, hub := r[cacheOnWest].Facts["installed"], r[cacheOnHub].Facts["installed"]; west != "4.21" || hub != "4.20" { // they repeat an input
+		t.Errorf("they give others the versions %v and %v", west, hub)
+	}
 
 	// Nothing is left to do for `capture` and `apply`.
 	quiet := func() {
