@@ -107,7 +107,25 @@ func TestAnAddOnThatComesLater(t *testing.T) {
 	}
 	forgotten()
 	w.refused("destroy.in-git", "destroy", probe) // its file is in Git, although nothing was handed over
+	// Something restarts when the engine has it: the API at the first look at the engine and at the first add-on, and then a
+	// program of this one.
+	w.fresh("disturbed")
+	w.disturb(rule{Unit: probe, Operation: "read", At: "begin", Do: "fail"})
+	w.fresh("calls")
+	alive, looks := w.APIs["west"].Before, 0
+	w.APIs["west"].Before = func(verb string, ref kube.Ref) *kubetest.Refusal {
+		if ref.Name == "kube-system" && slices.Contains(w.lines("calls"), engine+"west activate") {
+			if looks++; looks == 1 || looks == 3 {
+				return &kubetest.Refusal{Status: 503, Message: "it starts again"}
+			}
+		}
+		return alive(verb, ref)
+	}
 	w.build()
+	w.APIs["west"].Before = alive
+	if w.disturb(); len(w.fresh("disturbed")) != 1 || looks < 5 || !handedOver(probe) || !handedOver(consumer) {
+		t.Errorf("no look failed among the %d, or not all of west is of Git now", looks)
+	}
 
 	w.input()
 	if w.build(later); w.marked() != store.Incomplete || handedOver(later) {

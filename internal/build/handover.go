@@ -180,17 +180,24 @@ func (t *try) undefined(stands []string) error {
 	return nil
 }
 
-// finished gives the runs with content for Git that are done, as far as wanted takes them. inGit says that a run is handed
-// over already. A repository leaves out one whose cluster cannot be asked now: the others go on, and the next `apply`
-// pushes it. Of a workload, only the primary has content, so no other member holds it up.
-func (t *try) finished(ctx context.Context, wanted func(run *input.Run, inGit bool) bool) (tries []*try, runs []*addon.Run, err error) {
+// forGit gives the runs with content for Git that are done, as far as wanted takes them. inGit says that a run is handed over
+// already. Of a workload, only the primary has content, so no other member holds it up.
+func (t *try) forGit(wanted func(run *input.Run, inGit bool) bool) (tries []*try) {
 	for _, run := range t.model.Runs {
 		r, _ := t.record(run.ID())
-		if r.State != store.Done || plan.Repository(t.model, run) == nil || !wanted(run, inGit(r)) {
-			continue
+		if r.State == store.Done && plan.Repository(t.model, run) != nil && wanted(run, inGit(r)) {
+			one := t.try(t.source, plan.Find(t.model, run.ID()))
+			one.spares = true
+			tries = append(tries, one)
 		}
-		one := t.try(t.source, plan.Find(t.model, run.ID()))
-		one.spares = true
+	}
+	return tries
+}
+
+// finished gives these runs with what their clusters say. A repository leaves out one whose cluster cannot be asked now: the
+// others go on, and the next `apply` pushes it.
+func (t *try) finished(ctx context.Context, wanted func(run *input.Run, inGit bool) bool) (tries []*try, runs []*addon.Run, err error) {
+	for _, one := range t.forGit(wanted) {
 		prepared, _, err := one.prepared(ctx)
 		switch {
 		case err == nil:
@@ -199,7 +206,7 @@ func (t *try) finished(ctx context.Context, wanted func(run *input.Run, inGit bo
 			e := reason(one.ID, err)
 			e.Message = "The content of " + one.ID + " does not go to Git now: " + e.Message
 			t.note(e)
-			if !r.HandedOver.IsZero() { // this Git is new, and does not have the content
+			if r, _ := t.record(one.ID); !r.HandedOver.IsZero() { // this Git is new, and does not have the content
 				if err := t.back(one.ID, true); err != nil {
 					return nil, nil, err
 				}
@@ -492,17 +499,17 @@ func (t *try) namespace(target *input.Object) any {
 
 // takenOver looks at each run once more, and then notes that Git owns it (HANDOVER-8, HANDOVER-9).
 func (t *try) takenOver(ctx context.Context) error {
-	runs, _, err := t.finished(ctx, t.takes)
-	if err != nil {
-		return err
-	}
+	runs := t.forGit(t.takes)
 	for _, run := range runs {
-		found, err := run.readAddon(ctx)
+		err := t.settled(ctx, run.ID, func() error {
+			found, err := run.readAddon(ctx)
+			if err == nil && found.Answer != "present" {
+				err = fail.New("handover.not-ready", "After the hand-over, %s does not stand any more: %v.", run.ID, notPresent(found))
+			}
+			return err
+		})
 		if err != nil {
 			return err
-		}
-		if found.Answer != "present" {
-			return fail.New("handover.not-ready", "After the hand-over, %s does not stand any more: %v.", run.ID, notPresent(found))
 		}
 	}
 	for _, run := range runs {
@@ -516,6 +523,25 @@ func (t *try) takenOver(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// Settle is the time between two looks at what does not stand, or gives no answer, right after the hand-over.
+var Settle = time.Minute
+
+// settled gives a unit three looks right after the hand-over. More of them could lock an account whose login is refused.
+func (t *try) settled(ctx context.Context, unit string, look func() error) error {
+	for left := 2; ; left-- {
+		err := look()
+		if code := fail.Code(err); left == 0 || code != "handover.not-ready" && code != "safety.unknown" {
+			return err
+		}
+		t.step("Waiting: " + unit + " stands")
+		select {
+		case <-time.After(Settle):
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	}
 }
 
 // standing are the inputs of `read` and `remove`. Only at the end of a flow is it known which applications must be there.

@@ -39,7 +39,7 @@ const childName = "BOOTWRIGHT_CAPTURE_TEST"
 var base string
 
 func TestMain(m *testing.M) {
-	build.Pause = 20 * time.Millisecond
+	build.Pause, build.Settle = 20*time.Millisecond, 20*time.Millisecond
 	if text := os.Getenv(childName); text != "" {
 		os.Exit(child(text))
 	}

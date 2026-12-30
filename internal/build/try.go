@@ -175,20 +175,23 @@ func (t *try) work(ctx context.Context) error {
 
 // stands proves the end of a flow (BUILD-12).
 func (t *try) stands(ctx context.Context) error {
-	found, err := t.read(ctx)
-	if err != nil {
+	look := func() error {
+		found, err := t.read(ctx)
+		if err != nil {
+			return err
+		}
+		if found.Answer != "present" {
+			return notPresent(found)
+		}
+		return t.asDeclared(found)
+	}
+	if t.Object.Kind.Name != "GitOpsEngine" {
+		return look()
+	}
+	if err := t.settled(ctx, t.ID, look); err != nil {
 		return err
 	}
-	if found.Answer != "present" {
-		return notPresent(found)
-	}
-	if err := t.asDeclared(found); err != nil {
-		return err
-	}
-	if t.Object.Kind.Name == "GitOpsEngine" {
-		return t.takenOver(ctx)
-	}
-	return nil
+	return t.takenOver(ctx)
 }
 
 // done writes the end of a try. One that was found complete keeps what it used, because that can be another one by now.

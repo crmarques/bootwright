@@ -31,7 +31,7 @@ import (
 const childName = "BOOTWRIGHT_BUILD_TEST"
 
 func TestMain(m *testing.M) {
-	Pause = 20 * time.Millisecond
+	Pause, Settle = 20*time.Millisecond, 20*time.Millisecond
 	if text := os.Getenv(childName); text != "" {
 		os.Exit(child(text))
 	}

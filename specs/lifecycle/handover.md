@@ -63,7 +63,9 @@ them with the tools of the vendor.
   field (`handover.differs`).
 - **HANDOVER-8** The hand-over of a cluster is `done` only when every application of a
   run reports this commit or a later one, in sync and healthy, and the `ready` checks of
-  each add-on still hold.
+  each add-on still hold. An engine can have made something start again a moment ago, on
+  this cluster or on another one. So an add-on that does not stand, and whatever gives no
+  answer, gets two more looks, a minute apart.
 - **HANDOVER-9** Then each run with `gitOps` on this cluster MUST get `handedOver` in its
   record. From then on Bootwright only reads it. A run that is built later is handed over
   by the next `apply` in the same way.
@@ -91,4 +93,4 @@ them with the tools of the vendor.
 | --- | --- | --- |
 | `handover.not-empty` | HANDOVER-4 | Name an empty project or another branch, or run `bootwright capture` when this content is the truth. When there is a copy too, the message shows how to delete the wrong one of both. |
 | `handover.differs` | HANDOVER-7 | Compare the named fields. Correct the file in the repository, or the add-on, then run `apply` again. |
-| `handover.not-ready` | HANDOVER-8: the time limit passed | Look at the named application in the engine, then run `apply` again. |
+| `handover.not-ready` | HANDOVER-8: the time limit passed, or the add-on did not stand at the third look | Look at the named application in the engine, or at the named add-on, then run `apply` again. |
