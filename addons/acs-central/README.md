@@ -37,6 +37,16 @@ A person restores it. The order counts:
    lost](../acm-backup-schedule/README.md#the-active-hub-is-lost). The lost hub is off then,
    and the root of the group is on the other one. There, Argo CD builds the central part, and
    its operator takes the copy of the authority.
+
+   When the Git server is lost too, Argo CD builds nothing before Git is back, and `apply`
+   waits for the central part in vain. Then apply it from the folder of the input:
+
+   ```sh
+   copy=$(mktemp -d)
+   cp -r gitops-repos/<repository>/acs-central "$copy"
+   helm dependency build "$copy/acs-central/clusters/<group>/central"
+   helm template central "$copy/acs-central/clusters/<group>/central" | oc apply --server-side -f -
+   ```
 2. Lead the name `host` to this hub.
 3. With a backup: wait until the central part answers at `host`, and restore it with
    `roxctl`.
