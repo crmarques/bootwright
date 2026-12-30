@@ -32,6 +32,8 @@ class Host(fake_api.Api):
         # The volume of each token, what the upload service answers before it works, and whether it is so old that it has
         # only the slow way.
         self.tokens, self.trouble, self.old = {}, [], False
+        # The authority of the ingress after the next token: its certificate changes in the middle of a try.
+        self.authority = None
         # Why no node takes a machine, and whether a disk ever gets ready.
         self.unschedulable, self.disk_phase = "", "Succeeded"
         self.make("v1", "Node", "worker-1", labels={"kubevirt.io/schedulable": "true"},
@@ -70,6 +72,8 @@ class Host(fake_api.Api):
         if path == TOKENS:
             token = "token-%d-of-an-upload" % (len(self.tokens) + 1)
             self.tokens["Bearer " + token] = json.loads(body)["spec"]["pvcName"]
+            if self.authority:
+                self.find("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed")["data"]["ca-bundle.crt"] = self.authority
             return dict(json.loads(body), status={"token": token})
         if method == "PUT" and "/subresources.kubevirt.io/" in path:
             *_, space, _, name, verb = path.split("/")

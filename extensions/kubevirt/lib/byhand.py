@@ -150,6 +150,8 @@ send() { # each try gets a new token, because one is good for 5 minutes
   place=/apis/%(tokens)s/namespaces/"%(space)s"/uploadtokenrequests
   found=$(kube get datavolumes "%(medium)s" --output 'jsonpath={.status.phase}')
   [ "$found" != Succeeded ] || return 0
+  kube --namespace openshift-config-managed get configmaps default-ingress-cert \\
+    --output 'jsonpath={.data.ca-bundle\\.crt}' > "$FILES/authority" # its certificate can change meanwhile
   kube create --raw "$place" --filename "$FILES/token.json" > "$FILES/token"
   jq -r '"header = \\"Authorization: Bearer \\(.status.token)\\""' "$FILES/token" > "$FILES/login"
   curl --config "$FILES/login" --cacert "$FILES/authority" --fail --silent --show-error --request POST \\
@@ -164,8 +166,6 @@ foreign=$(jq -r --from-file "$FILES/foreign.jq" "$FILES/machine")
 [ -z "$foreign" ] || stop "The machine has a CD-ROM that this runbook did not put in: $foreign"
 address=$(kube get cdiconfigs config --output 'jsonpath={.status.uploadProxyURL}')
 [ -n "$address" ] || stop 'CDI has no address for uploads.'
-kube --namespace openshift-config-managed get configmaps default-ingress-cert \\
-  --output 'jsonpath={.data.ca-bundle\\.crt}' > "$FILES/authority"
 
 retry 60 edit out.jq
 drop "%(medium)s"

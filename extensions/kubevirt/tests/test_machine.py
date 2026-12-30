@@ -16,7 +16,7 @@ import fake_host  # noqa: E402
 from fake_host import CDI, CLASS, NETWORK, SPACE, VM  # noqa: E402
 from support import certificate  # noqa: E402
 
-from bootwright import kube  # noqa: E402
+from bootwright import kube, wait  # noqa: E402
 from bootwright.call import Failure, NoAnswer, Stopped  # noqa: E402
 from bootwright.testing import FakeCall  # noqa: E402
 from lib import machine  # noqa: E402
@@ -356,8 +356,21 @@ class Machine(unittest.TestCase):
         self.assertEqual(["/v1beta1/upload"], self.posts())
 
     # Proves: PROVIDERS-47
+    def test_upload_while_the_certificate_of_the_ingress_changes(self):
+        self.do("create")
+        ingress = self.host.find("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed")["data"]
+        self.host.authority, ingress["ca-bundle.crt"] = ingress["ca-bundle.crt"], pathlib.Path(certificate(self.folder.name, "other")[1]).read_text()
+        self.start()
+        self.assertEqual((2, 1), (len(self.host.tokens), len(self.posts())))
+        self.assertEqual({"hub-1-medium": b"boot image"}, self.host.uploaded)
+
+    # Proves: PROVIDERS-47, TRUST-7
     def test_upload_that_must_not_go_on(self):
         self.do("create")
+        # A wrong certificate is one that stays wrong. The clock goes fast here.
+        hurry = mock.patch.object(wait, "pause", lambda _: setattr(wait.time, "now", wait.time.now + 60))
+        hurry.start()
+        self.addCleanup(hurry.stop)
         ingress = self.host.find("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed")["data"]
         config = self.host.find(CDI, "CDIConfig", "config")["status"]
         address = config["uploadProxyURL"]

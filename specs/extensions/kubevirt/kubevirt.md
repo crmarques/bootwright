@@ -94,7 +94,8 @@ to move a running machine to another node.
 - **PROVIDERS-47** The medium MUST be sent to the upload service of the host cluster, for
   the volume of this one machine, with the token of an `UploadTokenRequest` for only this
   volume. The connection is verified with the authority of the ingress of the host
-  cluster.
+  cluster. Each try reads this authority again, because the certificate can change
+  meanwhile. For 4 minutes, a router can still show the old one.
 - **KUBEVIRT-12** Bootwright MUST NOT run a program that the host cluster offers, also not
   its `virtctl`. The program would have all rights of Bootwright on the controller.
 - **KUBEVIRT-13** Before `start` makes the volume of the medium, it MUST wait until an

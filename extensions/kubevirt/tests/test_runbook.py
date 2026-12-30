@@ -137,6 +137,13 @@ class Follow(unittest.TestCase):
         self.assertEqual({"hub-1-medium": b"boot image"}, self.host.uploaded)
         self.assertEqual("present", self.module(self.host, "read", record={"nativeID": self.machine["metadata"]["uid"]}).name)
 
+    # Proves: RUNBOOK-7, PROVIDERS-47
+    def test_the_certificate_of_the_ingress_changes(self):
+        ingress = self.host.find("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed")["data"]
+        self.host.authority, ingress["ca-bundle.crt"] = ingress["ca-bundle.crt"], pathlib.Path(certificate(self.folder.name, "other")[1]).read_text()
+        self.follow(self.book("create", "start"))
+        self.assertEqual((2, {"hub-1-medium": b"boot image"}), (len(self.host.tokens), self.host.uploaded))
+
     # Proves: RUNBOOK-14, RUNBOOK-40, KUBEVIRT-15, KUBEVIRT-16, KUBEVIRT-19
     def test_each_operation_twice(self):
         """Pasted twice, each time into a new shell, it ends like the operation of the extension."""

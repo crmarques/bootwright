@@ -35,7 +35,7 @@ with its login and its console. For some minutes:
 | Touched | What to do |
 | --- | --- |
 | A long transfer through the ingress can break off, for example to GitLab or a registry. | Repeat it. |
-| The boot medium of a virtual machine goes to its host cluster through the ingress, with the authority of that moment. When the certificate changes in between, this machine fails. | Run `bootwright apply` again. In a first build this add-on begins as soon as its cluster is there, long before the storage and the virtualization are ready. |
+| The boot medium of a virtual machine goes to its host cluster through the ingress. | Nothing. Bootwright sends it again. Only when it was on its way for more than 5 minutes, the machine fails: run `bootwright apply` again. |
 | Logins to the console, to Argo CD, to the monitoring and with `oc login` can fail. | Wait. The administrator login of Bootwright (`kubeconfig`) does not use the ingress. |
 
 Do not name this binding in `dependsOn` of another one without need: its removal would then

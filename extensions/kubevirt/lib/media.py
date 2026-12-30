@@ -8,8 +8,8 @@ from bootwright.call import Failure
 from lib import host, machine
 from lib.host import CDI, VM
 
-# Seconds.
-CLAIM, READY, UPLOAD = 300, 300, 1200
+# Seconds. CHANGE is how long a router can still show an old certificate. It is shorter than READY.
+CLAIM, READY, UPLOAD, CHANGE = 300, 300, 1200, 240
 TOKENS, UPLOADS = "upload.cdi.kubevirt.io/v1beta1", "/v1beta1/upload"
 
 
@@ -71,17 +71,17 @@ def phase(call, cluster, title, wanted):
 def upload(call, cluster, title, file):
     """PROVIDERS-47, as `virtctl image-upload` does it. Every try gets a new token: one is good for 5 minutes."""
     address = kube.field(cluster.get(CDI, "CDIConfig", "config"), "status.uploadProxyURL")
-    ingress = cluster.get("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed")
-    if not address or not ingress:
-        raise Failure("kubevirt.upload-failed",
-                      "The host cluster gives no address for uploads, or not the authority of its ingress.")
-    address = "https://" + address.rpartition("://")[2]
+    end = call.remaining() - CHANGE
 
     def send():
+        ingress = cluster.get("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed")
+        if not address or not ingress:
+            raise Failure("kubevirt.upload-failed",
+                          "The host cluster gives no address for uploads, or not the authority of its ingress.")
         # The answer to an earlier try can be lost, and the file is there.
         if kube.field(cluster.get(CDI, "DataVolume", title, host.namespace(call)), "status.phase") == "Succeeded":
             return True
-        service = http.Client(address, ca=ingress["data"]["ca-bundle.crt"], token=token(call, cluster, title))
+        service = http.Client("https://" + address.rpartition("://")[2], ca=ingress["data"]["ca-bundle.crt"], token=token(call, cluster, title))
         try:
             # It answers this only when it is ready, and works on the file after its answer. An old one works on it
             # before, and a router in between can give up meanwhile.
@@ -89,6 +89,10 @@ def upload(call, cluster, title, file):
             with open(file, "rb") as medium:
                 service.post(UPLOADS + ("" if late else "-async"), data=medium, timeout=UPLOAD,
                              headers={"Content-Type": "application/octet-stream"})
+        except http.Untrusted as error:
+            if call.remaining() < end:
+                raise
+            raise wait.NotYet(error.message) from None
         except http.Status as error:
             # 409: it has the file already, and the volume does not say so yet.
             if error.status in http.BUSY + (409,):
