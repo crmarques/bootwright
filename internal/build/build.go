@@ -526,20 +526,14 @@ func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
 	jobs := make([]job, len(w.Units))
 	for i, u := range w.Units {
 		if jobs[i].unit = u.ID; u.Action != plan.Skip {
-			needs, after := slices.Clone(u.Must()), slices.Clone(u.After)
+			needs, after := slices.Clone(u.Must()), slices.Concat(u.After, u.Awaits)
 			for _, id := range u.Needs {
 				if !slices.Contains(needs, id) {
 					after = append(after, id)
 				}
 			}
-			for _, id := range u.Awaits {
-				if n, ok := at[id]; ok && w.Units[n].Action == plan.Connect { // it is done, also when its links fail now
-					after = append(after, id)
-				} else {
-					needs = append(needs, id)
-				}
-			}
 			jobs[i].Task = parallel.Task{Needs: those(needs), After: those(after), Resources: u.Exclusive}
+			jobs[i].awaits = u.Awaits
 			jobs[i].work = b.try(w.source, u).build
 		}
 	}
@@ -616,8 +610,16 @@ func (b *Builder) programs(ctx context.Context, w *Work) error {
 // job is the work on one unit. One without work is done already.
 type job struct {
 	parallel.Task
-	unit string
-	work func(ctx context.Context) error
+	unit   string
+	awaits []string // of these, the record must say `done`. One can be that also when its links fail now (BUILD-23)
+	work   func(ctx context.Context) error
+}
+
+// waits says why a unit was not started.
+func waits(unit, need string) *fail.Error {
+	e := fail.New("build.waits", "it needs %s, which is not done", need)
+	e.Object = unit
+	return e
 }
 
 // run does all jobs, each one as soon as those that it needs are done. With the policy of `apply` and `destroy`, a failure
@@ -633,6 +635,10 @@ func (b *Builder) run(ctx context.Context, jobs []job, policy parallel.Policy) (
 		if jobs[i].work == nil {
 			outcomes[i].Done = true
 			return nil
+		}
+		if n := slices.IndexFunc(jobs[i].awaits, func(id string) bool { return !b.done(id) }); n >= 0 {
+			outcomes[i].Err = waits(jobs[i].unit, jobs[i].awaits[n])
+			return outcomes[i].Err
 		}
 		if b.Show.Started != nil {
 			b.Show.Started(jobs[i].unit)
@@ -651,11 +657,12 @@ func (b *Builder) run(ctx context.Context, jobs []job, policy parallel.Policy) (
 	})
 	for i := range outcomes {
 		if o := &outcomes[i]; !o.Done && o.Err == nil {
-			o.Err = fail.New("build.waits", "it was not started")
 			if n := slices.IndexFunc(jobs[i].Needs, func(n int) bool { return !outcomes[n].Done }); n >= 0 {
-				o.Err.Message = "it needs " + outcomes[jobs[i].Needs[n]].Unit + ", which is not done"
+				o.Err = waits(o.Unit, outcomes[jobs[i].Needs[n]].Unit)
+			} else {
+				o.Err = fail.New("build.waits", "it was not started")
+				o.Err.Object = o.Unit
 			}
-			o.Err.Object = o.Unit
 		}
 	}
 	if ctx.Err() == nil { // what a unit says is in its outcome

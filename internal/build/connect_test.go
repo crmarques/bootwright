@@ -348,9 +348,10 @@ func TestATryThatEndedBeforeTheLoss(t *testing.T) {
 }
 
 // `destroy` of an add-on was cut before its first effect, so the add-on is complete after all. What it uses was lost meanwhile
-// and is built again, so it is connected too. Without that loss, nothing happens to it.
+// and is built again, so it is connected too, and says once that Git has another value. Without that loss, nothing
+// happens to it. When the connect fails, the add-on is `done` all the same, and does not keep its engine from its work.
 //
-// Proves: BUILD-18, BUILD-19, BUILD-21, BUILD-22
+// Proves: BUILD-4, BUILD-18, BUILD-19, BUILD-21, BUILD-22, BUILD-23, HANDOVER-1
 func TestACompleteRunUsesANewThing(t *testing.T) {
 	t.Parallel()
 	for name, lost := range map[string]bool{"it is new": true, "it is the same": false} {
@@ -358,16 +359,34 @@ func TestACompleteRunUsesANewThing(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
 			w.build()
+			const values = "probe/clusters/west/base/values.yaml"
+			file := strings.ReplaceAll(w.branch(w.path("git/platform/base.git"))[values], `\n`, "\n")
+			w.people("platform/base", map[string]string{values: strings.Replace(file, "class: ", "class: other-", 1)})
+			w.capture("base", "platform/base")
+			w.input()
 			before := w.record(probeOnWest)
-			cut := before
+			cut, engine := before, w.record(engineOnWest)
 			cut.State, cut.Destroying = store.Working, true
-			w.Write(func(writer *store.Writer) error { return writer.Put(cut) })
+			engine.State = store.Working // so it has work too
+			w.Write(func(writer *store.Writer) error { return errors.Join(writer.Put(cut), writer.Put(engine)) })
 			if lost {
 				w.loseStorage()
 			}
 			w.build("ObjectUser/user", storageOnWest)
-			if says := w.run(t.Context(), "plan").action(probeOnWest); (says != "complete") != lost {
+			if says := w.run(t.Context(), "plan").action(probeOnWest); says != "complete" {
 				t.Errorf("`plan` says %s", says)
+			}
+			if lost {
+				w.disturb(rule{Unit: probeOnWest, Operation: "program", At: "begin", Do: "fail"})
+				r := w.run(t.Context(), "apply")
+				if r.code(probeOnWest) != "demo.failed" || r.code(engineOnWest) != "" || w.record(probeOnWest).State != store.Done {
+					t.Errorf("a connect fails: %s, and the engine ends with `%s`", r.failures(), r.code(engineOnWest))
+				}
+				r.Notes = slices.DeleteFunc(r.Notes, func(e *fail.Error) bool { return e.Object != probeOnWest })
+				if len(r.Notes) != 2 || !strings.Contains(r.Notes[1].Message, "other-") { // one before the question, one with the work
+					t.Errorf("the notes are %q", r.notes())
+				}
+				w.disturb()
 			}
 			w.fresh("calls")
 			w.build()

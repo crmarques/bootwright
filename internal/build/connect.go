@@ -15,9 +15,11 @@ import (
 
 // connect makes the links of a finished run or engine once more, because it uses something new (BUILD-21). It stands, so its
 // record stays `done` all the time, and nothing of it is ever removed for this. While the record has the old `uses`, the
-// next `apply` connects it again (BUILD-23).
-func (t *try) connect(ctx context.Context) error {
-	err := t.links(ctx)
+// next `apply` connects it again (BUILD-23). err is what stops it before that.
+func (t *try) connect(ctx context.Context, err error) error {
+	if err == nil {
+		err = t.links(ctx)
+	}
 	if err == nil {
 		return t.done(false)
 	}
@@ -29,9 +31,6 @@ func (t *try) connect(ctx context.Context) error {
 
 func (t *try) links(ctx context.Context) error {
 	if t.Run != nil {
-		if err := t.captured(ctx); err != nil {
-			return err
-		}
 		return t.through(ctx, (*addon.Run).Connect)
 	}
 	if _, err := t.left(ctx); err != nil { // SAFETY-1

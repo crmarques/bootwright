@@ -101,19 +101,22 @@ func (t *try) build(ctx context.Context) error {
 	if err := t.stopped(); err != nil {
 		return err
 	}
-	if t.Action == plan.Connect {
-		return t.connect(ctx)
-	}
-	err := t.failed(ctx, t.work(ctx))
-	if err == nil && t.Action == plan.Connect { // it was complete, and what it uses is new
-		return t.connect(ctx)
-	}
-	if err != nil {
-		for _, note := range t.held {
-			t.Show.Note(note)
+	err := t.captured(ctx)
+	if t.Action != plan.Connect {
+		if err == nil {
+			err = t.work(ctx)
+		}
+		if err = t.failed(ctx, err); err != nil {
+			for _, note := range t.held {
+				t.Show.Note(note)
+			}
+			return err
 		}
 	}
-	return err
+	if t.Action == plan.Connect { // or it was complete, and what it uses is new
+		return t.connect(ctx, err)
+	}
+	return nil
 }
 
 // failed writes into the record why the work ended. After an interrupt the record stays as it is (BUILD-17).
@@ -130,11 +133,6 @@ func (t *try) failed(ctx context.Context, err error) error {
 func now() time.Time { return time.Now().UTC().Truncate(time.Second) }
 
 func (t *try) work(ctx context.Context) error {
-	if t.Run != nil {
-		if err := t.captured(ctx); err != nil {
-			return err
-		}
-	}
 	switch t.Action {
 	case plan.Build:
 		if err := t.free(ctx); err != nil {
@@ -238,9 +236,7 @@ func (t *try) look(ctx context.Context) error {
 	}
 	why := t.unfinished(earlier, found)
 	if why == nil {
-		if t.Loses = nil; t.renewed() == nil { // else it does not only get its record
-			t.Action = plan.Complete
-		}
+		t.Action, t.New, t.Loses = plan.Complete, t.renewed(), nil
 		return nil
 	}
 	lost, err := t.goes(ctx, earlier)

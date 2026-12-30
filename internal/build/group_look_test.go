@@ -356,7 +356,7 @@ func TestAWorkloadIsCompleteAndNobodyKnowsWhatItUses(t *testing.T) {
 	w.build()
 	before := w.record(moving)
 	cut := before
-	cut.State, cut.Uses = store.Working, nil
+	cut.State, cut.Uses, cut.Offered = store.Working, nil, true
 	w.Write(func(writer *store.Writer) error { return writer.Put(cut) })
 	w.build()
 	if after := w.record(moving); !owned(after) || !slices.Equal(slices.Sorted(maps.Keys(after.Uses)), slices.Sorted(maps.Keys(before.Uses))) {

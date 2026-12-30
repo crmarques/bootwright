@@ -21,8 +21,9 @@ type planned struct {
 	*worker
 	work      *build.Work
 	units     rows
-	connects  rows // units that are done, and use something new (BUILD-21)
-	open      int  // units that are not done, and these
+	connects  rows // units that use something new (BUILD-21)
+	open      int  // units that are not done, or only get connected again
+	again     int  // of these, the ones that are done
 	lost      []string
 	downloads []string // the programs of vendors that are not here yet
 }
@@ -57,8 +58,11 @@ func (s *session) look() (*planned, error) {
 		} else {
 			p.open++
 		}
-		if u.Action == plan.Connect {
+		if u.New != nil {
 			p.connects.add(short(u.ID), shortNames(u.New))
+		}
+		if u.Action == plan.Connect {
+			p.again++
 		}
 		p.units.add(short(u.ID), u.Action, needs)
 		p.lost = append(p.lost, u.Loses...)
@@ -90,10 +94,10 @@ func (p *planned) tryGenerate() error {
 
 func (p *planned) write(w io.Writer) {
 	p.units.write(w, "")
-	if again := len(p.connects.list); again > 0 && again == p.open {
-		fmt.Fprintf(w, "\nEvery unit is done, and %d gets connected again.\n", again)
+	if p.again > 0 && p.again == p.open {
+		fmt.Fprintf(w, "\nEvery unit is done, and %d gets connected again.\n", p.again)
 	} else {
-		fmt.Fprintf(w, "\n%d of %d units are not done.\n", p.open-again, len(p.units.list))
+		fmt.Fprintf(w, "\n%d of %d units are not done.\n", p.open-p.again, len(p.units.list))
 	}
 	for _, u := range p.work.Units {
 		switch u.Action {
@@ -101,6 +105,8 @@ func (p *planned) write(w io.Writer) {
 			does := "only gets its record"
 			if u.Object.Kind.Name == "KubernetesCluster" {
 				does = "its last step runs once more"
+			} else if u.New != nil {
+				does = "gets connected again, because " + isNew(u.New)
 			}
 			fmt.Fprintf(w, "%s is complete, and %s.\n", short(u.ID), does)
 		case plan.Connect:

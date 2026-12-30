@@ -28,6 +28,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/cut"
@@ -670,6 +671,27 @@ func TestAStateSaysWhatIsMissingWithEqualInput(t *testing.T) {
 	b.want("state show --state 1", 0, "State 1: applied", "Every declared unit was built from this commit")
 	if out := b.want("status", 0, "(applied)"); strings.Contains(out, "bootwright apply") {
 		t.Error(out)
+	}
+}
+
+// A unit that is complete, and uses something new, is not called done. `plan` says why it gets connected.
+//
+// Proves: BUILD-4, BUILD-19
+func TestAPlanSaysWhyACompleteUnitGetsConnected(t *testing.T) {
+	unit := func(id string, action plan.Action, news ...string) *plan.Unit {
+		return &plan.Unit{ID: id, Object: &input.Object{Kind: &definition.Kind{}}, Action: action, New: news}
+	}
+	p := planned{open: 2, again: 1, work: &build.Work{Plan: &plan.Plan{Units: []*plan.Unit{
+		unit("AddonBinding/a on Machine/m", plan.Complete, "ObjectUser/user"), unit("AddonBinding/b on Machine/m", plan.Connect, "ObjectUser/user")}}}}
+	p.units.add("a", "complete", []string{})
+	p.units.add("b", "connect", []string{})
+	var out strings.Builder
+	p.write(&out)
+	for _, line := range []string{"1 of 2 units are not done.", "AddonBinding/a@m is complete, and gets connected again, because ObjectUser/user is new.",
+		"AddonBinding/b@m stands, and gets connected again, because ObjectUser/user is new."} {
+		if !strings.Contains(out.String(), line) {
+			t.Errorf("no %q in %s", line, out.String())
+		}
 	}
 }
 

@@ -32,11 +32,10 @@ func (t *try) addon(ctx context.Context) error {
 
 // captured refuses to build or to connect a run whose input no longer says what Git has (GIT-89).
 func (t *try) captured(ctx context.Context) error {
-	repository := plan.Repository(t.model, t.Run)
-	if repository == nil {
+	if t.Run == nil || plan.Repository(t.model, t.Run) == nil {
 		return nil
 	}
-	if err := t.behind(ctx, repository); err != nil {
+	if err := t.behind(ctx, plan.Repository(t.model, t.Run)); err != nil {
 		return err
 	}
 	notes, err := t.inBinding(true) // the push of this command has the folder, or an earlier one

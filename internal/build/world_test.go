@@ -179,7 +179,7 @@ func (c core) run(ctx context.Context, command string, units ...string) (r repor
 			// Nothing gets lost with it, or it is named only when others have something in it.
 			empty := strings.HasPrefix(u.ID, "ArtifactServer/") || strings.HasPrefix(u.ID, "Git") || strings.Contains(u.ID, " on ClusterGroup/")
 			last := what == "create: closes\n" // the last step of a cluster (BUILD-19)
-			if again && !last && u.Action == plan.Complete || removes && len(u.Loses) == 0 && !empty {
+			if again && !last && u.Action == plan.Complete && u.New == nil || removes && len(u.Loses) == 0 && !empty {
 				_ = os.WriteFile(c.path("broken"), []byte("the question called it "+string(u.Action)+" without a loss, and then: "+effect), 0o600)
 			}
 		}

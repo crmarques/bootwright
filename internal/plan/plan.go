@@ -30,7 +30,7 @@ type Unit struct {
 	Input  map[string]any // what it is built from (BUILD-7)
 	Digest string
 	Action Action
-	New    []string     // the needs that are new for a unit with the action Connect
+	New    []string     // the needs that are new for a unit with the action Connect, or Complete
 	Loses  []string     // what is lost for good by this command, for the question (SAFETY-86)
 	Gets   []*input.Run // the finished runs whose content a repository or an engine can get now
 }
