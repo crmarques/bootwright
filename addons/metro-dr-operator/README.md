@@ -55,5 +55,5 @@ Do it only after the pair is gone. Without its operators, nothing of a pair can 
 ## Not proved yet
 
 This never ran on OpenShift. That the namespace must be this one, and that the operator
-brings exactly one more, was read in the sources and the catalog of release 4.22. The version
-names of the IBM catalog in the example were not looked up.
+brings exactly one more, was read in the sources and in the catalog of release 4.22. The
+versions in the example are from the catalog of IBM.
