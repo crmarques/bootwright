@@ -130,7 +130,7 @@ def destroy(stage):
         controller, host, signed = world.bmcs.get(name), world.hosts.get(name, {}), [disk["name"] for disk in machine.disks if machine.signed(disk["name"])]
         if controller and (machine.on or controller.image):
             found.append("%s is %s, with the medium `%s`" % (name, controller.power, controller.image))
-        if controller and "os" in inputs.spec("Machine", name) and signed:  # the disks of a member of a cluster are not cleared (DESTROY-88)
+        if controller and "clusterInstalled" not in inputs.spec("Machine", name)["os"] and signed:  # DESTROY-88
             found.append("%s has something on the disks %s" % (name, signed))
         if not controller and (not machine.enters or host["containers"] or host["volumes"]):
             found.append("%s is not as before" % name)
@@ -164,11 +164,11 @@ SCENARIOS = {one.__name__: one for one in (build, change, cluster, hub, site, ev
 
 
 def play(given):
-    stage, code = None, 0
+    stage, code, names = None, 0, given.scenarios.split(",")
     try:
         stage = Stage()
         stage.only = [pattern for pattern in given.only.split(",") if pattern]
-        for name in given.scenarios.split(","):
+        for name in names:
             stage.world.say("=== %s: %s" % (name, SCENARIOS[name].__doc__.partition(".")[0]))
             SCENARIOS[name](stage)
     except Wrong as wrong:
@@ -180,6 +180,8 @@ def play(given):
         traceback.print_exc()
         code = 1
     if stage:
+        if code and names[-1] == "hand":
+            hand(stage)
         for name, seconds in stage.took:
             print("%7.1f s  %s" % (seconds, name[:120]))
         if stage.world.unknown:

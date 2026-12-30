@@ -1,5 +1,6 @@
 """What goes wrong while the platform is built: the controller dies, people make mistakes, and products make trouble."""
 
+import collections
 import contextlib
 import os
 import random
@@ -26,32 +27,34 @@ def sort(stage, unit):
 
 
 def cuts(stage):
-    """`apply` dies in each kind of unit, and the next one goes on from there."""
+    """`apply` dies in each kind of unit, right after its start and once more some time later, and the next one goes on from there."""
     stage.prepare()
-    dice, known, code = random.Random(4), set(), -9
+    dice, known, code = random.Random(4), collections.Counter(), -9
 
     def strike(line, process):
         found = re.match(r"[\d:]{8} (\w+/\S+): (?!Waiting|still)", line)
         kind = found and sort(stage, found[1])
-        if not kind or kind in known or process in struck:
+        if not kind or known[kind] == 2 or process in struck:
             return
-        known.add(kind)
+        known[kind] += 1
         struck.append(process)
         # Every second time the whole controller loses its power, and not only the program.
-        everything = len(known) % 2 == 0
+        everything = sum(known.values()) % 2 == 0
 
         def die():
+            if process.poll() is not None:
+                return
             victims = sorted(guard.below({process.pid})) if everything else []
             stage.world.say("--- %s dies in %s" % ("the controller" if everything else "`apply`", kind))
             for one in [process.pid, *victims]:
                 with contextlib.suppress(ProcessLookupError):
                     os.kill(one, signal.SIGKILL)
-        threading.Timer(dice.uniform(0, 4), die).start()
+        threading.Timer(dice.uniform(0, 4) if known[kind] == 1 else dice.uniform(5, 40), die).start()
     while code == -9:
         struck = []
         stage.apply(code=(0, -9), watch=strike)
         code = stage.code
-    stage.world.say("--- it died %d times: %s" % (len(known), ", ".join(sorted(known))))
+    stage.world.say("--- it died in %s" % ", ".join(sorted(known)))
     stage.whole()
 
 

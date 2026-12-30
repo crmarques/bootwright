@@ -117,13 +117,17 @@ def trouble(here, chart, space):
 def instance(here, one):
     """Its operator is no part of a catalog, but a Deployment of its own. What GitLab knows is on its volume."""
     space, chart = one["metadata"]["namespace"], one["spec"]["chart"]["values"]
-    operator = here.find("apps/v1", "Deployment", "gitlab-controller-manager", space)
+    operator, ran = here.find("apps/v1", "Deployment", "gitlab-controller-manager", space), one.get("status", {}).get("phase") == "Running"
     if not operator or not operator.get("status", {}).get("readyReplicas"):
+        if ran:
+            here.world.say("GitLab of %s stops: its operator is gone (%s)" % (here.name, operator and operator.get("status")))
         return
     volume = here.have("v1", "PersistentVolumeClaim", "repo-data-gitlab-gitaly-0", space, spec={
         "storageClassName": chart["gitlab"]["gitaly"]["persistence"]["storageClass"], "resources": {"requests": {"storage": "50Gi"}}})
     why = "it starts" if here.age(one) < 5 or volume.get("status", {}).get("phase") != "Bound" else trouble(here, chart, space)
     if why:
+        if ran:
+            here.world.say("GitLab of %s stops: %s" % (here.name, why))
         return here.tell(one, "Available=False: " + why, phase="Preparing", version=one["spec"]["chart"]["version"])
     uid = volume["metadata"]["uid"]
     known = here.gitlabs[uid] = here.gitlabs.get(uid) or GitLab(here.folder / uid)

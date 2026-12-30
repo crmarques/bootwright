@@ -15,7 +15,7 @@ and in the end the hardware.
 make simulate                                  # the whole build
 make simulate ONLY='StorageCluster/*'          # these units and what they need
 make simulate SCENARIO=build,change,site       # more, one after the other in the same world
-make simulate SCENARIO=hand                    # the world stands, and you type the commands
+make simulate SCENARIO=build,hand              # then the world stands, and you type the commands
 ```
 
 | Scenario | What is played |
@@ -27,7 +27,7 @@ make simulate SCENARIO=hand                    # the world stands, and you type 
 | `site` | Everything at the site of the active hub burns, also a half of the storage |
 | `everything` | Only the controller is left |
 | `destroy` | Everything goes |
-| `cuts` | `apply` dies in each kind of unit and starts again, every second time with the whole controller |
+| `cuts` | `apply` dies in each kind of unit, soon and later, and starts again. Every second time the whole controller dies |
 | `corners` | Wrong logins and certificates, a full disk, busy hardware, slow and silent products |
 
 The first six and `destroy` go on with the world as it is, so begin with `build`. After a

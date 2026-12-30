@@ -22,8 +22,8 @@ BOOTWRIGHT = box.REPOSITORY / "bin/bootwright"
 PERSON = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "HOME": "/root"}  # the environment of who types
 
 
-# What comes and goes by itself.
-PASSING = re.compile("/(installplans|pods|backups|restores|schedules|persistentvolumes)/")
+# What comes and goes by itself, or with a new registration.
+PASSING = re.compile("/(installplans|pods|backups|restores|schedules|persistentvolumes)/|/secrets/tls-cert-sensor$")
 
 
 def plain(path):
@@ -180,13 +180,15 @@ class Stage:
             return {one.name: {path: thing["metadata"]["uid"] for path, thing in one.objects.items()} for one in self.world.platforms.values() if one.up}
 
     def compare(self, before, loss):
-        """What was not lost is the same object as before, and what was built again has the same objects as the first time."""
+        """What was not lost is the same object as before, and what was built again has the same objects as the first time, except what another
+        cluster took over."""
         found, now = [], self.picture()
+        moved = {plain(path) for name, new in now.items() for path in new if path not in before.get(name, {}) and name not in loss.clusters}
         for name, old in before.items():
             new = now.get(name, {})
             if name in loss.clusters:
                 first, again = ({plain(path) for path in paths if not PASSING.search(path)} for paths in (old, new))
-                found += ["%s: no %s any more" % (name, path) for path in sorted(first - again)]
+                found += ["%s: no %s any more" % (name, path) for path in sorted(first - again - moved)]
                 found += ["%s: %s was not there the first time" % (name, path) for path in sorted(again - first)]
                 found += ["%s: %s is still the old one" % (name, path) for path in sorted(old) if old[path] == new.get(path)]
             else:
