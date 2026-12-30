@@ -43,7 +43,7 @@ In the input, the controller is the Machine with `access.local`.
 - **CONTROLLER-76** `controller install` MUST refuse a host on which SELinux is not
   enforcing (`controller.selinux`), and never change its mode.
 - **CONTROLLER-77** `controller install` MUST add the packages that Bootwright itself
-  needs, which are Git, the OpenSSH client and GnuPG, and each `package` that an
+  needs, which are Git, the OpenSSH client, GnuPG and OpenSSL, and each `package` that an
   implementation of the build names in `tools`. So no command later stops because of a
   missing package.
 - **CONTROLLER-90** Bootwright MUST bring Helm and Kustomize itself, built from the

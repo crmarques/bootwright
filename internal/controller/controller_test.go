@@ -130,13 +130,13 @@ func TestInstall(t *testing.T) {
 	}
 	work, err := h.Prepare(t.Context(), set)
 	ok(t, err)
-	if len(work.Packages) != 3 || work.Packages["git"] != nil || !slices.Equal(work.Packages["iso-tools"], []string{"demo"}) || len(work.Folders) != 2 {
+	if len(work.Packages) != 4 || work.Packages["git"] != nil || !slices.Equal(work.Packages["iso-tools"], []string{"demo"}) || len(work.Folders) != 2 {
 		t.Fatal(work)
 	}
 	ok(t, h.Install(t.Context(), work, call.Proxy{HTTPS: "http://proxy.example.test:3128"}))
 	ok(t, h.Ready())
 	log, _ := os.ReadFile(h.Root + "/dnf.log")
-	if string(log) != "http://proxy.example.test:3128|install --assumeyes gnupg2 iso-tools openssh-clients\n" {
+	if string(log) != "http://proxy.example.test:3128|install --assumeyes gnupg2 iso-tools openssh-clients openssl\n" {
 		t.Fatalf("%s", log)
 	}
 	if work, err = h.Prepare(t.Context(), set); err != nil || !work.Empty() {

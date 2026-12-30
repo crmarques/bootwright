@@ -29,7 +29,7 @@ type Work struct {
 
 // packages gives every package that this build needs, with who needs it (CONTROLLER-77).
 func packages(set *definition.Set) map[string][]string {
-	needed := map[string][]string{"git": {core}, "openssh-clients": {core}, "gnupg2": {core}}
+	needed := map[string][]string{"git": {core}, "openssh-clients": {core}, "gnupg2": {core}, "openssl": {core}}
 	for _, name := range slices.Sorted(maps.Keys(set.Extensions)) {
 		for _, implementation := range set.Extensions[name].Implementations {
 			for _, tool := range implementation.Tools {
