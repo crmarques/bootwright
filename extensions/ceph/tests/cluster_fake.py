@@ -978,7 +978,8 @@ def deploy_osd(world, fsid, cluster, name, host, options):
         with open(world.path("/dev/" + disk, host), "rb") as stream:
             if stream.read(1 << 20).strip(b"\0"):
                 continue  # not blank: cephadm skips it and says nothing
-        number, osd = str(len(cluster["osds"])), "%s-0000-4000-8000-%s" % (os.urandom(4).hex(), os.urandom(6).hex())
+        number = next(number for number in map(str, range(1000)) if number not in cluster["osds"])
+        osd = "%s-0000-4000-8000-%s" % (os.urandom(4).hex(), os.urandom(6).hex())
         group = "ceph-" + osd
         cluster["osds"][number] = {"host": host, "disk": disk, "uuid": osd, "ran": False}
         cluster["crush"].setdefault(host, None)

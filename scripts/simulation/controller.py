@@ -13,11 +13,12 @@ from world import CONTROLLER, End, ceph, fake
 
 nginx = fake("extensions/nginx", "fake_host")
 ADDRESS = "192.0.2.10"
-# `ssh -F <config> <name> <command>`. With `-G`, it only shows its settings.
+# `ssh -F <config> [--] <name> <command>`. With `-G`, it only shows its settings.
 SSH = r"""#!/bin/sh
 [ "$1" != -G ] || exec /mnt/real/ssh "$@"
 said=$(/mnt/world/controller/bin/ssh-login "$2") || exit 255
-set -- $said "$4"
+for command; do :; done
+set -- $said "$command"
 /usr/bin/nsenter --target "$1" --mount --uts --wd=/ /usr/bin/env -i PATH="$2/bin" HOME="/home/$3" LOGNAME="$3" LANG=C.UTF-8 \
     SSH_CONNECTION="192.0.2.10 40000 $4 22" /bin/sh -c "$5"
 code=$?

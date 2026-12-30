@@ -16,7 +16,8 @@ from machines import PLACES, systemd_run, tidy, words
 from world import End, ceph
 
 # The only real programs of an installed system, and those of the world. So what is not there is missed.
-REAL = ["awk", "bash", "cat", "env", "getent", "grep", "mkdir", "mv", "openssl", "python3", "rm", "sed", "sh", "ssh-keygen", "timeout", "wipefs"]
+REAL = ["awk", "bash", "cat", "env", "getent", "grep", "install", "mkdir", "mv", "openssl", "python3", "rm", "sed", "sh", "ssh-keygen", "tar", "tee",
+        "timeout", "wipefs"]
 PROGRAMS = ["blockdev", "clevis", "cryptsetup", "dnf", "firewall-cmd", "findmnt", "getenforce", "lsblk", "nmstatectl", "passwd", "restorecon",
             "rpm", "ss", "ssh", "sshd", "subscription-manager", "systemctl", "systemd-run", "timedatectl", "tuned-adm", "umount",
             "update-crypto-policies", "useradd"]
@@ -188,7 +189,8 @@ def install(machine, medium):
     for name in "nsswitch.conf", "passwd", "group", "hosts", "hostname":
         (tree / "etc" / name).write_text({"nsswitch.conf": "hosts: files dns\npasswd: files\n", "hostname": "localhost\n"}.get(name, ""))
     tidy_programs(machine, REAL, INSTALLER)
-    world.state["hosts"][machine.name] = {"address": "", "fqdn": "", "firewall": None, "encrypted": False, "tpm": False, "volumes": [], "units": {}}
+    world.state["hosts"][machine.name] = {"address": "", "fqdn": "", "firewall": None, "encrypted": False, "tpm": False, "volumes": [], "units": {},
+                                          "containers": []}
     for place in "sys", "dev", "proc":
         (tree / place).mkdir(exist_ok=True)
         if not os.listdir(tree / place):
@@ -512,20 +514,17 @@ def satellite(world, inputs):
     world.media["rhel"] = install
 
 
-def arbiter(world, inputs):
-    """The machines that others installed, with the accounts that the input names."""
-    from machines import Machine
-    for name, spec in inputs.all("Machine"):
-        if "provided" in spec["os"] and "ssh" in spec.get("access", {}):
-            machine = Machine(world, name, inputs)
-            system = System(machine, inputs.fqdn(name), "9.8", MINIMAL + ["tuned", "nmstate", "python3", "sudo", "openssh-server"])
-            address, servers = spec["network"]["contacts"][0]["address"], [one["address"] for _, one in inputs.all("DNSServer")]
-            system.state.update(
-                enabled=["sshd", "chronyd", "firewalld"], selinux="Enforcing", address=address,
-                network={"dns-resolver": {"config": {"server": servers}}, "interfaces": [{"name": "eth0", "ipv4": {"address": [{"ip": address}]}}]})
-            with world.lock:
-                system.account(spec["access"]["ssh"]["user"], "")
-            machine.write("etc/sudoers.d/account", "%s ALL=(ALL) NOPASSWD: ALL\n" % spec["access"]["ssh"]["user"], 0o440)
-            machine.divide("sda", 3)
-            system.programs()
-            machine.power_on()
+def provide(machine):
+    """Somebody else installs a machine, with the account that the input names."""
+    spec, inputs, world = machine.spec, machine.inputs, machine.world
+    system = System(machine, inputs.fqdn(machine.name), "9.8", MINIMAL + ["tuned", "nmstate", "python3", "sudo", "openssh-server"])
+    address, servers = spec["network"]["contacts"][0]["address"], [one["address"] for _, one in inputs.all("DNSServer")]
+    system.state.update(
+        enabled=["sshd", "chronyd", "firewalld"], selinux="Enforcing", address=address,
+        network={"dns-resolver": {"config": {"server": servers}}, "interfaces": [{"name": "eth0", "ipv4": {"address": [{"ip": address}]}}]})
+    with world.lock:
+        system.account(spec["access"]["ssh"]["user"], "")
+    machine.write("etc/sudoers.d/account", "%s ALL=(ALL) NOPASSWD: ALL\n" % spec["access"]["ssh"]["user"], 0o440)
+    machine.divide("sda", 3)
+    system.programs()
+    machine.power_on()

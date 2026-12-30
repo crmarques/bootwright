@@ -212,12 +212,17 @@ class Machine(Computer):
     def burn(self):
         """It is lost. What comes in its place has the same addresses, and new disks."""
         self.power_off()
+        block = self.folder / "sys/class/block"
         for disk in self.disks:
-            for part in (self.folder / "sys/class/block").glob(disk["name"] + "[0-9]*"):
+            for part in block.glob(disk["name"] + "[0-9]*"):
                 (self.folder / "dev" / part.name).unlink()
                 part.unlink()
-                shutil.rmtree(self.folder / "sys/class/block" / disk["name"] / part.name)
+                shutil.rmtree(block / disk["name"] / part.name)
             self.blank("dev/" + disk["name"], disk["sizeBytes"])
+        for volume in block.glob("dm-*"):
+            shutil.rmtree(volume)
+        for holder in block.glob("*/holders/*"):
+            holder.unlink()
 
     def signed(self, name):
         path = self.folder / "dev" / name

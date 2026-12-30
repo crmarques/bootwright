@@ -39,7 +39,9 @@ class Stage:
         openshift.furnish(world, self.inputs)
         outside.furnish(world, self.inputs)
         rhel.satellite(world, self.inputs)
-        rhel.arbiter(world, self.inputs)
+        self.provided = [name for name, spec in self.inputs.all("Machine") if "ssh" in spec.get("access", {})]
+        for name in self.provided:
+            rhel.provide(machines.Machine(world, name, self.inputs))
         self.inputs.invent(world)
         storage.furnish(world, self.inputs)
         for name, _ in self.inputs.all("MachineOS"):
@@ -88,13 +90,8 @@ class Stage:
     def prepare(self):
         """Everything of the README before `apply`."""
         repository, context = self.inputs.folder, self.inputs.context
-        for name, spec in self.inputs.all("Machine"):
-            if "ssh" in spec.get("access", {}):
-                # The arbiter has its keys since its first start. The one of the input is invented.
-                while not self.world.machines[name].addresses:
-                    time.sleep(0.1)
-                key = next(key for key in self.world.machines[name].host_keys() if key.startswith("ssh-ed25519"))
-                self.inputs.replace("Machine", name, spec["access"]["ssh"]["hostKey"], key)
+        for name in self.provided:
+            self.know(name)
         self.inputs.commit("The platform")
         self.run("controller", "install", "--yes")
         self.run("validate", "--repository", repository)
@@ -109,11 +106,22 @@ class Stage:
             self.run(*words, quiet=True)
         self.run("secret", "generate", "--yes", quiet=True)
         self.run("secret", "list")
-        for name, spec in self.inputs.all("Machine"):
-            if "ssh" in spec.get("access", {}):
-                login = spec["access"]["ssh"]
-                key = self.run("secret", "reveal", "--name", login["keyPairRef"], "--part", "ssh-publickey", quiet=True)
-                self.world.machines[name].write("home/%s/.ssh/authorized_keys" % login["user"], key, 0o600)
+        for name in self.provided:
+            self.enter(name)
+
+    def know(self, name):
+        """A machine that somebody else installed has its keys since its first start. The input names one of them."""
+        machine = self.world.machines[name]
+        while not machine.addresses:
+            time.sleep(0.1)
+        key = next(key for key in machine.host_keys() if key.startswith("ssh-ed25519"))
+        self.inputs.replace("Machine", name, self.inputs.spec("Machine", name)["access"]["ssh"]["hostKey"], key)
+
+    def enter(self, name):
+        """The account of such a machine lets the key pair of the input in."""
+        login = self.inputs.spec("Machine", name)["access"]["ssh"]
+        key = self.run("secret", "reveal", "--name", login["keyPairRef"], "--part", "ssh-publickey", quiet=True)
+        self.world.machines[name].write("home/%s/.ssh/authorized_keys" % login["user"], key, 0o600)
 
     def chosen(self):
         """The units that this run is about, with what `apply` does with each one."""

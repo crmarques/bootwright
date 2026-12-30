@@ -153,6 +153,31 @@ def play(world, fsid, cluster, words):
             here.gateway_of_its_own()
 
 
+# --- What a person does with a host that was lost ---------------------------------------------------------------------------------
+
+def remove_host(world, fsid, cluster, words, _):
+    """With `--offline --force`, its monitor and its OSDs go out of the cluster too."""
+    name, short = words[0], words[0].partition(".")[0]
+    if ("--offline" in words) != bool(ceph.unreachable(world, cluster, short)):
+        raise End(22, err="Error EINVAL: %s is %s" % (name, "online" if "--offline" in words else "offline"))
+    for what in cluster["hosts"], cluster["crush"], cluster["locations"]:
+        what.pop(name if what is cluster["hosts"] else short, None)
+    cluster["osds"] = {number: one for number, one in cluster["osds"].items() if one["host"] != short}
+    return "Removed host '%s'\n" % name
+
+
+def has_image(world, cluster, kind, host, known=ceph.has_image):
+    """cephadm pulls what a new host does not have, with the login that lies there."""
+    if not known(world, cluster, kind, host) and world.read("/etc/ceph/podman-auth.json", host):
+        world.hosts[host]["images"].update(world.state["registry"])
+    return known(world, cluster, kind, host)
+
+
+def add_host(world, fsid, cluster, words, _):
+    return ceph.apply(world, fsid, cluster, [], json.dumps({
+        "service_type": "host", "hostname": words[0], "addr": words[1], "labels": words[3].split(",")}))
+
+
 # --- What OpenShift wants of it --------------------------------------------------------------------------------------------------
 
 def look_for_monitor(world, fsid, own, err, known=ceph.look_for_monitor):
@@ -233,6 +258,8 @@ def shut(world, source, target):
     there, here = world.hosts[target], world.machines[source]
     if not world.machines[target].addresses:
         return "ssh: connect to host %s port 22: No route to host" % there["address"]
+    if not world.machines[target].enters:
+        return "ssh: connect to host %s port 22: Connection refused" % there["address"]
     if source != target and there["firewall"] is not None and not all(allowed(there["running rules"], one) for one in here.addresses):
         return "ssh: connect to host %s port 22: Connection refused" % there["address"]
     return ""
@@ -291,6 +318,9 @@ def furnish(world, inputs):
     """The registry of the vendor, the names, and the two fakes as one."""
     ceph.ceph, ceph.unreachable, ceph.look_for_monitor, ceph.PROGRAMS["cephadm"] = play, unreachable, look_for_monitor, export
     ceph.no_login = lambda world, host, user, public: shut(world, world.host, host) or no_login(world, host, user, public)
+    ceph.has_image = has_image
+    ceph.WRITES.update({"orch host rm": remove_host, "orch host add": add_host})
+    ceph.READS["cephadm get-pub-key"] = lambda world, fsid, cluster, words: cluster["key"] + "\n"
     world.storage, world.doors = {}, {}
     world.after.append(serve)
     key, cert = world.certificate("the-storage-itself", "ceph")

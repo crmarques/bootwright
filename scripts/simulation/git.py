@@ -278,7 +278,7 @@ class Argo(argocd.Argo):
         words += ["-c", "http.extraHeader=Authorization: Basic " + base64.b64encode(("%(username)s:%(password)s" % login).encode()).decode()]
         done = git("-C", store, *words, "fetch", "--quiet", "--prune", url, "+refs/heads/*:refs/heads/*")
         if done.returncode:
-            raise ValueError("ComparisonError: failed to list refs: " + done.stderr.decode().strip())
+            raise ValueError("Failed to load target state: failed to list refs: " + done.stderr.decode().strip())
         said = git("-C", store, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads", check=True).stdout.decode()
         self.seen[url] = time.monotonic(), dict(line.split() for line in said.splitlines())
         return self.seen[url][1]

@@ -164,10 +164,16 @@ def location(here, one):
     """It shows every backup of the bucket, whoever made it."""
     found, why = bucket(here, one)
     here.tell(one, phase="Available" if found else "Unavailable", message="" if found else why)
-    for one in [each["backup"] for each in kept(found)] if found else []:
-        here.have(VELERO, "Backup", one["metadata"]["name"], STORE, labels=one["metadata"]["labels"], spec=one["spec"], status=one["status"])
+    if found:
+        there = {each["backup"]["metadata"]["name"]: each["backup"] for each in kept(found)}
+        for each in here.every(VELERO, "Backup", STORE):
+            if each["metadata"]["name"] not in there:
+                here.drop(each)
+        for name, each in there.items():
+            here.have(VELERO, "Backup", name, STORE, labels=each["metadata"]["labels"], spec=each["spec"], status=each["status"])
 
 
+HOUR = 90  # seconds from one backup to the next
 BACKED = "cluster.open-cluster-management.io/backup"
 PARTS = {  # by the schedule, what is in its backup
     "acm-credentials-schedule": lambda one: "cluster.open-cluster-management.io/type" in labels(one),
@@ -199,17 +205,27 @@ def backup_schedule(here, one):
                 here.drop(each)
             return here.tell(one, phase="BackupCollision", lastMessage="Backup %s, from cluster with id %s, is using the same storage location." % (
                 newest["metadata"]["name"], newest["metadata"]["labels"][mark]))
+        if time.time() - newest["status"]["order"] > HOUR:
+            back_up(here, found, {mark: identity})
         return here.tell(one, phase="Enabled", lastMessage="Velero schedules are enabled")
-    ends = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 4200))
-    for name, chosen in PARTS.items():
+    for name in PARTS:
         here.make(VELERO, "Schedule", name, STORE, owner=one, labels={mark: identity}, spec={"schedule": one["spec"]["veleroSchedule"]},
                   status={"phase": "Enabled"})
+    back_up(here, found, {mark: identity})
+    return here.tell(one, phase="New", lastMessage="Velero schedules are created")
+
+
+def back_up(here, found, mark):
+    """One backup for each part, with what the cluster has now."""
+    ends = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 4200))
+    for name, chosen in PARTS.items():
         held = [each for each in here.objects.values() if chosen(each) and "velero.io/exclude-from-backup" not in labels(each)]
-        about = {"metadata": {"name": name + time.strftime("-%Y%m%d%H%M%S", time.gmtime()), "labels": {mark: identity, "velero.io/schedule-name": name}},
+        about = {"metadata": {"name": name + time.strftime("-%Y%m%d%H%M%S", time.gmtime()), "labels": dict(mark, **{"velero.io/schedule-name": name})},
                  "spec": {"storageLocation": "default"},
                  "status": {"phase": "Completed", "startTimestamp": now(), "order": time.time(), "expiration": ends}}
         found[0].stored[found[1] + about["metadata"]["name"]] = json.dumps({"backup": about, "objects": held}).encode()
-    return here.tell(one, phase="New", lastMessage="Velero schedules are created")
+    for path in [path for path in found[0].stored if path.startswith(found[1])][:-2 * len(PARTS)]:
+        del found[0].stored[path]  # The old ones end.
 
 
 @rule("Restore.cluster.open-cluster-management.io", "advanced-cluster-management")

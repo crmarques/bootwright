@@ -55,6 +55,12 @@ class Guest(Computer):
         with self.world.lock:
             self.host.ends(self.host.find(VM, "VirtualMachineInstance", self.name, SPACE))
 
+    def burn(self):
+        """Somebody stopped it, and its disk holds nothing any more."""
+        with self.world.lock:
+            self.host.stop(self.name, SPACE, {})
+            self.system = None
+
     def settle(self):
         """The power of a machine follows its instance, and an instance ends with its node."""
         found = self.host.find(VM, "VirtualMachineInstance", self.name, SPACE) if self.host.on and VM in self.host.kinds else None
