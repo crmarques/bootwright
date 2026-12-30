@@ -895,8 +895,11 @@ def manager(world, fsid):
 
 
 def quorum(world, fsid):
-    """The monitors, when most of those that were ever there still run."""
-    return sorted(one["id"] for _, one in daemons(world, fsid, "mon")) or None
+    """The monitors, when most of those that were ever there still run. In stretch mode, one without a location stays
+    outside (documented, not seen)."""
+    cluster = world.clusters[fsid]
+    return sorted(one["id"] for _, one in daemons(world, fsid, "mon")
+                  if not cluster["stretch"] or one["id"] in cluster["locations"]) or None
 
 
 def tick(world):
@@ -962,6 +965,8 @@ def deploy(world, fsid, cluster, name, document):
         for one in types[:1] if document.get("spec", {}).get("keepalive_only") else types:
             there = [c for c in world.hosts[host]["containers"] if c["service"] == name and c["type"] == one]
             if len(there) < document["placement"].get("count_per_host", 1) and has_image(world, cluster, one, host):
+                for place in document.get("spec", {}).get("crush_locations", {}).get(world.hosts[host]["fqdn"], []):
+                    cluster["locations"][host] = place.split("=")[1]
                 start(world, fsid, one, host if kind == "mon" else "%s.%s" % (host, os.urandom(3).hex()), name, host)
                 return True
     return False
@@ -1119,7 +1124,7 @@ def host_rows(world, fsid, cluster, _):
 
 def service_rows(world, fsid, cluster, words):
     if "--export" in words:
-        return [exported(one) for one in cluster["specs"].values()]
+        return [exported(one) for name, one in cluster["specs"].items() if "--service_name" not in words or name in words]
     rows = []
     for name, one in cluster["specs"].items():
         there = [c for _, c in daemons(world, fsid) if c["service"] == name]
@@ -1398,6 +1403,8 @@ def set_strategy(world, fsid, cluster, words, given):
 
 
 def set_location(world, fsid, cluster, words, given):
+    if words[0] not in quorum(world, fsid):
+        raise End(2, err="Error ENOENT: mon.%s does not exist" % words[0])
     cluster["locations"][words[0]] = words[1].split("=")[1]
 
 

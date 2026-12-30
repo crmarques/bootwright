@@ -167,11 +167,95 @@ new password, key or certificate, first run `bootwright secret set`.
 | Update with a sign-on | Before it, compare the template `external_server.conf` in the new image, make the changes of CEPH-170 there, and store it with `ceph config-key set mgr/cephadm/services/mgmt-gateway/external_server.conf -i <file>`. Without them, a user who signed in can become administrator. |
 | OSDs that somebody made with `tpm2: true` | Give each one a second key before the next restart or update: [the commands](../../knowledge_base/ceph/osds-with-tpm2.md). |
 | Replace a disk | `ceph orch osd rm <id> --replace --zap`, change the disk, put its new WWN into the `osd` service and apply it. In the input files, write it into `dataDisks` of the Machine and into the `osd` service. |
-| Replace a host | `ceph orch host drain <host>`, wait, `ceph orch host rm <host>`; for a lost host `rm` with `--offline --force`. Install the new one. Run `install -d -m 0750 /var/log/ceph` there, copy `/etc/containers/containers.conf.d/90-ceph-cluster.conf` from another member, and give it the key of `ceph cephadm get-pub-key`. Then `ceph orch host add <name> <address> --labels <labels>`. In a stretch cluster also `ceph osd crush move <short name> root=default datacenter=<site>` and, for a monitor, `ceph mon set_location`. With a sign-on, copy the firewall rules for port 8443 (`firewall-cmd --list-rich-rules`) from a member with a manager to a new one, and add the address of the new host on all of them. |
-| Replace the arbiter | Add the new host and monitor with its location, then `ceph mon set_new_tiebreaker <name>` |
+| Replace a host | [Below](#replace-a-host) |
+| Replace the arbiter | The new machine needs another name: Ceph does not let its arbiter go. Make it a member with the steps 2 and 4 [below](#replace-a-host), run `ceph mon set_new_tiebreaker <short name>`, and then take the old host out. |
 | Restore | Ceph has no backup of itself. Copy the data to another system. A lost cluster is built again, empty, by `bootwright apply`. |
 
 Files with an exported service hold private keys and passwords. Delete them after use.
+
+### Replace a host
+
+The new machine takes the name of the old one, and gets from a member that lives what every
+member has. These commands ran against a simulated cluster, and never on a real one.
+
+1. When the old host still works, empty it with `ceph orch host drain <host>`, and wait
+   until `ceph orch ps <host>` shows nothing.
+2. Install the new machine. Write the serial number of its root disk and the addresses of its
+   ports into the input files. The data disks are those of the old machine, and blank. With
+   others, [more has to be done](#with-other-data-disks). It is no member yet:
+
+   ```sh
+   bootwright forget --name Machine/ceph-03
+   bootwright apply
+   ```
+
+3. Take the old host out of the cluster: `ceph orch host rm <host> --offline --force`. From
+   now on, run no `bootwright capture` until step 6: it could take the host out of the
+   input files.
+4. Make the new machine a member. Write these commands into a file on the controller, change
+   the values at the top, and start it with `bash`. When it ends with an error, it can start
+   again.
+
+   ```sh
+   good=ceph-02 # the Machine of a member that lives and has the label `_admin`
+   new=ceph-03 host=ceph-03.machines.example.test address=198.51.100.13 labels=mon,osd
+   site=dc1 # only for a monitor of a stretch cluster, else empty
+
+   set -euo pipefail
+   on() { bootwright ssh --name "$1" -- "$2"; }
+   ceph() { on "$good" "sudo cephadm shell -- ceph $*"; }
+
+   # What every member has. It is no error when one of these files is missing.
+   on "$good" 'cd / && sudo tar --ignore-failed-read -c etc/yum.repos.d/ceph-cluster.* \
+     etc/containers/containers.conf.d/90-ceph-cluster.conf etc/containers/certs.d \
+     etc/ceph/podman-auth.json etc/firewalld/policies/ceph-cluster.xml \
+     etc/sudoers.d/ceph-cluster etc/sysctl.d/89-ceph-cluster.conf \
+     etc/bootwright/storage-cluster.json' |
+     on "$new" 'sudo tar -C / -x && sudo firewall-cmd --reload'
+   version=$(on "$good" "rpm -q --queryformat '%{VERSION}-%{RELEASE}' cephadm")
+   on "$new" "sudo env ACCEPT_EULA=yes dnf --assumeyes install \
+     cephadm-$version podman lvm2 cryptsetup"
+   on "$new" 'sudo install -d -m 0750 /var/log/ceph &&
+     sudo install -m 0600 /dev/null /var/log/ceph/cephadm.log'
+
+   # The account that the cluster uses.
+   user=$(ceph cephadm get-user) key=$(ceph cephadm get-pub-key)
+   on "$new" "getent passwd $user > /dev/null || sudo useradd --create-home $user"
+   on "$new" "sudo install -d -m 0700 -o $user ~$user/.ssh &&
+     echo '$key' | sudo tee ~$user/.ssh/authorized_keys > /dev/null &&
+     sudo restorecon -R ~$user/.ssh"
+
+   if [ -n "$site" ]; then # in stretch mode, a monitor must know its site when it starts
+     ceph orch ls --service_name mon --export --format json |
+       jq --arg host "$host" --arg place "datacenter=$site" \
+         '.[0] | .spec.crush_locations[$host] = [$place]' | ceph orch apply -i -
+   fi
+   ceph orch host add "$host" "$address" --labels "$labels"
+   ```
+
+5. The host gets its daemons, and an OSD on each disk that the `osd` service names. In a
+   stretch cluster, wait until `ceph osd tree` shows the host, then put it at its site:
+   `ceph osd crush move <short name> root=default datacenter=<site>`.
+6. With a sign-on, each host with a manager lets only known addresses in at port 8443. When
+   the address is new, write it into `/etc/firewalld/policies/ceph-cluster.xml` there, and
+   run `firewall-cmd --reload`. When `ceph -s` is healthy again, `bootwright capture --check`
+   finds no difference.
+
+#### With other data disks
+
+The `osd` service names each disk. So the input of the finished cluster changes too, and
+`apply` refuses every work (`build.locked`) until `bootwright capture` took it over:
+
+1. Run the `forget` of step 2. Then take the old host and its service out of the cluster:
+   `ceph orch host rm <host> --offline --force`, `ceph orch rm osd.<service_id> --force`.
+2. Write the new numbers into `dataDisks` of the Machine and into the `osd` service. Commit
+   them, and run `bootwright capture`. A stretch cluster is not ready now, because its sites
+   are not equal, so the input stays as you wrote it. In another cluster, `capture` takes
+   the host and its service out of the input files.
+3. Run the `apply` of step 2, and go on with step 4. Then give Ceph the new `osd` service
+   with `ceph orch apply -i`, and go on with step 5.
+4. When `capture` took them out, write the host and its service back before step 6, commit
+   that, and run `bootwright capture` again.
 
 ## What `destroy` leaves
 
@@ -217,10 +301,10 @@ Everything stored in the cluster is lost.
   bind password and the STS key. Everyone with the right to read hosts in the dashboard
   can see them. Use a bind account with few rights.
 - A host that somebody adds by hand and that runs a manager does not refuse 8443/tcp.
-  With a sign-on, set the firewall rules there first ("Replace a host" above).
+  With a sign-on, set the firewall rules there first ([Replace a host](#replace-a-host)).
 - On a member, the log folder of Ceph is for `root` only, and a container without a log
   driver of its own logs nothing: its output comes back to the caller. A member that
-  others add does not get these settings ("Replace a host" above).
+  others add does not get these settings ([Replace a host](#replace-a-host)).
 - `destroy` refuses a cluster with a host that no object describes. When the cluster
   gives no answer, nobody can name such a host, and a note of `destroy` says so. Look at
   `ceph orch host ls` while it still answers.
