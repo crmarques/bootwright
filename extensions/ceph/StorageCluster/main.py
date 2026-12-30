@@ -68,7 +68,7 @@ def read(call):
             return call.answer("present", clusterID=fsid, declared=health.declared(call, ceph, facts))
     except Failure as failure:
         # That a member does not answer, or is not the declared machine, says nothing about the cluster.
-        if type(failure) is not NoAnswer and not failure.code.startswith("ceph."):
+        if type(failure) not in (NoAnswer, shell.NoMonitor) and not failure.code.startswith("ceph."):
             raise
         missing = [failure.message.rstrip(".")]
     return call.answer("partial", "The cluster is not ready: %s.%s" % ("; ".join(missing), health.settles(missing)))
@@ -330,14 +330,25 @@ def remove(call):
 def refuse_shared(call, ceph):
     """Asks the cluster itself whose it is, then for hosts that no object describes (CEPH-32, CEPH-66). It asks in any
     case: no unit of a member tells whether the cluster lives, because its monitors can run on such a host."""
+    owner, had_osds, ceph.strict = None, call.record.get("disks"), True
     try:
-        owner = ceph.owners(limit=60).get(shell.entry(call), call.mark)
-    except Failure as failure:
-        # Only a monitor that lives says this about a key. Until it takes one, nobody knows which hosts there are.
-        if getattr(failure, "exit", 0) == errno.EACCES and call.record.get("disks"):
+        # Without its image, the question cannot run.
+        ceph.on_host(lambda host: ceph.login and host.program(member.have_image, {"image": ceph.image}, timeout=1800))
+        owner = ceph.owners(reach=60).get(shell.entry(call), call.mark)
+    except shell.NoMonitor:
+        pass  # it is dead
+    except shell.Refused as refused:
+        # It is dead too when no administration host has the configuration. But only a monitor that lives refuses a key.
+        if had_osds and (ceph.login or refused.exit == errno.EACCES):
             raise
+    except NoAnswer as failure:
+        failure.message += " So nobody knows whether the cluster `%s` lives. Repair this and try again. When a host " \
+            "is lost for good, `bootwright forget --name StorageCluster/%s` drops the record, and all that is left of " \
+            "the cluster stays as it is." % (ceph.fsid, call.object["metadata"]["name"])
+        raise
+    if owner is None:
         ceph.hosts = []  # nobody waits for it again
-        if call.record.get("disks"):  # without it, the cluster never had an OSD
+        if had_osds:
             call.note("The cluster `%s` gives no answer. A host that somebody added to it, and that no object "
                       "describes, would still have its daemons and its disks." % ceph.fsid)
         return

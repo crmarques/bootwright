@@ -18,7 +18,8 @@ MARK = "/etc/bootwright/storage-cluster.json"
 REPOSITORY, REPOSITORY_TRUST = "/etc/yum.repos.d/ceph-cluster.repo", "/etc/yum.repos.d/ceph-cluster.pem"
 PODMAN = "/etc/containers/containers.conf.d/90-ceph-cluster.conf"
 REGISTRY_TRUST = "/etc/containers/certs.d/%s/ceph-cluster.crt"
-CONF, LOGIN, SUDO = "/etc/ceph/ceph.conf", "/etc/ceph/podman-auth.json", "/etc/sudoers.d/ceph-cluster"
+CONF, KEYRING = "/etc/ceph/ceph.conf", "/etc/ceph/ceph.client.admin.keyring"
+LOGIN, SUDO = "/etc/ceph/podman-auth.json", "/etc/sudoers.d/ceph-cluster"
 # Its name puts it before the files of cephadm, `90-ceph-<fsid>-...`: where there is one, that one counts.
 KERNEL = "/etc/sysctl.d/89-ceph-cluster.conf"
 POLICY, POLICY_FILE = "ceph-cluster", "/etc/firewalld/policies/ceph-cluster.xml"
@@ -86,6 +87,15 @@ def look(mark, fsid):
     for path in paths([*FILES, MARK]):
         (ours if mine and not (client and path == CONF) else others).append(path)
     return {"others": others, "ours": ours}
+
+
+def login(fsid):
+    """What a command of the cluster finds here: 2 for all that it needs, 1 when the key or cephadm is missing, and 0
+    without the configuration. cephadm takes only the key from a member that loses the label `_admin`. One that was
+    installed again has nothing (CEPH-RESOURCES-98)."""
+    if fsid not in disks.read(CONF):
+        return 0
+    return 2 if shutil.which("cephadm") and os.path.exists(KEYRING) else 1
 
 
 def paths(patterns):
@@ -327,6 +337,14 @@ def pull(images, address, trust, login):
                     input=login["password"], code="ceph.registry")
     run.command(["podman", "pull", "--quiet", *file, *images], env=ON_DISK, code="ceph.registry")
     return said("podman", "image", "inspect", "--format", "{{.Id}}", *images).split()
+
+
+def have_image(image):
+    """Pulls the image when it is missing. `cephadm shell` does that too, but without the login of the registry. When
+    this fails, the command that needs the image says why."""
+    if run.command(["podman", "image", "inspect", "--format", "{{.Id}}", image], check=False).code:
+        file = ["--authfile", LOGIN] if os.path.exists(LOGIN) else []
+        run.command(["podman", "pull", "--quiet", *file, image], env=ON_DISK, check=False)
 
 
 def run_container(image, proxy):

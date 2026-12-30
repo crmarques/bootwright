@@ -19,6 +19,7 @@ import objects_input as given
 from StorageObject import main
 from bootwright import run, ssh, unit
 from bootwright.call import Failure, Stopped
+from lib import member
 
 # A unit of `systemd`: what starts it does not wait, and what stops it does. A file holds the number of its process.
 SYSTEMD_RUN = r"""#!/bin/sh
@@ -72,6 +73,8 @@ class Case(unittest.TestCase):
             """`ssh.Host._call`, in this process."""
             if host.name in case.away:
                 raise ssh.NotConnected("%s does not answer over SSH: no route." % host.name)
+            if function is member.login:
+                return 2
             return json.loads(json.dumps(function(**json.loads(json.dumps(arguments or {})))))
         self.directly = [mock.patch.object(ssh.Host, "run", on_host), mock.patch.object(ssh.Host, "_call", call)]
         for patch in self.directly + [

@@ -18,6 +18,7 @@ import json
 
 from bootwright import run, ssh, wait
 from bootwright.call import Failure, NoAnswer
+from lib import member
 
 # A module of the active manager answers these commands, not a monitor.
 MANAGER = ("ceph orch ", "ceph cephadm ", "ceph dashboard ", "ceph fs subvolumegroup ",
@@ -74,8 +75,13 @@ class Refused(Failure):
         self.exit = result.code
 
 
+class NoMonitor(NoAnswer):
+    """The client ran and found no monitor, or no administration host has anything of the cluster. Every other
+    `NoAnswer` leaves open whether the cluster lives."""
+
+
 class Shell:
-    """Commands run on the first administration host that answers. A `StorageCluster` itself gives its `fsid`."""
+    """Commands run on one administration host (CEPH-RESOURCES-98). A `StorageCluster` itself gives its `fsid`."""
 
     def __init__(self, call, fsid=""):
         self.call = call
@@ -86,19 +92,21 @@ class Shell:
         # Until cephadm gave the key to the others, only the bootstrap host has it.
         names.sort(key=lambda name: name != spec["config"]["bootstrapMachineRef"])
         self.hosts = [call.host(name) for name in names]
+        self.host = None  # the one that has all commands. The first command chooses it.
+        self.login = 0  # what that one has of the cluster (`member.login`)
+        self.strict = False  # whether a host that gives no answer while one is chosen ends the call
 
     def on_host(self, work):
-        """Gives `work(host)` for the first administration host that answers. From then on that one is asked first."""
-        missing = NoAnswer("No administration host has the cluster `%s`." % self.fsid)
-        for host in self.hosts:
+        """Gives `work(host)` for the chosen host. `work` starts something only with its last connection. So when a
+        connection did not come about, nothing started there, and only then another host is chosen."""
+        silent = NoMonitor("No administration host has the cluster `%s`." % self.fsid)
+        for _ in self.hosts:
+            self.host = self.host or self._choose()
             try:
-                found = work(host)
+                return work(self.host)
             except ssh.NotConnected as error:
-                missing = error
-                continue
-            self.hosts = [host] + [other for other in self.hosts if other is not host]
-            return found
-        raise missing
+                self.host, silent = None, error
+        raise silent
 
     def line(self, argv, limit=120):
         """The whole command line. A client of Ceph can hang for ever, so `timeout` ends it. An image that podman
@@ -121,15 +129,17 @@ class Shell:
         """Runs one command that only reads, and gives the JSON that it prints."""
         argv = [str(one) for one in argv] + ([] if argv[0] == "radosgw-admin" else ["--format", "json"])
         result = self._answered(argv, None, limit, secret)
+        message = "Ceph gave no usable answer to `%s`." % " ".join(argv)
         # With `--connect-timeout`, the client itself ends when it finds no monitor.
-        silent = result.code in ENDED or result.code == 1 and result.err.strip().endswith("timed out")
-        if result.code and not silent:
+        if result.code == 1 and result.err.strip().endswith("timed out"):
+            raise NoMonitor(message)
+        if result.code and result.code not in ENDED:
             raise Refused(argv, result, secret)
         try:
             # A client can print its whole answer and then hang. The answer is good.
             return json.loads(result.out)
         except ValueError:
-            raise NoAnswer("Ceph gave no usable answer to `%s`." % " ".join(argv)) from None
+            raise NoAnswer(message) from None
 
     def owners(self, limit=120, reach=0):
         """The owner list of the cluster: the value of each entry `owner/<Kind>/<name>`. With `reach`, it looks only
@@ -186,31 +196,51 @@ class Shell:
 
     # How it works.
 
+    def _choose(self):
+        """The first administration host that answers and has the login of the cluster. When none has it, one that finds
+        the monitors is better than one that finds nothing: only a cluster that lives refuses a command without a key."""
+        found, silent = {}, []
+        for host in self.hosts:
+            try:
+                found[host] = host.program(member.login, {"fsid": self.fsid}, timeout=120, reads=True)
+            except (ssh.NotConnected, ssh.Lost) as error:
+                if self.strict:
+                    raise
+                silent.append(str(error))
+                continue
+            if found[host] == 2:
+                break
+        if not found:
+            raise ssh.NotConnected(" ".join(silent))
+        best = max(found, key=found.get)
+        self.login = found[best]
+        return best
+
     def _answered(self, argv, input, limit, secret):
-        result = self._once(argv, input, limit, secret)
+        result = self.on_host(lambda host: self._once(host, argv, input, limit, secret))
         if not result.code or not (" ".join(argv) + " ").startswith(MANAGER):
             return result
+        host = self.host  # the command started there, so it starts on no other one
 
         def look():
             # A manager that just started refuses a good command. So a refusal counts only when the same one stood
             # before and after it.
-            standing = self._manager()
-            again = self._once(argv, input, limit, secret)
-            if again.code in ENDED + (NOT_LOADED,) or again.code and self._manager() != standing:
+            standing = self._manager(host)
+            again = self._once(host, argv, input, limit, secret)
+            if again.code in ENDED + (NOT_LOADED,) or again.code and self._manager(host) != standing:
                 raise wait.NotYet("it starts again")
             return again
         return wait.until(self.call, "the manager of Ceph answers", look, limit=RESTART, every=EVERY,
                           code="ceph.not-ready")
 
-    def _once(self, argv, input, limit, secret):
-        return self.on_host(lambda host: host.run(
-            self.line(argv, limit), input=input, timeout=limit + 60, check=False, quiet=secret))
+    def _once(self, host, argv, input, limit, secret):
+        return host.run(self.line(argv, limit), input=input, timeout=limit + 60, check=False, quiet=secret)
 
-    def _manager(self):
+    def _manager(self, host):
         """The number of the active manager, when its orchestrator answers."""
         found = {}
         for argv in ("ceph", "orch", "status"), ("ceph", "mgr", "dump"):
-            result = self._once(argv + ("--format", "json"), None, 30, False)
+            result = self._once(host, argv + ("--format", "json"), None, 30, False)
             if result.code:
                 raise wait.NotYet("no manager is active")
             found.update(json.loads(result.out))

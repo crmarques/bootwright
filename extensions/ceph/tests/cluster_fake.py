@@ -45,6 +45,7 @@ exit "$code"
 SECRETS = {"lockbox": "AQDlockbox-Key-7==", "sts": "Sts-Key-81234567", "hash": "$2b$12$password-Hash-9",
            "bootstrap": "generated-Password-9", "administrator": "AQDexamplekeyexamplekeyexamplekey=="}
 LICENCE = "mgr/cephadm/20.2.1-405_license_0123456789abcdef0123456789abcdef"
+DENIED = "[errno 13] RADOS permission denied (error connecting to the cluster)"  # by a monitor that lives
 KEYRING = "[client.admin]\n\tkey = %s\n" % SECRETS["administrator"]
 LOG, MESSAGES = "/var/log/ceph/cephadm.log", "/var/log/messages"
 # The options of `cephadm bootstrap`, and how many values each has.
@@ -1047,6 +1048,8 @@ def enter_shell(world, _, *arguments):
         raise End(1, err=err + "Error initializing cluster client: "
                   "ObjectNotFound('RADOS object not found (error calling conf_read_file)')")
     look_for_monitor(world, fsid, own, err)
+    if not world.read("/etc/ceph/ceph.client.admin.keyring"):
+        raise End(13, err=err + DENIED)
     hangs = world.told("hangs ", " ".join(command[1:]))
     if hangs and hangs != "at the end":
         raise End(124)
@@ -1084,7 +1087,7 @@ def ceph(world, fsid, cluster, command):
     line, given = " ".join(words), world.given() if "-" in words else ""
     refused = world.told("refuses ", line)
     if refused == "the key":
-        raise End(13, err="[errno 13] RADOS permission denied (error connecting to the cluster)")
+        raise End(13, err=DENIED)
     if refused:
         raise End(22, err="Error EINVAL: " + (refused if isinstance(refused, str) else "made to fail"))
     if words[0] in ("orch", "cephadm", "dashboard") and (cluster["restarting"] or not manager(world, fsid)):

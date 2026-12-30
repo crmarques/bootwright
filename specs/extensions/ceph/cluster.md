@@ -11,7 +11,6 @@
 | --- | --- |
 | FSID | The id of one Ceph cluster |
 | Member | A Machine in `nodes`. Its `labels` are labels of cephadm. |
-| Administration host | A member with the label `_admin`. The first that answers runs `cephadm shell`. |
 | Data site, arbiter | In a stretch cluster: one of the two sites with data; the member at the third |
 
 ### The build
@@ -32,8 +31,8 @@
 
 ### The removal
 
-1. Reach every member, else change nothing (`safety.unknown`).
-2. Try `ceph mgr module disable cephadm`, and stop all managers (CEPH-66).
+1. Reach every member (CEPH-66).
+2. Try `ceph mgr module disable cephadm`, and stop all managers.
 3. On each member, stop `ceph-<fsid>.target`, clear the disks (CEPH-195), run
    `cephadm rm-cluster --force --fsid <fsid>` and take back the rest (CEPH-197).
 4. Prove each one clean (CEPH-196).
@@ -252,8 +251,9 @@ In a stretch cluster also:
 - **CEPH-66** `remove` MUST first stop and disable each unit `ceph-<fsid>@mgr.*` and its
   container on all members, and prove that none runs: a living one puts its files back.
   A host of the cluster that no object describes ends `remove` before any change. So
-  does a cluster with OSDs that refuses to name them. When it gives no answer, a note
-  says so.
+  does a cluster with OSDs that refuses to name them, and a failed connection. The
+  cluster counts as dead, with a note, only when a question ran and no monitor answered,
+  or each host with the label `_admin` answered and has no configuration.
 - **CEPH-195** `remove` MUST clear only a disk that `disks` or an `osd` service names,
   after CEPH-37, and that holds a volume of the cluster: one with the tag
   `ceph.cluster_fsid=<fsid>`, or, on one of `disks`, what a cut `ceph-volume` leaves:

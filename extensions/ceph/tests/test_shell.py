@@ -4,6 +4,7 @@ import json
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cluster_input as given  # noqa: E402
@@ -15,6 +16,7 @@ from bootwright.call import Failure, NoAnswer  # noqa: E402
 from lib import shell  # noqa: E402
 
 FSID = ("ceph", "fsid")
+CONF, KEY = "etc/ceph/ceph.conf", "etc/ceph/ceph.client.admin.keyring"
 
 
 def two_admins(objects):
@@ -30,15 +32,67 @@ class Shell(Case):
         return hosts, shell.Shell(hosts.call("create", hosts.record), hosts.record["clusterID"])
 
     def test_the_first_host_that_answers(self):
-        # Proves: SAFETY-3
+        # Proves: SAFETY-3, CEPH-RESOURCES-98
         hosts, ceph = self.cluster()
         (hosts.folder / "ceph-01/off").touch()
         self.assertEqual(hosts.record["clusterID"] + "\n", ceph.run(*FSID).out)
-        self.assertEqual(["ceph-03", "ceph-01"], [host.name for host in ceph.hosts])
+        self.assertEqual("ceph-03", ceph.host.name)
         (hosts.folder / "ceph-03/off").touch()
         with self.assertRaises(ssh.NotConnected) as raised:
             ceph.run(*FSID)
         self.assertEqual("safety.unknown", raised.exception.code)
+        self.assertRegex(raised.exception.message, "ceph-01 does not answer .* ceph-03 does not answer ")
+
+    def without_label(self, hosts, number, *gone):
+        """`_admin` goes, and then cephadm takes the key. The configuration stays."""
+        with hosts.world:
+            hosts.cluster["hosts"][given.fqdn(number)]["labels"].remove("_admin")
+            for file in gone or (KEY,):
+                (hosts.folder / ("ceph-%02d" % number) / file).unlink()
+
+    def test_a_host_without_the_login_of_the_cluster(self):
+        """One that was installed again answers too, and also one that lost its label."""
+        # Proves: CEPH-RESOURCES-98
+        for gone, code in ((KEY,), 13), (("bin/cephadm", CONF, KEY), 127):
+            with self.subTest(gone):
+                hosts, ceph = self.cluster()
+                self.without_label(hosts, 1, *gone)
+                self.assertEqual(hosts.record["clusterID"] + "\n", ceph.run(*FSID).out)
+                self.assertEqual("ceph-03", ceph.host.name)
+                # Nobody else answers. So what this one says counts.
+                (hosts.folder / "ceph-03/off").touch()
+                with self.assertRaises(shell.Refused) as raised:
+                    ceph.run(*FSID)
+                self.assertEqual(code, raised.exception.exit)
+        with self.subTest("the other one still finds a monitor, and that one lives"):
+            hosts, ceph = self.cluster()
+            self.without_label(hosts, 1, "bin/cephadm", CONF, KEY)
+            self.without_label(hosts, 3)
+            with self.assertRaises(shell.Refused) as raised:
+                ceph.run(*FSID)
+            self.assertEqual((13, "ceph-03"), (raised.exception.exit, ceph.host.name))
+
+    def test_a_command_starts_only_once(self):
+        """Its host goes away right after it. Nobody knows how far it came, so no other host gets it."""
+        # Proves: CEPH-RESOURCES-98, SAFETY-3
+        real = ssh.Host.run
+
+        def lost(result):
+            raise ssh.Lost("The connection broke.")
+        for ends in lost, lambda result: result._replace(code=124), lambda result: result._replace(code=137):
+            for command in ("config", "set", "mgr", "mgr/dashboard/ssl", "false"), ("orch", "host", "label", "add", given.SECOND, "web"):
+                hosts, ceph = self.cluster()
+
+                def goes(host, *arguments, **options):
+                    result = real(host, *arguments, **options)
+                    (hosts.folder / host.name / "off").touch()
+                    return ends(result)
+                with self.subTest(command=command), mock.patch.object(ssh.Host, "run", goes), self.assertRaises(NoAnswer):
+                    ceph.run("ceph", *command)
+                self.assertEqual([" ".join(command)], [line[5:] for line in hosts.commands() if line.split()[1] == command[0]])
+                # The next command is another one.
+                self.assertEqual(hosts.record["clusterID"] + "\n", ceph.run(*FSID).out)
+                self.assertEqual("ceph-03", ceph.host.name)
 
     def test_no_answer_is_no_refusal(self):
         # Proves: SAFETY-3
@@ -63,7 +117,7 @@ class Shell(Case):
         with hosts.world:
             hosts.world.state["login"], hosts.world.hosts["ceph-01"]["images"] = None, {}
         self.assertEqual(hosts.record["clusterID"] + "\n", ceph.run(*FSID).out)
-        self.assertEqual(["ceph-01", "ceph-03"], [host.name for host in ceph.hosts])
+        self.assertEqual("ceph-01", ceph.host.name)
 
     def test_a_manager_that_starts_again(self):
         hosts, ceph = self.cluster(

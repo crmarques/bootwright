@@ -16,11 +16,13 @@ from cluster_case import Case, differences, write  # noqa: E402
 from cluster_fake import SECRETS, volume  # noqa: E402
 from cluster_input import FILES, FIRST, MOUNTED, OTHER, SECOND, THIRD  # noqa: E402
 
+from bootwright import ssh  # noqa: E402
 from bootwright.call import Failure  # noqa: E402
 from StorageCluster import main  # noqa: E402
 
 THEIRS = "feedfeedfeedfeed/StorageCluster/ceph"
 LOG = "var/log/ceph/cephadm.log"
+KEYRING = "etc/ceph/ceph.client.admin.keyring"
 KEYS = "home/ceph-admin/.ssh/authorized_keys"
 SILENT = "The cluster `%s` gives no answer. A host that somebody added to it, and that no object describes, would " \
     "still have its daemons and its disks."
@@ -41,6 +43,32 @@ def monitors(hosts, *names):
                 del here["units"][unit]
                 here["containers"] = [one for one in here["containers"] if one["unit"] != unit]
                 world.remove("/etc/systemd/system/*.wants/" + unit, name)
+
+
+def without_key(hosts):
+    """Somebody took the label `_admin` from the only administration host, and then cephadm took the key. The configuration
+    stays there, and the monitors live."""
+    with hosts.world:
+        hosts.cluster["hosts"][FIRST]["labels"].remove("_admin")
+        (hosts.folder / "ceph-01" / KEYRING).unlink()
+
+
+def undeclared(hosts):
+    """Somebody added a host by hand. Its manager would put everything back, and nobody clears its disks."""
+    hosts.objects = copy.deepcopy(hosts.objects)
+    spec = hosts.objects["StorageCluster/ceph"]["spec"]
+    spec["nodes"] = [one for one in spec["nodes"] if one["machineRef"] != "ceph-03"]
+    services = spec["config"]["services"]
+    services.remove(next(one for one in services if given.name(one) == "osd.data-3"))
+    hosts.record["disks"] = [one for one in hosts.record["disks"] if one["machine"] != "ceph-03"]
+
+
+def taken_over(hosts):
+    """The FSID alone would say that it is ours."""
+    for name in hosts.world.hosts:
+        (hosts.folder / name / "etc/bootwright/storage-cluster.json").unlink()
+    with hosts.world:
+        hosts.cluster["keys"]["owner/StorageCluster/ceph"] = THEIRS
 
 
 def pull(hosts, number):
@@ -162,6 +190,71 @@ class Remove(Case):
         self.assertEqual(([{"message": SILENT % hosts.record["clusterID"]}], "absent"),
                          (hosts.calls[-1].notes, hosts.read().name))
 
+    def test_a_removal_that_was_cut_after_the_login_was_gone(self):
+        # Proves: CEPH-66, CEPH-RESOURCES-98
+        """No monitor lives, and nobody has the key any more. That is no refusal, so the removal goes on. Where the
+        configuration is gone too, nobody waits for a monitor."""
+        def check(gone):
+            hosts = self.standing()
+            monitors(hosts)
+            hosts.world.state["waited"] = 0
+            for file in gone:
+                (hosts.folder / "ceph-01" / file).unlink()
+            hosts.remove()
+            return ([{"message": SILENT % hosts.record["clusterID"]}], "absent", 0 if len(gone) > 1 else 60), (
+                hosts.calls[-1].notes, hosts.read().name, hosts.world.state["waited"])
+        self.together(check, [["etc/ceph/ceph.conf", KEYRING], [KEYRING]])
+        with self.subTest("only the mark is left there, and cephadm is gone too"):
+            hosts = self.standing()
+            hosts.interrupt(hosts.remove, "ceph-01: os.remove /etc/bootwright/storage-cluster.json")
+            (hosts.folder / "ceph-01/bin/cephadm").unlink()
+            start = len(sys.stderr.getvalue())
+            hosts.remove()
+            self.assertIn("timeout: failed to run command", sys.stderr.getvalue()[start:])
+            self.assertEqual(([{"message": SILENT % hosts.record["clusterID"]}], "absent"),
+                             (hosts.calls[-1].notes, hosts.read().name))
+
+    def test_a_failure_that_says_nothing_about_the_cluster(self):
+        # Proves: CEPH-32, CEPH-66, SAFETY-3
+        """The cluster lives, and it has a host that is not declared, or is of others. Every member just answered. Then
+        the only host with the login fails once: at the look for the login, or at the question itself."""
+        def two_admins(objects):
+            objects["StorageCluster/ceph"]["spec"]["nodes"][1]["labels"].append("_admin")
+            return given.small(objects)
+        away, lost = ssh.NotConnected("ceph-01 does not answer."), ssh.Lost("The connection to ceph-01 broke.")
+        fails = {
+            "the look does not begin": [("login", away)], "the look breaks": [("login", lost)],
+            "the look takes too long": [("login", Failure("calls.time-limit", "`ceph-01 login` did not end."))],
+            "the question does not begin, and then no look": [("env", away), ("login", away)],
+            "the question breaks": [("env", lost)]}
+        coming, real = {}, ssh.Host._execute
+
+        def execute(host, argv, input, timeout, label, *more, **options):
+            rest = coming.get(host.login["keyFile"]) if host.name == "ceph-01" else None
+            if rest and rest[0][0] == label:
+                raise rest.pop(0)[1]
+            return real(host, argv, input, timeout, label, *more, **options)
+
+        def check(case):
+            name, change, admins = case
+            hosts = self.standing(admins)
+            change(hosts)
+            if admins is two_admins:  # the other one was installed again, so what it says proves nothing
+                for gone in "bin/cephadm", "etc/ceph/ceph.conf", KEYRING:
+                    (hosts.folder / "ceph-02" / gone).unlink()
+            coming[str(hosts.folder / "key")] = list(fails[name])
+            code = said = ""
+            try:
+                hosts.remove()
+            except Failure as failure:
+                code, said = failure.code, failure.message
+            wanted = fails[name][0][1].code
+            return (wanted, True, wanted == "safety.unknown", []), (
+                code, "ceph-01" in said, "`bootwright forget --name StorageCluster/ceph`" in said, hosts.effects())
+        with mock.patch.object(ssh.Host, "_execute", execute):
+            self.together(check, [(name, change, admins) for name in fails for change in (undeclared, taken_over)
+                                  for admins in (given.small, two_admins)])
+
     def test_what_others_put_on_a_free_disk(self):
         # Proves: CEPH-195, SAFETY-84
         """The first removal did not come to its end, so the member still shows the FSID. Days later the next one
@@ -236,7 +329,7 @@ class Remove(Case):
             stream.write("%s %s\n" % (" ".join(given.text("old.pub").split()[:2]), given.MARK))
         self.assertEqual("present", hosts.read().name)
         # A cluster that no longer lives cannot say whose it is, nor which hosts it has.
-        hosts.world.faults["hangs config-key dump"] = True
+        monitors(hosts)
         hosts.remove()
         self.assertEqual([{"message": SILENT % hosts.record["clusterID"]}], hosts.calls[-1].notes)
         self.assertEqual("absent", hosts.read().name)
@@ -245,22 +338,6 @@ class Remove(Case):
 
     def test_what_it_refuses_before_it_changes_anything(self):
         # Proves: CEPH-32, CEPH-37, CEPH-66, CEPH-195, SAFETY-6
-        def undeclared(hosts):
-            """Somebody added a host by hand. Its manager would put everything back, and nobody clears its disks."""
-            hosts.objects = copy.deepcopy(hosts.objects)
-            spec = hosts.objects["StorageCluster/ceph"]["spec"]
-            spec["nodes"] = [one for one in spec["nodes"] if one["machineRef"] != "ceph-03"]
-            services = spec["config"]["services"]
-            services.remove(next(one for one in services if given.name(one) == "osd.data-3"))
-            hosts.record["disks"] = [one for one in hosts.record["disks"] if one["machine"] != "ceph-03"]
-
-        def taken_over(hosts):
-            """The FSID alone would say that it is ours."""
-            for name in hosts.world.hosts:
-                (hosts.folder / name / "etc/bootwright/storage-cluster.json").unlink()
-            with hosts.world:
-                hosts.cluster["keys"]["owner/StorageCluster/ceph"] = THEIRS
-
         def marked(*members):
             """The mark of another context is on these members, and all that runs there is ours."""
             return lambda hosts: [write(name + "/etc/bootwright/storage-cluster.json", json.dumps({"owner": THEIRS}))(
@@ -313,6 +390,20 @@ class Remove(Case):
                 "`/etc/yum.repos.d/ceph-cluster.repo` on `%s`" % name for name in (FIRST, SECOND, THIRD)]),
             "it does not name its hosts": ("ceph.command", silent, ["timed out"]),
             "it does not say whose it is": ("ceph.command", denied, ["permission denied"]),
+            "it refuses the question for another reason": (
+                "ceph.command", lambda hosts: [undeclared(hosts), hosts.world.faults.update(
+                    {"refuses config-key dump owner/": "no space left"})], ["no space left"]),
+            "cephadm is gone from the only administration host": (
+                "ceph.command", lambda hosts: [undeclared(hosts), (hosts.folder / "ceph-01/bin/cephadm").unlink()],
+                ["exit code 127"]),
+            "it does not answer in time": (
+                "safety.unknown", lambda hosts: [undeclared(hosts), hosts.world.faults.update(
+                    {"hangs config-key dump owner/": True})], ["no usable answer", "nobody knows whether"]),
+            "no host has the key": ("ceph.command", without_key, ["permission denied"]),
+            "the same, and the cluster is of others": (
+                "ceph.command", lambda hosts: [taken_over(hosts), without_key(hosts)], ["permission denied"]),
+            "the same, and a host is not declared": (
+                "ceph.command", lambda hosts: [undeclared(hosts), without_key(hosts)], ["permission denied"]),
             "a member is a client of others": ("safety.foreign", client, ["`/etc/ceph/ceph.conf` on `%s`" % SECOND]),
             "the same, without its mark": (
                 "safety.foreign", lambda hosts: [
@@ -398,14 +489,15 @@ class Remove(Case):
         self.together(check, cases)
 
     def test_hosts_without_images(self):
-        # Proves: CEPH-195, CEPH-196
-        """Somebody cleaned them up. `ceph-volume` needs one, which is too large for the memory, where `TMPDIR` is."""
+        # Proves: CEPH-66, CEPH-195, CEPH-196
+        """Somebody cleaned them up. The question whose the cluster is needs one, and so does `ceph-volume`. It is too
+        large for the memory, where `TMPDIR` is."""
         hosts = self.standing()
         with hosts.world as world:
             for host in world.hosts.values():
                 host["images"] = {}
         hosts.remove()
-        self.assertEqual("absent", hosts.read().name)
+        self.assertEqual(([], "absent"), (hosts.calls[-1].notes, hosts.read().name))
 
     def test_the_log_folder(self):
         # Proves: CEPH-207

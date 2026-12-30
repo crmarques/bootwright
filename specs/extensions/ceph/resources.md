@@ -150,6 +150,12 @@ It refuses what breaks one of these rules with `ceph.invalid`.
 
 ### Reading
 
+- **CEPH-RESOURCES-98** Before its first command in `cephadm shell`, a call MUST choose
+  one administration host, a member with the label `_admin`, for all of them: the first
+  that answers and has the configuration and the key of the cluster. When none has both,
+  it takes the first with the configuration, or else the first that answers, and what the
+  command says there counts. A command that started MUST NOT start on another host. Only
+  when no connection came about, the call chooses again.
 - **CEPH-RESOURCES-95** For `declared`, CEPH-193 MUST hold here too. Another value of a
   field there is a difference (CALLS-4), and no reason for `partial`. Only a directory
   of a gateway that the input does not name is `partial`: nobody can read its Secret.
