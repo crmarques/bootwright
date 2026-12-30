@@ -3,7 +3,9 @@
 Gives a folder of a platform repository to the engine of each selected cluster. The
 folder is written by people, for example quotas, policies or applications. The add-on
 itself has no content, and Bootwright applies nothing. One cluster can have many
-bindings of it.
+bindings of it. Content for the active one of two hubs, such as policies, goes to their
+[group](../../specs/gitops/groups.md#a-pair-of-which-one-is-active). Then it follows the
+active hub.
 
 ```yaml
 spec:

@@ -1,5 +1,5 @@
-# Policies for ACM on `hub-east`. ACM knows no cluster at first: import `ocp-east` and
-# `ocp-west` there with the label `role: workload`. Until then this selects nothing.
+# Policies for ACM on the active hub. They select the clusters that `hub-members` joined
+# with the label `role: workload`.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 

@@ -1,4 +1,5 @@
-# Your own files: `gitops-repos/governance/policies/`. They are for ACM.
+# Your own files: `gitops-repos/governance/policies/`. They are for ACM, so they go to the
+# active hub, also when that is another one after a loss.
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
@@ -8,9 +9,9 @@ spec:
   addon: git-content
 
   targets:
-    kind: KubernetesCluster
+    kind: ClusterGroup
     names:
-      - hub-east
+      - hubs
 
   gitOps:
     repositoryRef: governance
