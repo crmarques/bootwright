@@ -57,7 +57,9 @@ Other content is not a download of this file:
 
 - **CONTROLLER-84** `apply` MUST have every program that its units need, downloaded and
   verified, before the first effect on the platform. `plan` downloads nothing and lists
-  what is missing.
+  what is missing. What it cannot look at without that is `unknown`. Each other command
+  downloads what is missing of an implementation right before the first call that can use
+  it, for example `capture` after the update of a cluster, or on a new controller.
 - **CONTROLLER-85** A download MUST use `https` with a verified certificate, also after
   each redirect, and the [proxy](networks.md) of the controller. When it fails, the
   message names the host that did not answer (`downloads.failed`).

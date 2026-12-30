@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,10 +56,9 @@ func (s *session) worker(place *call.Place, model *input.Model) (*worker, error)
 	}
 	place.Proxy = proxy
 	k := &worker{s: s, model: model, programs: &controller.Programs{Host: s.Host, Proxy: proxy, Authority: authority}}
-	k.programs.Show = func(program string) func() { return k.display.downloads(program) }
-	tools := k.programs.Kept
-	if s.name == "apply" || s.name == "context take" {
-		tools = k.programs.Get
+	tools := k.programs.Get
+	if s.name == "plan" {
+		tools = k.programs.Kept
 	}
 	helm, err := controller.Unpacked(s.Render, "helm", s.Host.Base()+"/runtime")
 	kustomize, err2 := controller.Unpacked(s.Render, "kustomize", s.Host.Base()+"/runtime")
@@ -66,6 +66,15 @@ func (s *session) worker(place *call.Place, model *input.Model) (*worker, error)
 		return nil, err
 	}
 	var notes sync.Mutex // several units give them at once
+	k.programs.Show = func(program string) func() {
+		if k.display != nil {
+			return k.display.downloads(program)
+		}
+		notes.Lock()
+		defer notes.Unlock()
+		fmt.Fprintf(s.err, "Downloading %s ...\n", program) // no unit runs: it is for a look
+		return func() {}
+	}
 	k.Builder, err = build.New(build.Settings{
 		Context: s.context, Writer: s.writer, Command: s.name, Check: s.has("--check"), Files: s.Files, Calls: place, Authority: authority, Tools: tools,
 		Render:   addon.Tools{Kustomize: kustomize, Helm: helm},

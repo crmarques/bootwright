@@ -1,4 +1,5 @@
-"""Proves: SAFETY-1, SAFETY-2, SAFETY-3, ADDONS-28, ADDONS-29, ADDONS-30, ADDONS-31, ADDONS-32, ADDONS-33, ADDONS-39, ADDONS-43 (the part of the helpers).
+"""Proves: SAFETY-1, SAFETY-2, SAFETY-3, ADDONS-28, ADDONS-29, ADDONS-30, ADDONS-31, ADDONS-32, ADDONS-33, ADDONS-39, ADDONS-43,
+CONTROLLER-84 (the part of the helpers).
 
 The client is the real one, the API of the cluster is a fake.
 """
@@ -101,6 +102,13 @@ class Live:
                 self.cluster.delete(found, limit=1)
         self.api.broken = []
         self.assertIsNotNone(self.cluster.get("example.com/v1", "Widget", "one", "demo"))
+
+    def test_a_client_that_is_not_there_yet(self):
+        """`plan` downloads none. So nobody knows how the cluster is, and that is no defect."""
+        with self.assertRaisesRegex(NoAnswer, "`%s` is not on the controller yet" % self.client):
+            kube.Cluster(FakeCall(tools={self.client: ""}), self.api.kubeconfig)
+        with self.assertRaisesRegex(KeyError, "does not list `kubectl`"):
+            kube.Cluster(FakeCall(), self.api.kubeconfig)
 
     def test_a_namespace_that_is_forgotten(self):
         """Its answer would be that there is none, whatever the namespaces hold."""

@@ -22,8 +22,8 @@ One Programs serves a whole command. It checks each kept file once, and can be u
 	programs := &controller.Programs{Host: host, Proxy: place.Proxy}
 
 	missing := programs.Missing(object, implementation)      // for `plan`: what `apply` would download
-	paths, err := programs.Get(ctx, object, implementation)  // for `apply`, before the first effect: downloads and verifies
-	paths, err := programs.Kept(ctx, object, implementation) // for `plan` and `destroy`: verifies, and downloads nothing
+	paths, err := programs.Get(ctx, object, implementation)  // downloads and verifies; for `apply` before the first effect
+	paths, err := programs.Kept(ctx, object, implementation) // for `plan`: verifies, and downloads nothing
 
 The paths are those of call.Call.Tools, by the name in `tools`. A program with `fips: true` is there only for an object
 with FIPS, and refuses a controller whose kernel is not in FIPS mode.

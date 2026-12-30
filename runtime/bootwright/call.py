@@ -175,6 +175,8 @@ class Call:
         """The path of a program that `tools` of the implementation lists."""
         if name not in self.tools:
             raise KeyError("`tools` of the implementation does not list `%s`" % name)
+        if not self.tools[name]:  # `plan` downloads none (CONTROLLER-84)
+            raise NoAnswer("The program `%s` is not on the controller yet. `bootwright apply` downloads it." % name)
         return self.tools[name]
 
     def host(self, name):

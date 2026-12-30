@@ -108,7 +108,7 @@ func (p *Programs) Get(ctx context.Context, object *input.Object, implementation
 	return p.paths(ctx, object, implementation, true)
 }
 
-// Kept gives the path of each program without the network. One that is not there gets no path.
+// Kept gives the path of each program without the network. That of one that is not there is empty.
 func (p *Programs) Kept(ctx context.Context, object *input.Object, implementation *definition.Implementation) (map[string]string, error) {
 	return p.paths(ctx, object, implementation, false)
 }
@@ -117,6 +117,7 @@ func (p *Programs) paths(ctx context.Context, object *input.Object, implementati
 	paths, downloads, err := p.tools(object, implementation)
 	for _, d := range downloads {
 		if !fetch && !p.isKept(d) {
+			paths[d.tool] = ""
 			continue
 		}
 		once, _ := p.checked.LoadOrStore(d, sync.OnceValue(func() error { return p.bring(ctx, d) }))

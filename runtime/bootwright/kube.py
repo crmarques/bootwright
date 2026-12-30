@@ -47,7 +47,7 @@ class Cluster:
 
     def __init__(self, call, kubeconfig):
         self.call, self.kubeconfig = call, kubeconfig
-        self.client = call.tools.get("oc") or call.tool("kubectl")
+        self.client = call.tool("oc" if "oc" in call.tools else "kubectl")
         self.owner = owner(call.mark)
         self._resources = {}
 

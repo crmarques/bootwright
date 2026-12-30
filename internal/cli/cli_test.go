@@ -447,11 +447,10 @@ func TestWhatAnExportOrImportLeavesIsNoRefusal(t *testing.T) {
 	}
 }
 
-// The cluster `west` stands on machines of the cluster `hub`. So its build uses the programs of both.
-//
-// Proves: CONTROLLER-84
-func TestAPlanNamesEveryProgramThatItsBuildUses(t *testing.T) {
-	b := newBench(t)
+// built lets each cluster need a client of its vendor, which the controller does not have, and writes a record of all
+// units but one.
+func (b *bench) built(but string) {
+	b.t.Helper()
 	for name, file := range b.Files.(fstest.MapFS) {
 		if extension := strings.Split(name, "/"); strings.HasSuffix(name, "/KubernetesCluster/implementation.yaml") {
 			head, rest, _ := strings.Cut(string(file.Data), "spec:\n")
@@ -460,22 +459,60 @@ func TestAPlanNamesEveryProgramThatItsBuildUses(t *testing.T) {
 		}
 	}
 	c := b.context()
-	model, err := b.session(t.Context(), nil).load(os.DirFS(b.repo))
-	ok(t, err)
+	model, err := b.session(b.t.Context(), nil).load(os.DirFS(b.repo))
+	ok(b.t, err)
 	made, err := plan.Make(model, nil, nil)
-	ok(t, err)
-	w, err := c.Lock("apply")
-	ok(t, err)
+	ok(b.t, err)
+	w, commit := b.begin(c, "apply", map[string]string{})
+	defer w.Unlock()
 	for _, u := range made.Units {
-		if u.ID != "KubernetesCluster/west" {
-			built := store.Source{Commit: b.git("rev-parse", "HEAD"), Digest: u.Digest}
-			ok(t, w.Put(store.Record{Unit: u.ID, State: store.Done, Built: built, Known: built}))
+		if u.ID != but {
+			built := store.Source{Commit: commit, Digest: u.Digest}
+			ok(b.t, w.Put(store.Record{Unit: u.ID, State: store.Done, Built: built, Known: built}))
 		}
 	}
-	w.Unlock()
+}
+
+// The cluster `west` stands on machines of the cluster `hub`. So its build uses the programs of both.
+//
+// Proves: CONTROLLER-84
+func TestAPlanNamesEveryProgramThatItsBuildUses(t *testing.T) {
+	b := newBench(t)
+	b.built("KubernetesCluster/west")
 	result := document(t, b.want("plan --only KubernetesCluster/west -o json", 0))["result"].(map[string]any)
 	if got := fmt.Sprint(result["downloads"]); got != "[client-of-demo-kube 1.0 client-of-demo-kube-plus 1.0]" {
 		t.Error(got)
+	}
+}
+
+// A new controller has no client, and after an update of a cluster `capture` writes a version into the input whose client
+// nobody ever used. These commands bring it, as `apply` does. Here, that ends at the missing key of the vendor.
+//
+// Proves: CONTROLLER-84, CONTROLLER-86, OUTPUT-32
+func TestALookBringsTheClientOfACluster(t *testing.T) {
+	b := newBench(t)
+	b.built("")
+	for _, line := range []string{"capture --check --name KubernetesCluster/west", "destroy --name KubernetesCluster/west --confirm demo"} {
+		_, out, errors := b.run(strings.Fields(line)...)
+		if !strings.Contains(out+errors, "/etc/bootwright/keys/demo-kube-plus.asc") {
+			t.Errorf("%s goes on without the client:\n%s%s", line, out, errors)
+		}
+	}
+
+	var said bytes.Buffer
+	b.Err = &said
+	s := b.session(t.Context(), nil)
+	s.typed = &typed{command: &command{name: "capture"}}
+	model, err := s.load(os.DirFS(b.repo))
+	ok(t, err)
+	s.context, err = store.Store{Base: b.Host.Base(), User: b.User}.Open("demo")
+	ok(t, err)
+	place, err := s.place()
+	ok(t, err)
+	k, err := s.worker(place, model)
+	ok(t, err)
+	if k.programs.Show("client 1.0")(); said.String() != "Downloading client 1.0 ...\n" {
+		t.Errorf("%q", said.String())
 	}
 }
 

@@ -169,7 +169,7 @@ func TestAProgramIsDownloadedOnceAndCheckedAgain(t *testing.T) {
 		t.Fatal(missing, err)
 	}
 	paths, err := s.Kept(t.Context(), s.object, s.implementation)
-	if err != nil || paths["demo-install"] != "" || paths["iso"] != s.Host.Root+"/usr/bin/iso" || s.vendor.count != 0 {
+	if path, named := paths["demo-install"]; err != nil || !named || path != "" || paths["iso"] != s.Host.Root+"/usr/bin/iso" || s.vendor.count != 0 {
 		t.Fatal(paths, err, s.vendor.count)
 	}
 	var heard atomic.Int32 // the operator sees a download once, from its begin to its end (OUTPUT-32)
