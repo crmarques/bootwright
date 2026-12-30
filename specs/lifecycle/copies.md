@@ -21,7 +21,7 @@ therefore keeps a **copy** of the branch of each repository, with its history.
 | What was lost | What the operator does |
 | --- | --- |
 | Some machines, or a whole site | `forget --name` with the lost machines, name the new primary of each [group](../gitops/groups.md) that lost its own, `capture`, `apply` |
-| Everything but the controller | `destroy --all` for what still answers, `forget --all` for the rest, `capture`, `apply` |
+| Everything but the controller | The same, with every machine except the one of the controller |
 | The controller too | `import` of the last [`export`](context.md#export-and-import), then the same |
 
 It is always the same context. So everything that survived is still known as ours, and the
