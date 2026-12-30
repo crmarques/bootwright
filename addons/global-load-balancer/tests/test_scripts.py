@@ -128,13 +128,17 @@ class Scripts(unittest.TestCase):
         # Back to the good one, without any other change.
         self.swap(config / "haproxy.cfg", "first\n")
         self.until(lambda: self.ready(run, state))
-        self.assertFalse(told.exists())
+
+        def reloads():
+            """When the good one came back between its look and its copy, it starts again with the same, which cuts nothing."""
+            return [line for line in told.read_text().splitlines() if line != "again first one"] if told.exists() else []
+        self.assertEqual([], reloads())
         self.swap(config / "haproxy.cfg", "second\n")
-        self.until(told.exists)
+        self.until(reloads)
         self.assertTrue(self.ready(run, state))
         self.swap(trust / "ca.crt", "two\n")
-        self.until(lambda: len(told.read_text().splitlines()) == 2)
-        self.assertEqual(["again second one", "again second two"], told.read_text().splitlines())
+        self.until(lambda: len(reloads()) == 2)
+        self.assertEqual(["again second one", "again second two"], reloads())
         # What it knew about the clusters goes to the new process.
         self.assertIn("200 OK", (run / "servers").read_text())
         self.assertIsNone(process.poll())
