@@ -30,14 +30,16 @@ import urllib.parse
 import zlib
 
 # A program of a host: it leaves its arguments in a file, knocks at the door of the world, and waits for its exit
-# code. The world reads its input and writes its output through `/proc`, at numbers that no redirection uses.
-CLIENT = r"""#!/bin/sh
+# code. The world reads its input and writes its output through `/proc`, at numbers that no redirection uses. A test that
+# was killed answers nobody any more, and what its hosts still ran ends too.
+CLIENT = r"""#!/bin/bash
 world=${0%/*/bin/*}
 printf '%s\0' "$0" "$@" >"$world/ask.$$"
 /usr/bin/mkfifo "$world/end.$$"
 exec 3<>"$world/end.$$" 4<&0 5>&1 6>&2
-echo $$ >"$world/door"
-read code <&3
+echo $$ 1<>"$world/door"
+read number <"$world/number"
+until read -t 5 code <&3; do [ -e "/proc/$number" ] || kill -9 0; done
 [ "$code" != cut ] || kill -9 0
 exit "$code"
 """
@@ -120,6 +122,8 @@ class World:
         self.environments, self.units = set(), {}
         self.zapped = []  # the disks that had an OSD when somebody cleared them, whole or half
         self.lock, self.thread = threading.RLock(), threading.Thread(target=self.serve)
+        with open(self.folder + "/number", "w") as stream:
+            stream.write("%d\n" % os.getpid())
         os.mkfifo(self.folder + "/door")
         self.door = os.open(self.folder + "/door", os.O_RDWR)
         self.thread.start()
