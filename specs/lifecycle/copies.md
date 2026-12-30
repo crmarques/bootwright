@@ -22,7 +22,7 @@ therefore keeps a **copy** of the branch of each repository, with its history.
 | --- | --- |
 | Some machines, or a whole site | `forget --name` with the lost machines, name the new primary of each [group](../gitops/groups.md) that lost its own, `capture`, `apply` |
 | Everything but the controller | The same, with every machine except the one of the controller |
-| The controller too | `import` of the last [`export`](context.md#export-and-import), then the same |
+| The controller, alone or too | `import` of the last [`export`](context.md#export-and-import), then the same, also with the machine of the controller |
 
 It is always the same context. So everything that survived is still known as ours, and the
 units that use a lost one are [connected again](build.md#connecting-again). New hardware
