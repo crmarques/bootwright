@@ -97,10 +97,11 @@ and that of the group comes with the managed clusters
    ```sh
    oc apply -k gitops-repos/<repository>/acm-backup-schedule/clusters/<group>/schedule
    ```
-8. In the `ClusterGroup`, name this hub in `primaryRef`, and take the lost one out of
-   `clusterRefs` until it is built again. Then run `bootwright capture` and
-   `bootwright apply`. While the lost hub is still in the list, `apply` waits for its answer
-   and fails.
+8. Drop the records of the lost hub: `bootwright forget --name Machine/<one>,Machine/<other>`,
+   with all its machines. Else `apply` waits for its answer and fails. In the `ClusterGroup`,
+   name this hub in `primaryRef`. Then run `bootwright capture` and `bootwright apply`. It
+   also builds the lost hub again, as the passive one. As long as its machines are gone, only
+   that part fails.
 
 Never put a `Restore` into Git. The order with a lost site, storage and Git server is in
 [Metro-DR](../../knowledge_base/operations/metro-dr.md#one-site-is-lost).
