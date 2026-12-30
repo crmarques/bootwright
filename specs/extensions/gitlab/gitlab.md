@@ -67,7 +67,9 @@ administration tool of the vendor, in the Toolbox pod of the server:
 
 - **GITLAB-34** All that moves MUST be content of one step, in the namespace of the
   operator, which works in no other one. The namespace, the operator and the CRD belong to
-  `gitlab-operator`, so that each member has them before.
+  `gitlab-operator`, so that each member has them before. The claim of each volume is a part
+  of it, and comes before what uses the volume: where one shall arrive, nobody else makes an
+  empty one.
 - **GITLAB-35** This content and the Secrets MUST be enough to start the server, applied
   together, without a Git server and without Bootwright: with empty volumes, and with those
   that another member used. A part that has to wait for another one MUST go on trying for

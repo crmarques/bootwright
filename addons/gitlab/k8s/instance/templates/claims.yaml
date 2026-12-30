@@ -1,0 +1,20 @@
+# The data of GitLab. The operator makes the third one when it is missing. In a move, that would
+# be an empty one in the place of the volume that arrives. So all of them are here.
+{{- range $name, $size := dict "data-postgres-0" "50Gi" "data-redis-0" "10Gi" "repo-data-gitlab-gitaly-0" "50Gi" }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  namespace: gitlab-system
+
+spec:
+  storageClassName: {{ $.Values.storageClass | quote }}
+
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: {{ $size }}
+{{- end }}

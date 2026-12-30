@@ -11,7 +11,7 @@ the other member can [take it over](#move-it-to-the-other-member) with its volum
 | --- | --- |
 | `check` | The program `check-server.py`, before anything is created |
 | `credentials` | Ten Secrets in `gitlab-system`, on each member of the group with the same values |
-| `instance` | PostgreSQL (50 GiB), Redis (10 GiB) and `GitLab` `gitlab` (50 GiB), applied together, until all run: up to an hour and a half for the first database |
+| `instance` | PostgreSQL (50 GiB), Redis (10 GiB) and `GitLab` `gitlab` (50 GiB) with the claims of their volumes, applied together, until all run: up to an hour and a half for the first database |
 
 The program checks in seconds what GitLab would show only after an hour. It changes nothing
 on a cluster:
@@ -127,7 +127,8 @@ Then, for the move:
    The number means five years. Without it, the block ends after an hour. A pod there gets no
    volume now. Everything else on the old cluster can run. [Later](#the-lost-cluster-comes-back),
    take the blocks away.
-2. On the new member, create the volumes: `oc create -f gitlab-volumes.json`.
+2. On the new member, create the volumes: `oc create -f gitlab-volumes.json`. The claims of
+   the content take them. Without this step, GitLab begins with empty volumes.
 3. Apply the content there from the input repository, or from the copy on the controller after
    `bootwright capture`. It needs no Git server:
 
@@ -199,9 +200,9 @@ repository that differs from `gitops-repos/`. It deletes GitLab, its database an
 Secrets, also on the other members. These stay:
 
 - The three volumes, in the claims `data-postgres-0`, `data-redis-0` and
-  `repo-data-gitlab-gitaly-0`. The next `apply` goes on with them. When GitLab was upgraded
-  before, save `gitlab-rails-secret` first: the input does not give a key that an upgrade
-  added.
+  `repo-data-gitlab-gitaly-0`. `destroy` names them at its end, and the next `apply` goes on
+  with them. When GitLab was upgraded before, save `gitlab-rails-secret` first: the input does
+  not give a key that an upgrade added.
 - The Secrets that the operator made, and the buckets.
 
 `destroy` of `gitlab-operator` deletes the namespace and the claims too. When the volumes have

@@ -152,6 +152,10 @@ spec:
             {{- end }}
 
       volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ printf "data-%s-0" $name }}
+
         - name: tls
           secret:
             secretName: {{ printf "gitlab-%s-tls" $name }}
@@ -165,17 +169,4 @@ spec:
           secret:
             secretName: gitlab-external-redis
         {{- end }}
-
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        storageClassName: {{ $.Values.storageClass | quote }}
-
-        accessModes:
-          - ReadWriteOnce
-
-        resources:
-          requests:
-            storage: {{ ternary "50Gi" "10Gi" $pg }}
 {{- end }}

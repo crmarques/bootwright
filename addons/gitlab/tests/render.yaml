@@ -1,10 +1,14 @@
 # Proves: GITLAB-34, GITLAB-35, GITLAB-36
 #
-# Everything that moves is here, once. A user with a number reads its files on each cluster.
+# Everything that moves is here, once. A user with a number reads its files on each cluster. The
+# claims come first: the operator would make an empty one for Gitaly.
 - case: what keeps data on a volume
   step: instance
 
   only:
+    - PersistentVolumeClaim/data-postgres-0
+    - PersistentVolumeClaim/data-redis-0
+    - PersistentVolumeClaim/repo-data-gitlab-gitaly-0
     - StatefulSet/postgres
     - Service/postgres
     - StatefulSet/redis
@@ -19,6 +23,54 @@
     bucketPrefix: cloud-gitlab
 
   objects:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data-postgres-0
+        namespace: gitlab-system
+
+      spec:
+        storageClassName: ceph-rbd
+
+        accessModes:
+          - ReadWriteOnce
+
+        resources:
+          requests:
+            storage: 50Gi
+
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data-redis-0
+        namespace: gitlab-system
+
+      spec:
+        storageClassName: ceph-rbd
+
+        accessModes:
+          - ReadWriteOnce
+
+        resources:
+          requests:
+            storage: 10Gi
+
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: repo-data-gitlab-gitaly-0
+        namespace: gitlab-system
+
+      spec:
+        storageClassName: ceph-rbd
+
+        accessModes:
+          - ReadWriteOnce
+
+        resources:
+          requests:
+            storage: 50Gi
+
     - apiVersion: v1
       kind: Service
       metadata:
@@ -155,6 +207,10 @@
                     readOnly: true
 
             volumes:
+              - name: data
+                persistentVolumeClaim:
+                  claimName: data-postgres-0
+
               - name: tls
                 secret:
                   secretName: gitlab-postgres-tls
@@ -162,20 +218,6 @@
               - name: trust
                 secret:
                   secretName: gitlab-trust
-
-        volumeClaimTemplates:
-          - metadata:
-              name: data
-
-            spec:
-              storageClassName: ceph-rbd
-
-              accessModes:
-                - ReadWriteOnce
-
-              resources:
-                requests:
-                  storage: 50Gi
 
     - apiVersion: apps/v1
       kind: StatefulSet
@@ -261,6 +303,10 @@
                     readOnly: true
 
             volumes:
+              - name: data
+                persistentVolumeClaim:
+                  claimName: data-redis-0
+
               - name: tls
                 secret:
                   secretName: gitlab-redis-tls
@@ -272,20 +318,6 @@
               - name: login
                 secret:
                   secretName: gitlab-external-redis
-
-        volumeClaimTemplates:
-          - metadata:
-              name: data
-
-            spec:
-              storageClassName: ceph-rbd
-
-              accessModes:
-                - ReadWriteOnce
-
-              resources:
-                requests:
-                  storage: 10Gi
 
 - case: the server
   step: instance
