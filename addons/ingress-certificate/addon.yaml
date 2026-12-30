@@ -1,0 +1,38 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: ingress-certificate
+
+spec:
+  description: >-
+    Gives the applications of a cluster a certificate that others trust, in place of the
+    one that OpenShift makes for itself.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    secrets:
+      - name: tls
+        type: tlsCertificate
+        description: >-
+          The certificate for `*.apps.<domain of the cluster>`. One of the
+          `trustBundleRefs` of the cluster has its authority.
+
+  flow:
+    - name: credentials
+      secrets:
+        - input: tls
+          namespace: openshift-ingress
+          name: apps-certificate
+
+    # The controller is an object of the cluster. The program changes one field of it, and
+    # its removal takes this field away again.
+    - name: use
+      program:
+        path: use-certificate.py
+      timeout: 20m
+
+  delivers:
+    - capability: trustedIngress

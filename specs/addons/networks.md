@@ -2,8 +2,8 @@
 
 - **Area:** `cluster-addons` (rules `CLUSTER-ADDONS-n`, `PACKAGES-48`)
 - **Owns:** The add-ons `nmstate`, `node-networks`, `secondary-networks`, `guest-bridge`,
-  `metallb` and `ingress-controller`: what they change on a running cluster, and what
-  proves it
+  `metallb`, `ingress-controller` and `ingress-certificate`: what they change on a running
+  cluster, and what proves it
 - **Related:** [add-ons](../gitops/addons.md),
   [operators](../extensions/openshift/operators.md), [networks of the
   input](../infra/networks.md), [OpenShift install](../extensions/openshift/install.md)
@@ -32,13 +32,14 @@ machines, pods and services a way to networks outside of the cluster.
 | `guest-bridge` | `NetworkAttachmentDefinition` | Nothing. The bridge is there since the install. |
 | `metallb` | `IPAddressPool`, `L2Advertisement` | One node answers for each address of a service |
 | `ingress-controller` | `IngressController`, one Secret | Nothing. Its pods are on the pod network. |
+| `ingress-certificate` | One field of the controller `default`, one Secret | Nothing. The pods of the ingress start again, one after the other. |
 
 A segment is a VLAN with a Linux bridge, part of the network configuration of the
 members. So it exists since the install, and no add-on has to change a live interface.
 A new segment for a running cluster is a change of its nodes, which a person makes with
 the tools of the vendor.
 
-Everything but the certificate of an ingress controller goes to Git at the hand-over.
+Everything but the certificates and the controller `default` goes to Git at the hand-over.
 `guest-bridge` and `ingress-controller` are `repeatable`: one binding for each namespace,
 and one for each controller.
 
@@ -118,6 +119,16 @@ needs.
   `domain`. An address of another pool ends the step at once. When this computer gets no
   connection for 5 minutes, the step gives a note and is done, because a segment can be
   closed for it.
+
+### The certificate of the applications
+
+- **CLUSTER-ADDONS-65** `ingress-certificate` MUST change nothing but
+  `spec.defaultCertificate` of the controller `default`. Before that, it proves that the
+  certificate is for the domain of the applications, fits its key and has an authority that
+  the cluster trusts (`trust.tls-verification-failed`), and that the field names no
+  certificate of others (`safety.foreign`). It is done when every pod of the controller has
+  the certificate and a name of this domain shows it. The removal takes the field away and
+  leaves the controller.
 
 ## Kinds
 
