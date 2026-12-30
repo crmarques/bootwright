@@ -1,0 +1,24 @@
+# What the content makes of the values. The tests of `internal/addon` render each case.
+- case: one version with an approval
+  step: operator
+
+  values:
+    catalogSource: isf-data-foundation-catalog
+    channel: stable-4.22
+    startingCSV: odf-multicluster-orchestrator.v4.22.8
+    hubOperatorCSV: odr-hub-operator.v4.22.8
+
+  objects:
+    - apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: odf-multicluster-orchestrator
+        namespace: openshift-operators
+
+      spec:
+        channel: stable-4.22
+        installPlanApproval: Manual
+        name: odf-multicluster-orchestrator
+        source: isf-data-foundation-catalog
+        sourceNamespace: openshift-marketplace
+        startingCSV: odf-multicluster-orchestrator.v4.22.8

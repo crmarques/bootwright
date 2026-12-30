@@ -1,0 +1,16 @@
+# The namespace is one of OpenShift, for operators that watch the whole cluster. In any other
+# one, the operator of the hub does not name the namespace for the operator that it installs
+# on the clusters.
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: odf-multicluster-orchestrator
+  namespace: openshift-operators
+
+spec:
+  name: odf-multicluster-orchestrator
+  source: from-inputs
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Manual
+  channel: from-inputs
+  startingCSV: from-inputs

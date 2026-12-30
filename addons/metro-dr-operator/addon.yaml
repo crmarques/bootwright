@@ -1,0 +1,79 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: metro-dr-operator
+
+spec:
+  description: >-
+    Installs on a hub the operators that move workloads with their volumes between two
+    clusters.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - fleetHub
+
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: >-
+          The catalog source that offers both operators. Its name must be the same on the
+          hub and on the clusters, which get an operator from it too.
+
+      - name: channel
+        type: string
+        description: The channel of the multicluster orchestrator.
+
+      - name: startingCSV
+        type: string
+        description: >-
+          The exact version (the CSV) of the multicluster orchestrator that is installed.
+
+      - name: hubOperatorCSV
+        type: string
+        description: >-
+          The exact version (the CSV) of the operator `odr-hub-operator`, which the
+          orchestrator brings with it.
+
+  flow:
+    - name: operator
+      k8s:
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
+    # The Subscription is Manual. The program approves only the install plan for
+    # exactly these two CSVs and waits until both operators run.
+    - name: approve
+      program:
+        extension: openshift
+        path: approve-install-plan.py
+
+        config:
+          namespace: openshift-operators
+          subscription: odf-multicluster-orchestrator
+          catalogInput: catalogSource
+
+          csvInputs:
+            - startingCSV
+            - hubOperatorCSV
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: mirrorpeers.multicluster.odf.openshift.io
+            type: Established
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: drpolicies.ramendr.openshift.io
+            type: Established
+      timeout: 30m
+
+  delivers:
+    - capability: metroDrHub
