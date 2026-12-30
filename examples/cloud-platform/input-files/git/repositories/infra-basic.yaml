@@ -4,7 +4,7 @@ metadata:
   name: infra-basic
 
 spec:
-  description: Storage, node networks, virtual machines, load balancer, certificates.
+  description: Storage, node networks, virtual machines, load balancer, certificates, GitLab.
   serverRef: platform-git
   project: platform/infra-basic
 
@@ -12,5 +12,6 @@ spec:
     admin: true
 
   sync:
-    # A node network that is wrong must not come back again and again.
+    # A node network that is wrong must not come back again and again. And GitLab holds its
+    # own files here: a person must be able to repair it by hand.
     selfHeal: false

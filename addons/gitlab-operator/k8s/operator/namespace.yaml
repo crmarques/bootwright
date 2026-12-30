@@ -1,0 +1,9 @@
+# The operator works only in its own namespace, so GitLab and its database are here too.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitlab-system
+
+  annotations:
+    # It holds the volumes of GitLab, so Argo CD never deletes it.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

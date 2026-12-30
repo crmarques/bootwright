@@ -43,7 +43,7 @@ spec:
             - secret: gitlab-trust
 
         psql:
-          host: {{ .Values.databaseHost | quote }}
+          host: postgres.gitlab-system.svc
           port: 5432
           database: gitlabhq_production
           username: gitlab
@@ -60,7 +60,7 @@ spec:
 
         redis:
           scheme: rediss
-          host: {{ .Values.redisHost | quote }}
+          host: redis.gitlab-system.svc
           port: 6379
 
           auth:
@@ -89,6 +89,9 @@ spec:
             bucket: {{ printf "%s-backups" .Values.bucketPrefix | quote }}
             tmpBucket: {{ printf "%s-restore" .Values.bucketPrefix | quote }}
 
+        railsSecrets:
+          secret: gitlab-rails-secret
+
         initialRootPassword:
           secret: gitlab-initial-root-password
           key: password
@@ -111,6 +114,13 @@ spec:
         enabled: false
 
       gitlab:
+        # The operator never repeats this job when it failed. It waits half a minute for the
+        # database, and that can need long: an image, or a volume that was on another cluster.
+        # So it tries again for four hours.
+        migrations:
+          backoffLimit: 60
+          activeDeadlineSeconds: 14400
+
         toolbox:
           backups:
             objectStorage:

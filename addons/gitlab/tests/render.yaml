@@ -1,0 +1,454 @@
+# Proves: GITLAB-34, GITLAB-35, GITLAB-36
+#
+# Everything that moves is here, once. A user with a number reads its files on each cluster.
+- case: what keeps data on a volume
+  step: instance
+
+  only:
+    - StatefulSet/postgres
+    - Service/postgres
+    - StatefulSet/redis
+    - Service/redis
+
+  values:
+    chartVersion: 10.6.1
+    host: git.example.test
+    storageClass: ceph-rbd
+    databaseImage: docker.io/library/postgres:17.6
+    redisImage: docker.io/library/redis:7.4.6
+    bucketPrefix: cloud-gitlab
+
+  objects:
+    - apiVersion: v1
+      kind: Service
+      metadata:
+        name: postgres
+        namespace: gitlab-system
+
+      spec:
+        clusterIP: None
+
+        selector:
+          app: postgres
+
+        ports:
+          - port: 5432
+            targetPort: 5432
+
+    - apiVersion: v1
+      kind: Service
+      metadata:
+        name: redis
+        namespace: gitlab-system
+
+      spec:
+        clusterIP: None
+
+        selector:
+          app: redis
+
+        ports:
+          - port: 6379
+            targetPort: 6379
+
+    - apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: postgres
+        namespace: gitlab-system
+
+      spec:
+        serviceName: postgres
+        replicas: 1
+
+        selector:
+          matchLabels:
+            app: postgres
+
+        template:
+          metadata:
+            labels:
+              app: postgres
+
+          spec:
+            serviceAccountName: gitlab-app-nonroot
+            automountServiceAccountToken: false
+
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 999
+              runAsGroup: 999
+              fsGroup: 999
+              fsGroupChangePolicy: OnRootMismatch
+
+              seccompProfile:
+                type: RuntimeDefault
+
+            containers:
+              - name: postgres
+                image: docker.io/library/postgres:17.6
+                securityContext:
+                  allowPrivilegeEscalation: false
+
+                  capabilities:
+                    drop:
+                      - ALL
+
+                command:
+                  - /bin/sh
+                  - -ec
+                  - |
+                    umask 077
+                    cp /tls/tls.key /tmp/server.key
+                    chmod 0600 /tmp/server.key
+                    # The image wants a password for the administrator. Nobody needs it: the database
+                    # takes its administrator only from inside of this pod.
+                    POSTGRES_PASSWORD=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+                    export POSTGRES_PASSWORD
+                    exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/tls.crt \
+                      -c ssl_key_file=/tmp/server.key -c ssl_ca_file=/trust/ca.crt
+
+                env:
+                  - name: PGDATA
+                    value: /data/pgdata
+
+                  - name: GITLAB_PASSWORD
+                    valueFrom:
+                      secretKeyRef:
+                        name: gitlab-external-postgresql
+                        key: password
+
+                readinessProbe:
+                  exec:
+                    command:
+                      - psql
+                      - --username=gitlab
+                      - --dbname=gitlabhq_production
+                      - --command=select 1
+
+                  timeoutSeconds: 5
+
+                volumeMounts:
+                  - name: data
+                    mountPath: /data
+
+                  - name: tls
+                    mountPath: /tls
+                    readOnly: true
+
+                  - name: trust
+                    mountPath: /trust
+                    readOnly: true
+
+                  - name: init
+                    mountPath: /docker-entrypoint-initdb.d
+                    readOnly: true
+
+            volumes:
+              - name: tls
+                secret:
+                  secretName: gitlab-postgres-tls
+
+              - name: trust
+                secret:
+                  secretName: gitlab-trust
+
+              - name: init
+                configMap:
+                  name: postgres-init
+
+        volumeClaimTemplates:
+          - metadata:
+              name: data
+
+            spec:
+              storageClassName: ceph-rbd
+
+              accessModes:
+                - ReadWriteOnce
+
+              resources:
+                requests:
+                  storage: 50Gi
+
+    - apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: redis
+        namespace: gitlab-system
+
+      spec:
+        serviceName: redis
+        replicas: 1
+
+        selector:
+          matchLabels:
+            app: redis
+
+        template:
+          metadata:
+            labels:
+              app: redis
+
+          spec:
+            serviceAccountName: gitlab-app-nonroot
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 999
+              runAsGroup: 999
+              fsGroup: 999
+              fsGroupChangePolicy: OnRootMismatch
+
+              seccompProfile:
+                type: RuntimeDefault
+
+            containers:
+              - name: redis
+                image: docker.io/library/redis:7.4.6
+                securityContext:
+                  allowPrivilegeEscalation: false
+
+                  capabilities:
+                    drop:
+                      - ALL
+
+                command:
+                  - /bin/sh
+                  - -ec
+                  - |
+                    umask 077
+                    cp /tls/tls.key /tmp/server.key
+                    chmod 0600 /tmp/server.key
+                    {
+                      echo 'port 0'
+                      echo 'tls-port 6379'
+                      echo 'tls-cert-file /tls/tls.crt'
+                      echo 'tls-key-file /tmp/server.key'
+                      echo 'tls-ca-cert-file /trust/ca.crt'
+                      echo 'tls-auth-clients no'
+                      echo 'dir /data'
+                      echo 'appendonly yes'
+                      echo 'maxmemory-policy noeviction'
+                      printf 'requirepass "%s"\n' "$(sed 's/[\\"]/\\&/g' /login/password)"
+                    } | redis-server -
+
+                readinessProbe:
+                  tcpSocket:
+                    port: 6379
+
+                volumeMounts:
+                  - name: data
+                    mountPath: /data
+
+                  - name: tls
+                    mountPath: /tls
+                    readOnly: true
+
+                  - name: trust
+                    mountPath: /trust
+                    readOnly: true
+
+                  - name: login
+                    mountPath: /login
+                    readOnly: true
+
+            volumes:
+              - name: tls
+                secret:
+                  secretName: gitlab-redis-tls
+
+              - name: trust
+                secret:
+                  secretName: gitlab-trust
+
+              - name: login
+                secret:
+                  secretName: gitlab-external-redis
+
+        volumeClaimTemplates:
+          - metadata:
+              name: data
+
+            spec:
+              storageClassName: ceph-rbd
+
+              accessModes:
+                - ReadWriteOnce
+
+              resources:
+                requests:
+                  storage: 10Gi
+
+- case: the server
+  step: instance
+
+  only:
+    - GitLab/gitlab
+
+  values:
+    chartVersion: 10.6.1
+    host: git.example.test
+    storageClass: ceph-rbd
+    databaseImage: docker.io/library/postgres:17.6
+    redisImage: docker.io/library/redis:7.4.6
+    bucketPrefix: cloud-gitlab
+
+  objects:
+    - apiVersion: apps.gitlab.com/v1beta1
+      kind: GitLab
+      metadata:
+        name: gitlab
+        namespace: gitlab-system
+
+      spec:
+        chart:
+          version: 10.6.1
+
+          values:
+            global:
+              hosts:
+                domain: example.test
+                https: true
+
+                gitlab:
+                  name: git.example.test
+
+              gatewayApi:
+                enabled: false
+                installEnvoy: false
+                configureCertmanager: false
+
+              ingress:
+                enabled: true
+                class: none
+                configureCertmanager: false
+
+                annotations:
+                  route.openshift.io/termination: edge
+                  haproxy.router.openshift.io/hsts_header: max-age=31536000
+
+                tls:
+                  enabled: true
+                  secretName: gitlab-tls
+
+              certificates:
+                customCAs:
+                  - secret: gitlab-trust
+
+              psql:
+                host: postgres.gitlab-system.svc
+                port: 5432
+                database: gitlabhq_production
+                username: gitlab
+
+                ssl:
+                  secret: gitlab-external-postgresql
+                  clientCertificate: client.crt
+                  clientKey: client.key
+                  serverCA: ca.crt
+
+                password:
+                  secret: gitlab-external-postgresql
+                  key: password
+
+              redis:
+                scheme: rediss
+                host: redis.gitlab-system.svc
+                port: 6379
+
+                auth:
+                  enabled: true
+                  secret: gitlab-external-redis
+                  key: password
+
+              appConfig:
+                omniauth:
+                  enabled: false
+
+                object_store:
+                  enabled: true
+
+                  connection:
+                    secret: gitlab-external-storage
+                    key: connection
+
+                artifacts:
+                  bucket: cloud-gitlab-artifacts
+
+                lfs:
+                  bucket: cloud-gitlab-lfs
+
+                uploads:
+                  bucket: cloud-gitlab-uploads
+
+                packages:
+                  bucket: cloud-gitlab-packages
+
+                externalDiffs:
+                  bucket: cloud-gitlab-externaldiffs
+
+                terraformState:
+                  bucket: cloud-gitlab-terraformstate
+
+                dependencyProxy:
+                  bucket: cloud-gitlab-dependencyproxy
+
+                ciSecureFiles:
+                  bucket: cloud-gitlab-cisecurefiles
+
+                agentPlanContent:
+                  bucket: cloud-gitlab-agentplancontent
+
+                ciCatalogBundles:
+                  bucket: cloud-gitlab-cicatalogbundles
+
+                duoSessionCapsules:
+                  bucket: cloud-gitlab-duosessioncapsules
+
+                backups:
+                  bucket: cloud-gitlab-backups
+                  tmpBucket: cloud-gitlab-restore
+
+              railsSecrets:
+                secret: gitlab-rails-secret
+
+              initialRootPassword:
+                secret: gitlab-initial-root-password
+                key: password
+
+              kas:
+                enabled: false
+
+            installCertmanager: false
+
+            nginx-ingress:
+              enabled: false
+
+            prometheus:
+              install: false
+
+            gitlab-runner:
+              install: false
+
+            registry:
+              enabled: false
+
+            gitlab:
+              migrations:
+                backoffLimit: 60
+                activeDeadlineSeconds: 14400
+
+              toolbox:
+                backups:
+                  objectStorage:
+                    config:
+                      secret: gitlab-backup-storage
+                      key: config
+
+              gitlab-shell:
+                enabled: false
+
+              gitaly:
+                persistence:
+                  storageClass: ceph-rbd

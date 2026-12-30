@@ -4,7 +4,7 @@ metadata:
   name: management
 
 spec:
-  description: GitLab and cluster management on the hubs.
+  description: Cluster management on the hubs.
   serverRef: platform-git
   project: platform/management
 
@@ -12,5 +12,5 @@ spec:
     admin: true
 
   sync:
-    # GitLab holds its own files here. A person must be able to repair it by hand.
+    # After the loss of a hub, a person must be able to repair the other one by hand.
     selfHeal: false

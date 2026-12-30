@@ -1,7 +1,7 @@
 # gitlab
 
 GitLab as the Git server of the platform. It serves `GitServer` with `extension:
-gitlab`. The add-ons `gitlab-services` and `gitlab` install the server on a cluster.
+gitlab`. The add-ons `gitlab-operator` and `gitlab` run the server on a cluster or a group.
 This extension then makes the user, the group, the projects and the logins that the
 hand-over needs. The rules are in `specs/extensions/gitlab/gitlab.md`.
 

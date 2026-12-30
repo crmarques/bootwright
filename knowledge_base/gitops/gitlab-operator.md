@@ -46,6 +46,28 @@ What it needs around it: [databases, storage and routes](gitlab-dependencies.md)
   `gitlab.io/disable-zero-downtime-upgrade: "true"` scales Webservice and Sidekiq to
   zero, migrates and restores.
 
+## On another cluster, with the same volumes
+
+Read in chart 10.6.1, operator 3.6.1 and GitLab 19.6. Never tried.
+
+- The operator watches only its own namespace, and its webhook only `gitlab-system`. So the
+  `GitLab`, and all that moves with it, is there.
+- Of the Secrets that the chart makes, only `gitlab-rails-secret` must be the same: it
+  encrypts what the database holds. The others join parts of one instance. With Git over
+  SSH, the host keys would count too, because clients remember them.
+- The job for the Secrets fills only fields that are missing in `gitlab-rails-secret`, and
+  writes the document again. GitLab makes a field that is still missing in each pod by
+  itself, a different one in each.
+- The claims have the same names everywhere: `repo-data-gitlab-gitaly-0`, and
+  `data-postgres-0` and `data-redis-0` of the add-on.
+- The operator makes one part after the other: the Secrets, Gitaly, the Toolbox, the
+  migrations, then the web server. It does not wait for the database.
+- **A job that failed stays failed.** The operator takes `status.failed` above 0 for the end
+  and never makes the job again. The one for the migrations waits 30 seconds for PostgreSQL
+  and Redis and tries that seven times, in about a quarter of an hour. A database that comes
+  later, for example because its volume was on a cluster that is lost, leaves GitLab down for
+  good. `gitlab.migrations.backoffLimit` and `activeDeadlineSeconds` give it more time.
+
 ## Removal
 
 - The `GitLab` has no finalizer, so deleting it is garbage collection.

@@ -1,17 +1,31 @@
 # GitLab
 
 - **Area:** `gitlab` (rules `GITLAB-n`, codes `gitlab.*`)
-- **Owns:** `GitServer` with GitLab: the first token, the user and the group of
+- **Owns:** GitLab on one cluster or on a group of them: the add-ons `gitlab-operator`
+  and `gitlab`. `GitServer` with GitLab: the first token, the user and the group of
   Bootwright, projects, branches and tokens
-- **Related:** `specs/gitops/git.md`, `specs/trust/secrets.md`,
+- **Related:** `specs/gitops/git.md`, `specs/gitops/groups.md`, `specs/trust/secrets.md`,
   `specs/lifecycle/handover.md`
 - **Background:** `knowledge_base/gitops/gitlab-operator.md`,
   `knowledge_base/gitops/gitlab-dependencies.md`
 
 ## Model
 
-The add-on `gitlab` installs the server. This extension makes what the hand-over needs
+The add-on `gitlab` runs the server. The extension makes what the hand-over needs
 there. After the first token it uses only the REST API, below `<url>/api/v4`.
+
+### Where the server runs
+
+GitLab runs on one cluster, or on one member of a [group](../../gitops/groups.md). All
+engines read this server, also those that would start it again on another member. So what
+moves needs no Git server to come up there.
+
+| Part | Where | When GitLab moves |
+| --- | --- | --- |
+| The operator, its CRD, the namespace `gitlab-system` | Each member, from `gitlab-operator` | stays |
+| The Secrets of `gitlab` | Each member, with the same values | stay |
+| PostgreSQL, Redis, GitLab, and one volume for each | The primary, from `gitlab` | moves |
+| The buckets and the address of the name | Outside of the clusters | stay |
 
 | Thing in GitLab | Name | Made by |
 | --- | --- | --- |
@@ -48,6 +62,26 @@ administration tool of the vendor, in the Toolbox pod of the server:
 | `GitRepository` | The project has our mark, is private, its branch is protected as declared, and the stored read login reads it | The API says that the project does not exist, with a token that sees the group |
 
 ## Rules
+
+### The server
+
+- **GITLAB-34** All that moves MUST be content of one step, in the namespace of the
+  operator, which works in no other one. The namespace, the operator and the CRD belong to
+  `gitlab-operator`, so that each member has them before.
+- **GITLAB-35** This content and the Secrets MUST be enough to start the server, applied
+  together, without a Git server and without Bootwright: with empty volumes, and with those
+  that another member used. A part that has to wait for another one MUST go on trying for
+  hours. A volume can come late after a loss.
+- **GITLAB-36** Each pod with a volume MUST run as a user with a fixed number. OpenShift
+  else takes a number from the range of the namespace, which differs on each cluster.
+- **GITLAB-37** The keys that encrypt the database MUST be the same on each member. They
+  come from the Secret of the input `encryptionKey`, so that they are the same after the
+  loss of everything. When a member has keys already, those of the primary count, then those
+  of another member. A member that does not answer is no member without keys.
+- **GITLAB-38** Before anything is created, `gitlab` MUST prove what else shows only after
+  an hour: `host` leads to the input `address`, or without it to the ingress of the
+  primary; each certificate names its server or user, fits its key and is signed by
+  `trustBundle`; each bucket takes an object and gives it back.
 
 ### Input
 

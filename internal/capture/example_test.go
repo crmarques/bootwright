@@ -83,8 +83,7 @@ func edited(t *testing.T, files fs.FS, folder string, edits []edit) fs.FS {
 func resolved(files fs.FS, model *input.Model, run *input.Run) *addon.Run {
 	return addon.New(model, run, files, func(id string) map[string]any {
 		_, name, _ := strings.Cut(id, "/")
-		return in{"name": name, "appsDomain": "apps." + name + ".example.test", "blockStorageClass": "block",
-			"databaseHost": "database", "redisHost": "redis", "bucketPrefix": "prefix"}
+		return in{"name": name, "appsDomain": "apps." + name + ".example.test", "blockStorageClass": "block"}
 	})
 }
 

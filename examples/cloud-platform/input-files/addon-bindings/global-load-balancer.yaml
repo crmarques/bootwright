@@ -43,6 +43,8 @@ spec:
             - 192.0.2.22
 
       applications:
+        - host: git.example.test
+
         - host: shop.example.test
 
       # Names of the service mesh. The gateways are your own content.

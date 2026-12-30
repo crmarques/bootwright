@@ -1,4 +1,6 @@
-# GitLab. It runs on `hub-east` and holds the repositories for all clusters.
+# GitLab, with its database and cache. It runs on one member of the group and holds the
+# repositories for all clusters. Its volumes and buckets are in the Ceph cluster, so the
+# other member can go on with them.
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
@@ -8,53 +10,55 @@ spec:
   addon: gitlab
 
   targets:
-    kind: KubernetesCluster
+    kind: ClusterGroup
     names:
-      - hub-east
+      - production
 
   gitOps:
-    repositoryRef: management
+    repositoryRef: infra-basic
 
   inputs:
     values:
       chartVersion: 10.6.1
       host: git.example.test
+      databaseImage: docker.io/library/postgres:17.6
+      redisImage: docker.io/library/redis:7.4.6
+      bucketPrefix: cloud-gitlab
+      gateway: rgw-default.ceph-stretch.clusters.example.test
+
+    objects:
+      artifacts: cloud-gitlab-artifacts
+      lfs: cloud-gitlab-lfs
+      uploads: cloud-gitlab-uploads
+      packages: cloud-gitlab-packages
+      externalDiffs: cloud-gitlab-externaldiffs
+      terraformState: cloud-gitlab-terraformstate
+      dependencyProxy: cloud-gitlab-dependencyproxy
+      ciSecureFiles: cloud-gitlab-cisecurefiles
+      agentPlanContent: cloud-gitlab-agentplancontent
+      ciCatalogBundles: cloud-gitlab-cicatalogbundles
+      duoSessionCapsules: cloud-gitlab-duosessioncapsules
+      backups: cloud-gitlab-backups
+      restore: cloud-gitlab-restore
 
     secrets:
       rootPassword: gitlab-root-password
+      encryptionKey: gitlab-encryption-key
       tls: gitlab-tls
       trustBundle: internal-ca-bundle
+      database: gitlab-database
+      databaseTLS: gitlab-database-tls
+      clientTLS: gitlab-client-tls
+      redis: gitlab-redis
+      redisTLS: gitlab-redis-tls
+      storage: gitlab-object-key
 
-    # Values that other add-ons on the same cluster give.
+    # Values that other add-ons on both clusters give.
     from:
+      address:
+        bindingRef: global-load-balancer
+        outputRef: address
+
       storageClass:
         bindingRef: data-foundation
         outputRef: blockStorageClass
-
-      databaseHost:
-        bindingRef: gitlab-services
-        outputRef: databaseHost
-
-      redisHost:
-        bindingRef: gitlab-services
-        outputRef: redisHost
-
-      bucketPrefix:
-        bindingRef: gitlab-services
-        outputRef: bucketPrefix
-
-      databasePassword:
-        bindingRef: gitlab-services
-        outputRef: databasePassword
-
-      redisPassword:
-        bindingRef: gitlab-services
-        outputRef: redisPassword
-
-      objectStorageConnection:
-        bindingRef: gitlab-services
-        outputRef: objectStorageConnection
-
-      backupStorageConfig:
-        bindingRef: gitlab-services
-        outputRef: backupStorageConfig

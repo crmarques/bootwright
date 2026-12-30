@@ -1,4 +1,4 @@
-# GitLab needs it.
+# The operator of GitLab needs it.
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
@@ -9,8 +9,9 @@ spec:
 
   targets:
     kind: KubernetesCluster
-    names:
-      - hub-east
+    selector:
+      matchLabels:
+        role: workload
 
   gitOps:
     repositoryRef: infra-basic

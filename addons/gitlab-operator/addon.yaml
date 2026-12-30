@@ -1,0 +1,44 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: gitlab-operator
+
+spec:
+  description: >-
+    Installs the GitLab Operator, which each cluster needs on which GitLab can run.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  # The manifest of the operator holds a Certificate and an Issuer.
+  requires:
+    - certManager
+
+  flow:
+    # The release manifest of the vendor, not OLM.
+    - name: operator
+      k8s: {}
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: gitlabs.apps.gitlab.com
+            type: Established
+
+        - condition:
+            apiVersion: cert-manager.io/v1
+            kind: Certificate
+            namespace: gitlab-system
+            name: gitlab-serving-cert
+            type: Ready
+
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: gitlab-system
+            name: gitlab-controller-manager
+            type: Available
+
+  delivers:
+    - capability: gitlabOperator

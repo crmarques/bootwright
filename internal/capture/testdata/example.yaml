@@ -429,8 +429,8 @@
 
 - name: a list and an object of a chart, with defaults inside
   git:
-    - &shop {file: infra-basic/global-load-balancer/clusters/ocp-east/balancer/values.yaml, old: "      path: /\n", now: "      path: /\n    - host: api.example.test\n"}
-    - {<<: *shop, file: infra-basic/global-load-balancer/clusters/ocp-west/balancer/values.yaml, now: "      path: /\n    - path: /\n      host: api.example.test\n"}
+    - &shop {file: infra-basic/global-load-balancer/clusters/ocp-east/balancer/values.yaml, old: "shop.example.test\n      path: /\n", now: "shop.example.test\n      path: /\n    - host: api.example.test\n"}
+    - {<<: *shop, file: infra-basic/global-load-balancer/clusters/ocp-west/balancer/values.yaml, now: "shop.example.test\n      path: /\n    - path: /\n      host: api.example.test\n"}
     - &peer {file: infra-basic/global-load-balancer/clusters/ocp-east/balancer/values.yaml, old: "192.0.2.20\n", now: "192.0.2.23\n"}
     - {<<: *peer, file: infra-basic/global-load-balancer/clusters/ocp-west/balancer/values.yaml}
   changes:
@@ -487,7 +487,7 @@
     - {file: infra-basic/metallb/clusters/ocp-east/pool/values.yaml, old: "name: partners\n      networkRef: machine-east", now: "name: partners\n      networkRef: machine-north"}
     - {file: infra-basic/metallb/clusters/ocp-east/operator/inputs.yaml, old: "  channel: stable\n", now: ""}
     - {file: infra-basic/openshift-virtualization/clusters/ocp-east/operator/inputs.yaml, old: "  name: inputs\n", now: "  name: mine\n"}
-    - {file: management/gitlab/clusters/hub-east/instance/values.yaml, old: "databaseHost: database", now: "databaseHost: elsewhere"}
+    - {file: infra-basic/gitlab/clusters/production/instance/values.yaml, old: "storageClass: block", now: "storageClass: elsewhere"}
     - *nmstate
   changes:
     addon-bindings/nmstate.yaml: |
@@ -506,7 +506,7 @@
       - AddonBinding/virtualization on KubernetesCluster/ocp-east spec.inputs.channel
       - AddonBinding/virtualization on KubernetesCluster/ocp-east spec.inputs.startingCSV
     notGiven:
-      - AddonBinding/git-server on KubernetesCluster/hub-east spec.inputs.databaseHost
+      - AddonBinding/git-server on ClusterGroup/production spec.inputs.storageClass
       - AddonBinding/global-load-balancer on KubernetesCluster/ocp-east target.name
     undeclared:
       - AddonBinding/load-balancer on KubernetesCluster/ocp-east spec.inputs.pools

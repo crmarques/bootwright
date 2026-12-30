@@ -11,8 +11,11 @@ The install itself: [the operator](gitlab-operator.md).
   and `plpgsql`, and an empty `gitlabhq_production`), external Redis (7.0 at least,
   standalone or Sentinel, not Cluster) and object storage. Chart 10 removed the bundled
   PostgreSQL, Redis and MinIO.
-- The `gitlab-services` add-on runs one PostgreSQL and one Redis, each on one volume: no
+- The add-on `gitlab` runs one PostgreSQL and one Redis, each on one volume: no
   redundancy.
+- The image of PostgreSQL makes its first database over the socket in `/var/run/postgresql`,
+  whatever `PGHOST` says. With another `unix_socket_directories` the first start fails, and
+  the next one works without the database.
 - Object storage needs a separate bucket for each type, plus the registry, backups with
   a temporary bucket, and Pages, "otherwise performing a restore from backup doesn't
   function properly".
@@ -48,7 +51,9 @@ The install itself: [the operator](gitlab-operator.md).
   on OpenShift.
 - Host names come from `global.hosts` (`gitlab`, `registry`, `kas`, `pages`,
   `smartcard`).
-- Application pods use the SCC `nonroot-v2` through `gitlab-app-nonroot`. Bundled NGINX
+- Application pods use the SCC `nonroot-v2` through `gitlab-app-nonroot`, as user and group
+  1000 on every cluster. The add-on runs PostgreSQL and Redis with the same account as user
+  999, the one of the images for Debian. Bundled NGINX
   needs a custom SCC that only the release manifest ships.
 - Gitaly's PVC defaults to 50Gi `ReadWriteOnce` on the default StorageClass.
 

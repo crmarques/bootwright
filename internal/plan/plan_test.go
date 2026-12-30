@@ -896,7 +896,7 @@ unknown ObjectUser/user
 }
 
 // The loss of one cluster takes nothing that stands elsewhere. In this example, two physical clusters each run the virtual
-// machines of another one, and the Git server is an add-on of one of these.
+// machines of another one, and one of them runs the Git server for their group, whose data is on the storage.
 //
 // Proves: DESTROY-81, DESTROY-86
 func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
@@ -911,9 +911,8 @@ func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
 	}
 	records, old := built(t, m)
 	delete(records, "KubernetesCluster/other")
-	git := m.Targets(m.Object("AddonBinding", m.Objects("GitServer")[0].Text("spec.addonBindingRef")))[0]
 	clusters := m.Objects("KubernetesCluster")
-	if len(clusters) != 4 || len(records) != 127 {
+	if len(clusters) != 4 || len(records) != 129 {
 		t.Fatalf("the example has %d clusters and %d units now", len(clusters), len(records))
 	}
 	for _, lost := range clusters {
@@ -927,8 +926,7 @@ func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
 				stood[member.ID()] = true
 			}
 			for id := range records {
-				if id == cluster.ID() || strings.HasSuffix(id, " on "+cluster.ID()) ||
-					cluster == git && (strings.HasPrefix(id, "GitServer/") || strings.HasPrefix(id, "GitRepository/")) {
+				if id == cluster.ID() || strings.HasSuffix(id, " on "+cluster.ID()) {
 					stood[id] = true
 				}
 			}

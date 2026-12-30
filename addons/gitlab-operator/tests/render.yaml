@@ -1,0 +1,20 @@
+# Proves: GITLAB-34
+#
+# The namespace holds the volumes of GitLab. So no add-on that moves can own it, and the
+# engine never deletes it.
+- case: the namespace
+  step: operator
+
+  only:
+    - Namespace/gitlab-system
+
+  values: {}
+
+  objects:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: gitlab-system
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false

@@ -1,0 +1,17 @@
+# GitLab can run on each of these clusters.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: gitlab-operator
+
+spec:
+  addon: gitlab-operator
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic

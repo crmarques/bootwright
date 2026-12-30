@@ -9,8 +9,9 @@ the other one. It is the largest example. Start with
             dc1                               dc2                      dc3
  ┌─────────────────────────┐      ┌─────────────────────────┐
  │ hub-east    6 VMs       │      │ hub-west    6 VMs       │
- │   GitLab, ACM           │      │   ACM                   │
+ │   ACM                   │      │   ACM                   │
  │ ocp-east    3 hosts     │      │ ocp-west    3 hosts     │
+ │   GitLab                │      │   can take GitLab over  │
  ├─────────────────────────┤      ├─────────────────────────┤    ┌─────────┐
  │ Ceph        3 hosts     │◄────►│ Ceph        3 hosts     │◄──►│ arbiter │
  └─────────────────────────┘ copy └─────────────────────────┘    └─────────┘
@@ -20,8 +21,8 @@ the other one. It is the largest example. Start with
 | --- | --- |
 | `ceph-stretch` | IBM Storage Ceph: disks for the clusters, shared files, and S3 at `https://rgw-default.ceph-stretch.clusters.example.test` |
 | `ocp-east`, `ocp-west` | OpenShift on physical hosts. They run applications and the virtual machines of the hubs. |
-| `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM). `hub-east` is the active one and makes a backup each hour into the S3 of Ceph. When it is lost, a person restores it on `hub-west` ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). GitLab is lost with it here, so step 7 needs the copy on the controller. The repository `management` has `selfHeal: false`: sync an application there by hand when its object is gone. |
-| GitLab | On `hub-east`, at `https://git.example.test`. It holds the content of all clusters. |
+| `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM). `hub-east` is the active one and makes a backup each hour into the S3 of Ceph. When it is lost, a person restores it on `hub-west` ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). The repository `management` has `selfHeal: false`: sync an application there by hand when its object is gone. |
+| GitLab | On `ocp-east`, at `https://git.example.test`. It holds the content of all clusters. Its volumes and buckets are in Ceph, at both sites. So `ocp-west`, which has its operator and Secrets already, can go on with them ([how](#when-site-1-is-lost)). |
 | Advanced Cluster Security (ACS) | Its central part is on the active hub, at `https://security.example.test`. Sensors on all four clusters report to it. After the loss of `hub-east`, lead this name to `hub-west` ([what comes back](../../addons/acs-central/README.md#after-the-loss-of-a-hub)). |
 | Service mesh | Over `ocp-east` and `ocp-west`. An application joins it by [labels](../../addons/service-mesh/README.md#how-a-workload-joins), and then finds the others on both clusters. |
 | Argo CD | On each cluster. It applies what is in GitLab. |
@@ -39,9 +40,11 @@ quotas, one policy, limits for a namespace. Bootwright writes all other content 
   system disk. Its monitor holds the keys of all Ceph disks as readable text.
 - DNS names, before the build: each machine, `api`, `api-int` and `*.apps` of each
   cluster, `*.partners` of `ocp-east` and `ocp-west`, the S3 address, the Ceph dashboard
-  (`ceph-mgmt.ceph-stretch.clusters.example.test`), Git, `security.example.test`, which
-  leads to `*.apps` of `hub-east`, and `shop.example.test`, which leads to the shared
-  address 192.0.2.18. `*.mesh.example.test` leads there too.
+  (`ceph-mgmt.ceph-stretch.clusters.example.test`), `security.example.test`, which leads to
+  `*.apps` of `hub-east`, and `git.example.test` and `shop.example.test`, which lead to the
+  shared address 192.0.2.18. `*.mesh.example.test` leads there too.
+- A place for the controller outside of both sites. After the loss of a site, its copies of
+  the repositories bring GitLab back.
 - Your own time servers, web proxy, LDAP, sign-on (OIDC) and Red Hat Satellite.
 - Subscriptions of Red Hat and IBM.
 - The key with which Red Hat signs its releases, in
@@ -127,6 +130,32 @@ At its end, `apply` pushes the content to GitLab, and Argo CD takes over. From t
 - `bootwright capture` brings the input files up to date with the platform.
 - Keep the file of `export`, its passphrase and your input repository at another place.
   With them, a new controller can go on.
+
+## When site 1 is lost
+
+| Part | What happens |
+| --- | --- |
+| Storage | Goes on at site 2, together with the arbiter |
+| GitLab | Stops, and nothing of it is lost. `ocp-west` and `hub-west` go on as they are. No change reaches them until GitLab is back. |
+| The active hub | Stops. Its last backup is up to an hour old. |
+| Applications | One that runs on both clusters goes on at `ocp-west`. One that ran only on `ocp-east` stops. |
+
+Before that, right after the build, [save which volumes GitLab
+has](../../addons/gitlab/README.md#move-it-to-the-other-member), and keep this file with the
+one of `export`. When the site is lost, a person does this first, in this order:
+
+1. **Turn the machines of `ocp-east` off** through their hardware controllers, also when they
+   look dead. A second GitLab on the same volumes destroys them.
+2. Start GitLab on `ocp-west` with these volumes and the content in the copy on the
+   controller ([how](../../addons/gitlab/README.md#move-it-to-the-other-member)). It needs no
+   hub and no Git server. The name `git.example.test` finds it there by itself.
+3. Make `hub-west` the active hub
+   ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)).
+4. Name `ocp-west` and `hub-west` in `primaryRef` of both groups, take the lost clusters out
+   of `clusterRefs`, and run `bootwright capture` and `bootwright apply`.
+
+[One site is lost](../../knowledge_base/operations/metro-dr.md#one-site-is-lost) says more, also
+how the old machines come back. Nobody has followed this order yet.
 
 ## Not proved
 

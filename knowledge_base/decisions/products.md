@@ -82,6 +82,7 @@ owner stated the intent, not yet the form.
 | Id | | Decision | Rejected, and why |
 | --- | --- | --- | --- |
 | DEC-116 | D | Operator from its release manifest; one reviewed Toolbox enrollment; then REST as a non-admin Owner. | Password grants; administrator tokens; general Rails; automatic enrollment again. |
+| DEC-291 | D | GitLab, its database and its cache are one step in the namespace of the operator, so one namespace moves. The keys that encrypt the database are made from a declared Secret. † | A namespace for the database: two things that move together, and values that one step gives the next. The keys that GitLab makes: Bootwright would have to read them back after each build, and a rebuild has none. The number range of the namespace fixed on each cluster: a setting of the cluster for one workload. |
 
 ## Data Foundation
 

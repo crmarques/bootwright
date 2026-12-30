@@ -5,15 +5,14 @@ metadata:
 
 spec:
   description: >-
-    Installs GitLab with the GitLab Operator, as the Git server of the environment.
+    Runs GitLab with its PostgreSQL and Redis, as the Git server of the environment.
 
   target:
     kind: KubernetesCluster
     extension: openshift
 
-  # The manifest of the operator holds a Certificate and an Issuer.
   requires:
-    - certManager
+    - gitlabOperator
     - dataFoundation
 
   inputs:
@@ -21,30 +20,94 @@ spec:
       - name: chartVersion
         type: string
         description: >-
-          The version of the GitLab chart. The operator in `k8s/operator/` accepts
-          10.6.1, 10.5.9 and 10.4.11.
+          The version of the GitLab chart. The operator of the add-on `gitlab-operator`
+          accepts 10.6.1, 10.5.9 and 10.4.11.
 
       - name: host
         type: string
         description: The DNS name of the server, as in `GitServer.spec.url`.
 
-      - name: storageClass
-        type: string
-        description: The storage class of the Git repositories.
-
-      - name: databaseHost
+      - name: address
         type: string
         description: >-
-          The PostgreSQL server. It has the user `gitlab` and the database
-          `gitlabhq_production`.
+          Where `host` leads, when a load balancer stands before the clusters. Without it,
+          `host` leads to the ingress of the cluster on which GitLab runs.
+        required: false
 
-      - name: redisHost
+      - name: storageClass
         type: string
-        description: The Redis server, with TLS.
+        description: The storage class of the three volumes.
+
+      - name: databaseImage
+        type: string
+        description: >-
+          The PostgreSQL image in its form for Debian, with an exact tag or a digest.
+
+        schema:
+          type: string
+          description: The name of an image with an exact tag, which has a digit, or with a digest.
+          pattern: ^[^\s@]+(:[A-Za-z_.-]*[0-9][\w.-]*|@sha256:[0-9a-f]{64})$
+
+      - name: redisImage
+        type: string
+        description: The Redis image in its form for Debian, with an exact tag or a digest.
+
+        schema:
+          type: string
+          description: The name of an image with an exact tag, which has a digit, or with a digest.
+          pattern: ^[^\s@]+(:[A-Za-z_.-]*[0-9][\w.-]*|@sha256:[0-9a-f]{64})$
 
       - name: bucketPrefix
         type: string
-        description: What stands before the names of the buckets.
+        description: >-
+          What stands before the names of the buckets. A bucket is named
+          `<prefix>-<input in lower case>`.
+
+      - name: gateway
+        type: string
+        description: The DNS name of the object gateway.
+
+    # One bucket per kind of data. They exist before this add-on starts.
+    objects:
+      - name: artifacts
+        kind: Bucket
+
+      - name: lfs
+        kind: Bucket
+
+      - name: uploads
+        kind: Bucket
+
+      - name: packages
+        kind: Bucket
+
+      - name: externalDiffs
+        kind: Bucket
+
+      - name: terraformState
+        kind: Bucket
+
+      - name: dependencyProxy
+        kind: Bucket
+
+      - name: ciSecureFiles
+        kind: Bucket
+
+      - name: agentPlanContent
+        kind: Bucket
+
+      - name: ciCatalogBundles
+        kind: Bucket
+
+      - name: duoSessionCapsules
+        kind: Bucket
+
+      - name: backups
+        kind: Bucket
+
+      - name: restore
+        kind: Bucket
+        description: The place where a restore keeps its files for a while.
 
     secrets:
       - name: rootPassword
@@ -53,6 +116,12 @@ spec:
           The first password of the account `root`. GitLab reads it only at its first
           start.
 
+      - name: encryptionKey
+        type: token
+        description: >-
+          From it come the keys that encrypt logins and tokens in the database. Never
+          change it, and never lose it: a backup is not readable without it.
+
       - name: tls
         type: tlsCertificate
         description: >-
@@ -60,65 +129,65 @@ spec:
 
       - name: trustBundle
         type: caBundle
-        description: The authorities that the clients of the server trust.
+        description: >-
+          The authorities that signed all these certificates and that of the object
+          gateway. The clients of the server trust them.
 
-      - name: databasePassword
-        type: opaque
-        description: The database login with its client certificate.
-        parts:
-          - password
-          - client.crt
-          - client.key
-          - ca.crt
+      - name: database
+        type: token
+        description: The password of GitLab for PostgreSQL.
 
-      - name: redisPassword
-        type: opaque
+      - name: databaseTLS
+        type: tlsCertificate
+        description: The certificate for `postgres.gitlab-system.svc`.
+
+      - name: clientTLS
+        type: tlsCertificate
+        description: The client certificate of GitLab. Its common name is `gitlab`.
+
+      - name: redis
+        type: token
         description: The password of Redis.
-        parts:
-          - password
 
-      - name: objectStorageConnection
-        type: opaque
-        description: The settings of GitLab for its buckets.
-        parts:
-          - connection
+      - name: redisTLS
+        type: tlsCertificate
+        description: The certificate for `redis.gitlab-system.svc`.
 
-      - name: backupStorageConfig
-        type: opaque
-        description: The settings of the backup tool for its buckets.
-        parts:
-          - config
+      - name: storage
+        type: usernamePassword
+        description: The access key and the secret key of the owner of the buckets.
 
   flow:
-    # Fails in seconds instead of after the long start of GitLab.
+    # Fails in seconds instead of after the long start of GitLab, and puts together what
+    # GitLab reads.
     - name: check
       program:
-        path: check-endpoint.py
+        path: check-server.py
+
+        outputs:
+          - name: databaseLogin
+            type: opaque
+            parts:
+              - password
+              - client.crt
+              - client.key
+              - ca.crt
+
+          - name: objectStorage
+            type: opaque
+            parts:
+              - connection
+
+          - name: backupStorage
+            type: opaque
+            parts:
+              - config
+
+          - name: encryptionKeys
+            type: opaque
+            parts:
+              - secrets.yml
       timeout: 5m
-
-    # The release manifest of the vendor, not OLM.
-    - name: operator
-      k8s: {}
-      ready:
-        - condition:
-            apiVersion: apiextensions.k8s.io/v1
-            kind: CustomResourceDefinition
-            name: gitlabs.apps.gitlab.com
-            type: Established
-
-        - condition:
-            apiVersion: cert-manager.io/v1
-            kind: Certificate
-            namespace: gitlab-system
-            name: gitlab-serving-cert
-            type: Ready
-
-        - condition:
-            apiVersion: apps/v1
-            kind: Deployment
-            namespace: gitlab-system
-            name: gitlab-controller-manager
-            type: Available
 
     - name: credentials
       secrets:
@@ -135,22 +204,42 @@ spec:
           name: gitlab-trust
           key: ca.crt
 
-        - input: databasePassword
+        - input: databaseTLS
+          namespace: gitlab-system
+          name: gitlab-postgres-tls
+
+        - input: redisTLS
+          namespace: gitlab-system
+          name: gitlab-redis-tls
+
+        - input: redis
+          namespace: gitlab-system
+          name: gitlab-external-redis
+          key: password
+
+        - step: check
+          output: databaseLogin
           namespace: gitlab-system
           name: gitlab-external-postgresql
 
-        - input: redisPassword
-          namespace: gitlab-system
-          name: gitlab-external-redis
-
-        - input: objectStorageConnection
+        - step: check
+          output: objectStorage
           namespace: gitlab-system
           name: gitlab-external-storage
 
-        - input: backupStorageConfig
+        - step: check
+          output: backupStorage
           namespace: gitlab-system
           name: gitlab-backup-storage
 
+        # Before the operator looks for it: it makes other keys when there are none.
+        - step: check
+          output: encryptionKeys
+          namespace: gitlab-system
+          name: gitlab-rails-secret
+
+    # One step for all that moves together. Its parts wait for each other, so the first
+    # build already shows that the same content comes up by itself on another member.
     # Running proves no login and no push. The unit `GitServer` proves both.
     - name: instance
       k8s:
@@ -158,10 +247,30 @@ spec:
           - chartVersion
           - host
           - storageClass
-          - databaseHost
-          - redisHost
+          - databaseImage
+          - redisImage
           - bucketPrefix
       ready:
+        - field:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            namespace: gitlab-system
+            name: postgres
+            path: status.readyReplicas
+
+            values:
+              - "1"
+
+        - field:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            namespace: gitlab-system
+            name: redis
+            path: status.readyReplicas
+
+            values:
+              - "1"
+
         - field:
             apiVersion: apps.gitlab.com/v1beta1
             kind: GitLab
@@ -171,7 +280,7 @@ spec:
 
             values:
               - Running
-      timeout: 1h
+      timeout: 1h30m
 
   delivers:
     - capability: gitServer

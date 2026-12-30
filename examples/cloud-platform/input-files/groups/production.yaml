@@ -1,4 +1,6 @@
-# The clusters that run the applications. They are one service mesh.
+# The clusters that run the applications. They are one service mesh. What the group has only
+# once, such as GitLab, runs on `primaryRef`. A person changes this line after another member
+# took it over.
 apiVersion: bootwright.io/v1alpha1
 kind: ClusterGroup
 metadata:
@@ -8,3 +10,5 @@ spec:
   clusterRefs:
     - ocp-east
     - ocp-west
+
+  primaryRef: ocp-east

@@ -2,7 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: postgres-init
-  namespace: gitlab-services
+  namespace: gitlab-system
 
 data:
   01-gitlab.sh: |
@@ -28,7 +28,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ $name }}
-  namespace: gitlab-services
+  namespace: gitlab-system
 
 spec:
   clusterIP: None
@@ -44,7 +44,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: {{ $name }}
-  namespace: gitlab-services
+  namespace: gitlab-system
 
 spec:
   serviceName: {{ $name }}
@@ -60,10 +60,18 @@ spec:
         app: {{ $name }}
 
     spec:
+      # The user of both images. Without a number, OpenShift takes one from the range of the
+      # namespace, which is another one on each cluster. Then the files on a volume that moved
+      # belong to nobody there. This account of the operator may name a user.
+      serviceAccountName: gitlab-app-nonroot
       automountServiceAccountToken: false
 
       securityContext:
         runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
 
         seccompProfile:
           type: RuntimeDefault
@@ -85,9 +93,12 @@ spec:
               cp /tls/tls.key /tmp/server.key
               chmod 0600 /tmp/server.key
               {{- if $pg }}
+              # The image wants a password for the administrator. Nobody needs it: the database
+              # takes its administrator only from inside of this pod.
+              POSTGRES_PASSWORD=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+              export POSTGRES_PASSWORD
               exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/tls.crt \
-                -c ssl_key_file=/tmp/server.key -c ssl_ca_file=/trust/ca.crt \
-                -c unix_socket_directories=/tmp
+                -c ssl_key_file=/tmp/server.key -c ssl_ca_file=/trust/ca.crt
               {{- else }}
               {
                 echo 'port 0'
@@ -107,21 +118,26 @@ spec:
             - name: PGDATA
               value: /data/pgdata
 
-            - name: PGHOST
-              value: /tmp
-
-            - name: POSTGRES_PASSWORD_FILE
-              value: /admin/password
-
             - name: GITLAB_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: database
+                  name: gitlab-external-postgresql
                   key: password
           {{- end }}
           readinessProbe:
+            {{- if $pg }}
+            # A first start that was cut leaves a server without this database.
+            exec:
+              command:
+                - psql
+                - --username=gitlab
+                - --dbname=gitlabhq_production
+                - --command=select 1
+            timeoutSeconds: 5
+            {{- else }}
             tcpSocket:
               port: {{ $port }}
+            {{- end }}
           volumeMounts:
             - name: data
               mountPath: /data
@@ -136,10 +152,6 @@ spec:
 
             {{- if $pg }}
 
-            - name: admin
-              mountPath: /admin
-              readOnly: true
-
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
@@ -153,16 +165,12 @@ spec:
       volumes:
         - name: tls
           secret:
-            secretName: {{ ternary "databasetls" "redistls" $pg }}
+            secretName: {{ printf "gitlab-%s-tls" $name }}
 
         - name: trust
           secret:
-            secretName: trust
+            secretName: gitlab-trust
         {{- if $pg }}
-
-        - name: admin
-          secret:
-            secretName: administrator
 
         - name: init
           configMap:
@@ -171,7 +179,7 @@ spec:
 
         - name: login
           secret:
-            secretName: redis
+            secretName: gitlab-external-redis
         {{- end }}
 
   volumeClaimTemplates:
