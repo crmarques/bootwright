@@ -23,6 +23,13 @@ projects](argocd-applications.md).
   | --- | --- | --- | --- |
   | 1.20.0 | 3.3.2 | 3.19.4 | 5.8.1 |
   | 1.21.0 | 3.4.3 | 3.19.4 | 5.8.1 |
+  | 1.21.3 | 3.4.5 | 3.19.4 | 5.8.1 |
+  | 1.21.4 | 3.4.7 | 3.19.5 | 5.8.1 |
+
+- The catalog of an OpenShift also offers channels that Red Hat does not support there.
+  1.20 is in the catalog of 4.22, but its support ended on 2026-12-15 and never named
+  4.22. 1.21 names it. The [life
+  cycle](https://access.redhat.com/support/policy/updates/openshift_operators) counts.
 
 - At startup the operator creates the cluster-scoped `GitopsService` `cluster` if it is
   absent. Reconciling it creates the namespace `openshift-gitops` and

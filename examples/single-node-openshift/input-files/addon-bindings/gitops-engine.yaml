@@ -16,8 +16,8 @@ spec:
   inputs:
     values:
       catalogSource: redhat-operators
-      channel: gitops-1.20
-      startingCSV: openshift-gitops-operator.v1.20.0
+      channel: gitops-1.21
+      startingCSV: openshift-gitops-operator.v1.21.3
       # Argo CD manages operators, so it needs all rights on its cluster.
       grantClusterAdmin: true
       gitHost: git.example.test

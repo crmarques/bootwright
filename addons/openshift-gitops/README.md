@@ -65,5 +65,6 @@ stays. An application of your own that has the finalizer
 It ran with `openshift-gitops-operator.v1.20.0` on OpenShift 4.22.22 with one node, in a
 virtual machine (December 2026). These were not tried:
 
-- Another version of the operator, and an upgrade.
+- Another version of the operator, and an upgrade. The examples name 1.21.3, because Red
+  Hat supports 1.20 on no OpenShift 4.22.
 - A cluster with several nodes.
