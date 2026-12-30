@@ -25,6 +25,7 @@ the other one. It is the largest example. Start with
 | GitLab | On `ocp-east`, at `https://git.example.test`. It holds the content of all clusters. Its volumes and buckets are in Ceph, at both sites. So `ocp-west`, which has its operator and Secrets already, can go on with them ([how](#when-site-1-is-lost)). |
 | Advanced Cluster Security (ACS) | Its central part is on the active hub, at `https://security.example.test`. Sensors on all four clusters report to it. After the loss of `hub-east`, lead this name to `hub-west` ([what comes back](../../addons/acs-central/README.md#after-the-loss-of-a-hub)). |
 | Service mesh | Over `ocp-east` and `ocp-west`. An application joins it by [labels](../../addons/service-mesh/README.md#how-a-workload-joins), and then finds the others on both clusters. |
+| Metro-DR | The active hub knows `ocp-east` and `ocp-west` as a [pair](../../addons/metro-dr-pair/README.md). When one is lost, it can cut it off from the storage and start workloads on the other one. No workload is protected yet. |
 | Argo CD | On each cluster. It applies what is in GitLab. |
 
 `input-files/` describes all this. `gitops-repos/` holds only what a person wrote:
@@ -113,6 +114,12 @@ value is. Put the public key of `ceph-login-key` on the arbiter, for an account
 `bootwright` that may use `sudo` without a password.
 
 When a part fails, correct the cause and run `apply` again. Finished parts stay.
+
+One part fails at the first `apply`: `production-pair`. All four clusters must trust the
+ingress of `ocp-east` and `ocp-west`, and its authorities exist only now. [Bring them to the
+clusters](../../addons/metro-dr-pair/README.md#trust), then run `apply` again. It does not
+happen when the ingress of both has a certificate from your own authority in
+`internal-ca-bundle`.
 
 | Part | Time |
 | --- | --- |

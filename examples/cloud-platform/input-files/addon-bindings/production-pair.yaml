@@ -1,0 +1,26 @@
+# Both workload clusters stand in for each other. The active hub knows them as a pair, and
+# can cut one of them off from the storage.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: production-pair
+
+spec:
+  addon: metro-dr-pair
+
+  targets:
+    kind: ClusterGroup
+    names:
+      - hubs
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      members:
+        - ocp-east
+        - ocp-west
+
+    objects:
+      pair: production

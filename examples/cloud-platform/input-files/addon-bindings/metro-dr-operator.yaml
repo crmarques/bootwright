@@ -1,0 +1,28 @@
+# The operators that move workloads between the two clusters, on each hub. They come from the
+# catalog that `data-foundation` brings to the hub.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: metro-dr-operator
+
+spec:
+  addon: metro-dr-operator
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: hub
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      catalogSource: isf-data-foundation-catalog
+      channel: stable-4.22
+      startingCSV: odf-multicluster-orchestrator.v4.22.8
+      hubOperatorCSV: odr-hub-operator.v4.22.8
+
+  dependsOn:
+    - data-foundation
