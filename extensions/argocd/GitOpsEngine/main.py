@@ -2,9 +2,10 @@
 
 It has a root for the folder of the cluster. On the primary of a group, it has one for the folder of the group too.
 
-`create` gives Argo CD its logins and limits, and each Application in a held form: it compares at the pushed commit and
-cannot change anything. `compare` reads what Argo CD found. `activate` makes the root, which gives each Application its
-final form from Git. From then on the Applications belong to the root, and nothing here writes them again.
+`create` gives Argo CD its limits, its logins for the content, and each Application in a held form: it compares at the
+pushed commit and cannot change anything. `compare` reads what Argo CD found. `activate` places the login for the engine
+files and makes the root, which gives each Application its final form from Git. From then on the Applications belong to the
+root, and nothing here writes them again.
 """
 
 import copy
@@ -58,7 +59,7 @@ def create(call):
             if not one["wrong"] and not _kept(live, one["name"])}
     _prove_rights(cluster, namespace, repositories)
     call.step("Places the logins and the limits of Argo CD")
-    cluster.apply([applications.login(one, namespace, _password(one)) for one in repositories]
+    cluster.apply([applications.login(one, namespace, _password(one)) for one in repositories if not one["engine"]]
                   + [applications.limits(one, namespace) for one in repositories if one.get("access")])
     for name, owner in _roots(call, cluster).items():
         owner.apply([applications.limits_of_root(name, _engine(call), namespace)])
@@ -81,6 +82,8 @@ def activate(call):
             json.dumps(found, indent=1))
     prepared = comparison.prepared(call)
     objects = _with_uids(cluster, prepared)
+    # Not before: a root that is there already could apply what nobody has compared (ENGINE-24).
+    cluster.apply([applications.login(_engine(call), namespace, _password(_engine(call)))])
     roots = {name: applications.root(name, folder, _engine(call), namespace) for name, folder in applications.roots(call.inputs).items()}
     for name, owner in _roots(call, cluster).items():
         call.step("Creates the root application `%s`" % name)

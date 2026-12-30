@@ -41,10 +41,10 @@ changes them.
 | | Who | What |
 | --- | --- | --- |
 | 1 | core | Collects the applications, also those that only Git has (ENGINE-78). The engine file comes from the branch of the engine repository when it is there, else from `render`. |
-| 2 | `create` | Places read logins and limits, then the applications, held at the last commit of the branch. Waits until the engine has read each one. |
+| 2 | `create` | Places the read logins of the content and the limits, then the applications, held at the last commit of the branch. Waits until the engine has read each one. |
 | 3 | `compare` | Names each difference between what the engine would apply and what Bootwright applied. |
 | 4 | core | Pushes the missing engine files of this cluster. |
-| 5 | `activate` | Creates the root. It gives each application its final form: the branch and the automatic sync. Waits until all are in sync and healthy. |
+| 5 | `activate` | Places the read login of the engine repository and creates the root. It gives each application its final form: the branch and the automatic sync. Waits until all are in sync and healthy. |
 | 6 | core | Runs the `ready` checks again, compares the UIDs, and writes `handedOver`. |
 
 ### What the operations get
@@ -96,7 +96,9 @@ when it is in that folder.
 ### Login
 
 - **ENGINE-24** Before the first application, `create` MUST place one read login per
-  repository on the cluster, the engine repository included. Its Secret has the mark.
+  content repository on the cluster. That of the engine repository comes only with
+  `activate`, right before the root. So a root that is there already, for example from a
+  backup, reads nothing before the comparison is empty. Each Secret has the mark.
 - **ENGINE-65** Only the engine on the cluster can prove that it reads a repository:
   name, route, authority and login. `create` MUST end only when it read the pushed
   commit of each content repository with an application on this cluster, and `activate`

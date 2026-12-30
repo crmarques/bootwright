@@ -303,7 +303,9 @@ class Create(Case):
             "sourceRepos": ["https://git.example.test/platform/engines.git"], "destinations": [{"server": server, "namespace": SPACE}],
             "clusterResourceWhitelist": [], "namespaceResourceWhitelist": [{"group": "argoproj.io", "kind": "Application"}]},
             self.one("AppProject", "root")["spec"])
-        self.assertEqual({"type", "url", "username", "password"}, set(self.one("Secret", "repository-engines", "v1")["data"]))
+        self.assertEqual({"type", "url", "username", "password"}, set(self.one("Secret", "repository-base", "v1")["data"]))
+        # A root that is here already, from a backup or a hub, can read nothing before the comparison is over.
+        self.assertIsNone(self.one("Secret", "repository-engines", "v1"))
         self.assertNotIn("content-engines", str(sorted(self.api.objects)))
         self.assertIsNone(self.application("root"))
         for name in ("base", "apps", "engines"):

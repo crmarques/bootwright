@@ -27,9 +27,9 @@ All of them are in the namespace of the engine. The names are the same on every 
 | --- | --- |
 | `validate` | ARGOCD-21 |
 | `render` | One file per application, as in [the engine file](#the-engine-file) |
-| `create` | Checks the rights, places Secrets and projects, creates the held Applications, waits until each was compared at the commit |
+| `create` | Checks the rights, places the Secrets of the content and all projects, creates the held Applications, waits until each was compared at the commit |
 | `compare` | Reads the status of the held Applications |
-| `activate` | Creates the root, waits for it and for every Application |
+| `activate` | Places the Secret of the engine repository, creates the root, waits for it and for every Application |
 | `read` | Reads root and Applications. `present`: all exist, follow the branch with automatic sync, and are in sync and healthy. With `objects`, each one also holds as in ARGOCD-30. One that is gone although Git has it, or that Argo CD did not apply for its application, gives `partial`. |
 | `remove` | ARGOCD-17 |
 

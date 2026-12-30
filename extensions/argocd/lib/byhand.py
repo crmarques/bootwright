@@ -43,6 +43,11 @@ objects() { # reads every object that the pages or Argo CD name, where the clust
   jq --slurp 'map(.items // [.]) | add // []' "$FILES/found" > "$FILES/objects"
 }
 
+login() { # FILE PASSWORD: the Secret with which Argo CD reads one repository
+  jq --rawfile password "$2" '.data.password = ($password | rtrimstr("\\n"))
+    | .data |= map_values(@base64)' "$FILES/$1" >> "$FILES/all.json"
+}
+
 nothing_differs() {
   local found
   look
@@ -205,10 +210,6 @@ missing=$(jq --slurp -r '[.[] | .items // [.] | .[] | select(.status.allowed != 
 
 LIMITS = """\
 . "$FILES/argocd.sh"
-login() { # FILE PASSWORD: the Secret with which Argo CD reads one repository
-  jq --rawfile password "$2" '.data.password = ($password | rtrimstr("\\n"))
-    | .data |= map_values(@base64)' "$FILES/$1" >> "$FILES/all.json"
-}
 jq '(.spec.namespaceResourceWhitelist[] | select(.group == "core")).group = ""' \\
   "$FILES/limits.json" > "$FILES/all.json"
 %(logins)s
@@ -247,6 +248,8 @@ ACTIVATE = """\
 . "$FILES/argocd.sh"
 nothing_differs
 cp "$FILES/objects" "$FILES/before"
+%(login)s
+apply "$kubeconfig" "$mark" "$FILES/all.json"
 %(roots)s
 again normal %(names)s
 
@@ -306,11 +309,12 @@ def runbook(call):
                      "shows its fields."})
     if operation == "activate":
         texts = {name + ".json": _json(applications.root(name, folder, engine, inputs["namespace"])) for name, folder in roots.items()}
+        login, texts["login.json"] = _login("login.json", engine, inputs["namespace"])
         return answer({
             "title": "Let Argo CD take over", "files": dict(files, **texts),
-            "about": "The root application gives all others their final form, with a sync. From now on, a change of the "
-                     "content goes through Git.",
-            "run": ACTIVATE % {"names": " ".join(roots), "roots": "\n".join(
+            "about": "Now Argo CD gets its login for the engine files, and the root application, which gives all others "
+                     "their final form, with a sync. From now on, a change of the content goes through Git.",
+            "run": ACTIVATE % {"names": " ".join(roots), "login": login, "roots": "\n".join(
                 'apply "$kubeconfig" %s "$FILES/%s.json" %s' % (marks[name], name, MANAGER) for name in roots)}})
     return answer({"title": "Check that Argo CD keeps everything", "files": files, "run": CHECK,
                    "about": "Each application is in sync, healthy and under the root."})
@@ -342,14 +346,21 @@ def _wanted(one):
     return found
 
 
+def _login(file, repository, namespace):
+    """The line of a block that makes a login, and the text of the file that it needs."""
+    secret = dict(applications.login(repository, namespace, ""), data={
+        "type": "git", "url": repository["url"], "username": repository["login"]["username"]})
+    return 'login "%s" "%s"' % (file, repository["login"]["password"]), _json(secret)
+
+
 def _first(call, files, repositories, projects, places):
-    """The rights of Argo CD, its logins and its limits."""
+    """The rights of Argo CD, its logins for the content, and its limits."""
     namespace, logins, secrets = call.inputs["namespace"], [], {}
     for one in repositories:
-        file = "login-%s.json" % one["name"]
-        secrets[file] = _json(dict(applications.login(one, namespace, ""), data={
-            "type": "git", "url": one["url"], "username": one["login"]["username"]}))
-        logins.append('login "%s" "%s"' % (file, one["login"]["password"]))
+        if not one["engine"]:
+            file = "login-%s.json" % one["name"]
+            line, secrets[file] = _login(file, one, namespace)
+            logins.append(line)
     rights = [one["access"] for one in repositories if one.get("access")]
     limits = [applications.limits(one, namespace) for one in repositories if one.get("access")]
     return [

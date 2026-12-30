@@ -12,7 +12,7 @@ Bootwright installs every add-on itself. When all of them stand, it gives their
 content to Git once, and the engine of each cluster takes over.
 
 ```
- all add-ons done ─► push the repositories ─► per cluster: login, limits,
+ all add-ons done ─► push the repositories ─► per cluster: logins, limits,
  applications that only compare ─► no difference ─► automatic sync
 ```
 
@@ -38,9 +38,9 @@ them with the tools of the vendor.
 - **HANDOVER-2** Bootwright MUST push all content repositories before the first engine
   gets an application. So the hand-over of one cluster waits until the work on the others
   has ended, but never until it ended well.
-- **HANDOVER-3** On each cluster the hand-over MUST go in this order: login of the
-  engine, limits, applications without automatic sync, comparison, automatic sync,
-  check. Each step can run again.
+- **HANDOVER-3** On each cluster the hand-over MUST go in this order: logins for the
+  content, limits, applications without automatic sync, comparison, login for the engine
+  files, automatic sync, check. Each step can run again.
 
 ### Repositories
 
