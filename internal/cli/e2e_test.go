@@ -533,7 +533,7 @@ spec:
 		t.Errorf("the add-on has %q, and the keyring %q", has, wants)
 	}
 	p.want("status", 0, "Units: 8 done, 0 not done.", "it gets connected to ObjectUser/user again. The last try: The door is closed.", "Next: Run `bootwright logs --name "+guest+"`, remove the cause, then run `bootwright apply`.")
-	p.want("plan", 0, "Every unit is done, and 1 gets connected again.", "Next: Run `bootwright apply`.")
+	p.want("plan", 0, "Every unit is done, and 1 will be connected again.", "Next: Run `bootwright apply`.")
 	p.want("apply", 2, "safety.no-consent")
 
 	ok(t, os.Remove(p.world+"/guest-closed"))

@@ -95,7 +95,7 @@ func (p *planned) tryGenerate() error {
 func (p *planned) write(w io.Writer) {
 	p.units.write(w, "")
 	if p.again > 0 && p.again == p.open {
-		fmt.Fprintf(w, "\nEvery unit is done, and %d gets connected again.\n", p.again)
+		fmt.Fprintf(w, "\nEvery unit is done, and %d will be connected again.\n", p.again)
 	} else {
 		fmt.Fprintf(w, "\n%d of %d units are not done.\n", p.open-p.again, len(p.units.list))
 	}
