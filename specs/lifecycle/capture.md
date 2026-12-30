@@ -80,4 +80,4 @@ A captured state is proved by building it: on spare machines with
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `capture.invalid` | CAPTURE-4 | The platform has a value that the input cannot express. Correct the platform, or the named rule of the input. |
-| `capture.no-answer` | A note: a thing did not answer | Bring it back and run `capture` again. |
+| `capture.no-answer` | A note: a thing did not answer | Bring it back and run `capture` again. When it is lost for good, run `forget` with everything that is lost. When only a member of a storage cluster is lost, take it out of the cluster with the tools of the vendor instead. Name no add-on, engine or part of a storage cluster for `forget`: it only lacks what it needs, and `apply` connects it again. |

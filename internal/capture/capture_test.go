@@ -272,12 +272,13 @@ func TestOnOnePlatform(t *testing.T) {
 
 	run("silent, gone and foreign", func(t *testing.T) { // Proves: CAPTURE-7
 		w.newer()
-		w.answers(answer("KubernetesCluster/west", "unknown", in{"KubernetesCluster.spec.version": "1.2"}), answer("Machine/store-01", "unknown", nil))
+		w.answers(answer("KubernetesCluster/west", "unknown", in{"KubernetesCluster.spec.version": "1.2"}), answer("Machine/store-01", "unknown", nil),
+			answer("StorageCluster/store", "unknown", nil), answer("ObjectUser/user", "unknown", nil))
 		w.Must(os.Remove(w.path(buildtest.File("object/store/ObjectGateway/objects"))))
 		w.Change("object/store/StoragePool/volumes", in{"owner": "somebody"})
 		found, err := w.capture(t.Context(), yes)
 		w.Must(err)
-		if got := changed(found); !slices.Equal(got, []string{`KubernetesCluster/hub spec.version="1.1"`, `StorageCluster/store spec.config.release="2"`}) {
+		if got := changed(found); !slices.Equal(got, []string{`KubernetesCluster/hub spec.version="1.1"`}) {
 			t.Error(got)
 		}
 		w.wantLeft(found, "gone ObjectGateway/objects", "gone StoragePool/volumes")
@@ -287,14 +288,24 @@ func TestOnOnePlatform(t *testing.T) {
 			if e.Object == "Machine/store-01" && !strings.Contains(e.Next, "It uses: hardware.") { // Proves: CAPTURE-8
 				t.Error("the note does not name the Secret:", e.Next)
 			}
+			want := "Do not name this one for `bootwright forget`" // an add-on, an engine, or a part of a storage cluster
+			switch kind, _, _ := strings.Cut(e.Object, "/"); kind {
+			case "StorageCluster":
+				want = "When one of them is lost for good, first take it out of the cluster"
+			case "KubernetesCluster", "Machine":
+				want = "When it is lost for good, run `bootwright forget` with everything that is lost"
+			}
+			if !strings.Contains(e.Next, want) {
+				t.Errorf("for %s that is lost for good, it says %s", e.Object, e.Next)
+			}
 		}
-		for _, want := range []string{"capture.no-answer KubernetesCluster/west", "capture.no-answer Machine/store-01"} {
+		for _, want := range []string{"capture.no-answer KubernetesCluster/west", "capture.no-answer Machine/store-01", "capture.no-answer StorageCluster/store", "capture.no-answer ObjectUser/user"} {
 			if !slices.Contains(silent, want) {
 				t.Errorf("%q does not have %s", silent, want)
 			}
 		}
 		now := w.known()
-		for _, id := range []string{"KubernetesCluster/west", "Machine/store-01", "ObjectGateway/objects", "StoragePool/volumes"} {
+		for _, id := range []string{"KubernetesCluster/west", "Machine/store-01", "StorageCluster/store", "ObjectGateway/objects", "StoragePool/volumes"} {
 			if now[id] != before[id] {
 				t.Errorf("the record of %s takes an input that nothing proves", id)
 			}

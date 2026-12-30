@@ -75,7 +75,15 @@ func (l *look) answer(u *unit) {
 // some products, so the note names the values that the operator gave for it (CAPTURE-8).
 func (l *look) silent(u *unit, why error, about string) *fail.Error {
 	e := fail.New("capture.no-answer", "It did not answer, so its fields stay as they are. %s", about)
-	e.Object, e.Next = u.ID, "Bring it back, and run `bootwright capture` again."
+	e.Object, e.Next = u.ID, "Bring it back, and run `bootwright capture` again. When it is lost for good, run `bootwright forget` with everything that is lost, such as its machines."
+	switch {
+	case u.Target != nil || u.Object.Kind.MemberOf != "": // it stands, and without its record it would be a thing of nobody
+		e.Next = "Bring it back, or what it needs, and run `bootwright capture` again. When what it needs is lost for good, do what the note about that says. " +
+			"Do not name this one for `bootwright forget`: it goes with the lost one, or `bootwright apply` connects it again."
+	case u.Object.Kind.Name == "StorageCluster": // it answers again as soon as it has no such member any more
+		e.Next = "Bring its members back, and run `bootwright capture` again. When one of them is lost for good, first take it out of the cluster with the tools of the vendor. " +
+			"Only when the whole cluster is lost, run `bootwright forget` with everything that is lost."
+	}
 	for _, one := range fail.All(why) {
 		e.Detail = append(e.Detail, one.Detail...)
 	}

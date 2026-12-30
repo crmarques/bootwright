@@ -86,7 +86,7 @@ func about(notes fail.List, unit, text string) (all []string) {
 // The input has the commit of the people, and its binding lacks their value. The add-on is connected with theirs, and
 // `capture` takes it afterwards.
 //
-// Proves: BUILD-22, GIT-89, CAPTURE-10
+// Proves: BUILD-22, GIT-89, CAPTURE-7, CAPTURE-10
 func TestAValueThatTheBindingLacks(t *testing.T) {
 	t.Parallel()
 	const file = "gitops-repos/base/cache/clusters/west/operator/inputs.yaml"
@@ -106,6 +106,10 @@ func TestAValueThatTheBindingLacks(t *testing.T) {
 			w.Must(err)
 			if len(found.Values) > 0 || len(found.Branches) == 0 {
 				t.Fatal("it takes a value that nothing proves, or no commit:", changed(found))
+			}
+			// Without its record, `apply` would find the add-on of nobody there (CAPTURE-7).
+			if n := slices.IndexFunc(found.NoAnswer, func(e *fail.Error) bool { return e.Object == cacheOnWest }); n < 0 || !strings.Contains(found.NoAnswer[n].Next, "Do not name this one for `bootwright forget`") {
+				t.Errorf("only its storage is lost, and it says %v", found.NoAnswer)
 			}
 		},
 	} {
