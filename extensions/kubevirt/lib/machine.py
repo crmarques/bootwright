@@ -71,6 +71,7 @@ def body(call, storage_class, computed=None):
                 "interfaces": [{"name": "nic%d" % number, "bridge": {}, "macAddress": address}
                                for number, (_, address) in enumerate(nics)]}},
         "evictionStrategy": "LiveMigrate",
+        "terminationGracePeriodSeconds": POWER,
         "networks": [{"name": "nic%d" % number, "multus": {"networkName": host.network_name(call, one)}}
                      for number, (one, _) in enumerate(nics)],
         "volumes": [{"name": "root", "dataVolume": {"name": root(call)}}]}}

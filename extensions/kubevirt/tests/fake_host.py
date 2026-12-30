@@ -37,6 +37,8 @@ class Host(fake_api.Api):
         self.authority = None
         # Why no node takes a machine, and whether a disk ever gets ready.
         self.unschedulable, self.disk_phase = "", "Succeeded"
+        # The seconds that a guest needs to end in order.
+        self.shutdown = 0
         self.make("v1", "Node", "worker-1", labels={"kubevirt.io/schedulable": "true"},
                   status={"allocatable": {"devices.kubevirt.io/kvm": "1k"}})
         self.make("v1", "Namespace", "openshift-config-managed")
@@ -186,6 +188,10 @@ class Host(fake_api.Api):
         machine = self.find(VM, "VirtualMachine", name, space)
         if machine["spec"]["runStrategy"] == "Always":
             machine["spec"]["runStrategy"] = "Halted"
+        # Seen with KubeVirt 1.8: without a number in the definition, it kills the guest after 30 seconds.
+        grace = options.get("gracePeriod", machine["spec"]["template"]["spec"].get("terminationGracePeriodSeconds", 30))
+        if options.get("gracePeriod") != 0 and grace < self.shutdown:
+            self.accidents.append("a system was killed while it ended in order")
         self.ends(running)
         return {}
 

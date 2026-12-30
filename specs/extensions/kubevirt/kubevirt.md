@@ -80,6 +80,7 @@ to move a running machine to another node.
   | Firmware | EFI without Secure Boot |
   | NICs | Each a `bridge` interface with its fixed MAC address (PROVIDERS-69), on the network of its attachment |
   | Eviction | `LiveMigrate` |
+  | Stop | The guest has 5 minutes to end in order (MACHINES-111). By itself, KubeVirt kills it after 30 seconds. |
 
 - **PROVIDERS-45** Machines of one spread group (PROVIDERS-70) MUST have an
   anti-affinity between nodes: a rule for `required`, a wish for `preferred`. When a

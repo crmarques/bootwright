@@ -238,7 +238,7 @@ class Machine(unittest.TestCase):
             with self.subTest(operation):
                 self.assertIn("does not belong to our virtual machine", self.refused("safety.foreign", operation, **inputs))
 
-    # Proves: PROVIDERS-47, PROVIDERS-64, PROVIDERS-71, KUBEVIRT-14, KUBEVIRT-15, KUBEVIRT-16
+    # Proves: PROVIDERS-47, PROVIDERS-64, PROVIDERS-71, KUBEVIRT-10, KUBEVIRT-14, KUBEVIRT-15, KUBEVIRT-16
     def test_install_of_a_cluster_member(self):
         self.do("create")
         self.start()
@@ -263,6 +263,7 @@ class Machine(unittest.TestCase):
         self.assertEqual(("present", "on", "empty"), (found.name, found.outputs["power"],
                                                       found.outputs["medium"]))
         self.host.broken = [("PUT", self.host.status(503, "ServiceUnavailable"))]
+        self.host.shutdown = 290  # a node of a cluster ends many containers first
         self.do("power", state="stop")
         self.assertIsNone(self.volume("medium"))
         self.assertEqual([], self.host.accidents)
