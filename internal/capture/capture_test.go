@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -201,8 +202,14 @@ func builtWorld(t *testing.T, change func(files map[string]string)) (*world, fun
 	}
 	_, err := w.apply(t.Context())
 	w.Must(err)
+	built := w.records()
 	_, err = w.capture(t.Context(), yes) // the first one takes what Bootwright pushed
 	w.Must(err)
+	for unit, r := range w.records() { // CAPTURE-7: what only a call can give stays
+		if was := built[unit].Facts; !reflect.DeepEqual(r.Facts, was) {
+			t.Errorf("%s gave others %v, and now %v", unit, was, r.Facts)
+		}
+	}
 	things := tree(t, w.path("things"))
 	restore := w.keep()
 	return w, func() {

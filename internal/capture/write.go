@@ -70,7 +70,7 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 		}
 		if u.answered() && !u.moved {
 			r.Known, r.Needs, r.Uses = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs, uses(r, u.Unit, records)
-			if len(r.Facts)+len(u.gives) > 0 {
+			if u.Run != nil && len(r.Facts)+len(u.gives) > 0 { // those of any other unit came from its calls, and stay
 				r.Facts = u.gives
 			}
 		}
