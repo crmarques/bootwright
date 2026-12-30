@@ -160,7 +160,9 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   removes the login of a repository, it fetches the copy once more. When a Git server goes
   and the copy of one of its repositories could not move, this repository is listed as
   something that is lost ([consent](../lifecycle/safety.md#consent)). A server of others
-  stays, so nothing is listed for it.
+  stays, so nothing is listed for it. When all members of a group go, its server can go
+  with the first of them. So from then on, the copy from before that counts, and one that
+  cannot move any more MUST NOT stop the removal of the others.
 
 ## Diagnostics
 

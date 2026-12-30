@@ -3,6 +3,7 @@ package build
 import (
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -192,6 +193,37 @@ func TestTheGitServerOfAGroupIsLost(t *testing.T) {
 				t.Errorf("Git owned it since %s, and now since %s", since, now)
 			}
 			w.joins(moving, "west", "[hub west]", "hub", "west")
+		})
+	}
+}
+
+// Everything goes, and the Git server goes with the first or the last member. What goes with the other member too was copied
+// before that, so nothing more gets lost, and `destroy` does not stop between the members.
+//
+// Proves: GIT-97, GROUPS-10, SAFETY-88
+func TestTheGitServerGoesWithOneMember(t *testing.T) {
+	t.Parallel()
+	for on, group := range map[string]string{"hub": pair, "west": ofWest} {
+		t.Run("on "+on, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.grouped(group, nil, edit{"input-files/addons/forge.yaml", "kind: KubernetesCluster\n\n    names:\n      - hub", "kind: ClusterGroup\n\n    names:\n      - pair"})
+			w.build()
+			w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+			last, plain := w.tip("platform/base"), w.Web.Config.Handler
+			w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+				if w.Thing("cluster/"+on) == nil {
+					http.Error(answer, "it went with its cluster", http.StatusServiceUnavailable)
+					return
+				}
+				plain.ServeHTTP(answer, r)
+			})
+			if r := w.run(t.Context(), "destroy"); r.failures() != "" || w.record("GitRepository/base").Unit != "" {
+				t.Errorf("not everything is gone: %s", r.failures())
+			}
+			if w.copy("base").Commit != last {
+				t.Errorf("the last change of the people is lost: %+v, not %s", w.copy("base"), last)
+			}
 		})
 	}
 }

@@ -140,6 +140,7 @@ type removing struct {
 	*Builder
 	all []*plan.Removal // each one behind those that need it
 
+	going    sync.Map // units with a holder that goes already. What gets lost with them was looked at before that
 	settling sync.Mutex
 	gone     map[string]bool // of these units nothing is left
 }
@@ -164,7 +165,7 @@ func (r *removing) remove(ctx context.Context, g *plan.Removal) error {
 	with := slices.DeleteFunc(slices.Clone(r.all), func(one *plan.Removal) bool { return !slices.Contains(one.With, g.ID) })
 	for _, one := range append(with, g) { // SAFETY-88
 		lost, err := r.losses(ctx, r.all, one)
-		if err == nil {
+		if _, goes := r.going.Load(one.ID); err == nil && !goes { // else its server can be gone, after the copy moved (GIT-97)
 			err = more(lost, one.Loses)
 		}
 		if err != nil {
@@ -172,6 +173,7 @@ func (r *removing) remove(ctx context.Context, g *plan.Removal) error {
 		}
 	}
 	for _, one := range with { // it is not `done` any more, and the next engine must get what this one has
+		r.going.Store(one.ID, true)
 		err := r.change(one.ID, func(r *store.Record) {
 			r.State, r.Destroying, r.Error = store.Working, true, nil
 			takeBack(r, r.Offered || !r.HandedOver.IsZero())
