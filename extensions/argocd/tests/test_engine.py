@@ -379,18 +379,45 @@ class Create(Case):
             with mock.patch.object(kube.Cluster, "list", no_pods):
                 says("not ready: root, storage-operator, shop-web, team|", "activate", phase="Pending")
 
-    # Proves: ENGINE-65
+    # Proves: ENGINE-65, ARGOCD-27
     def test_an_error_that_goes_away(self):
-        look, count = self.argo.render, []
+        def failing(operation):
+            """The next seven looks of Argo CD fail. In `compare` and `activate`, nobody asked for them."""
+            look, count = self.argo.render, []
 
-        def render(spec, known):
-            count.append(1)
-            if len(count) < 8:
-                raise ValueError("x509: certificate signed by unknown authority")
-            return look(spec, known)
+            def render(spec, known):
+                count.append(1)
+                if len(count) < 8:
+                    raise ValueError("x509: certificate signed by unknown authority")
+                return look(spec, known)
 
-        with mock.patch.object(self.argo, "render", render), mock.patch.object(main, "PATIENCE", 20):
-            self.do("create")
+            with mock.patch.object(self.argo, "render", render), mock.patch.object(main, "PATIENCE", 20):
+                return self.do(operation)
+
+        failing("create")
+        self.assertEqual([], failing("compare")["differences"])
+        self.push_engine_files()
+        failing("activate")
+
+    # Proves: ARGOCD-27
+    def test_an_error_that_comes_back(self):
+        """It is a new one. `b` holds the wait open meanwhile. Between two looks, 90 seconds pass, and an error may stay for 300."""
+        def application(name, errors=0):
+            source = {"repoURL": "https://git.example.test/apps.git", "path": name, "targetRevision": "main"}
+            return {"metadata": {"name": name}, "tracked": False, "spec": {"source": source}, "status": {
+                "conditions": [{"type": "ComparisonError"}] * errors,
+                "sync": {"status": "Synced", "revision": "main", "comparedTo": {"source": source}}}}
+        for wait in (lambda call: main._without_errors(call, None, SPACE, ["a", "b"]),
+                     lambda call: main._wait_until_compared(call, None, SPACE, {name: application(name) for name in "ab"})):
+            looks, clock = iter(["ab", "ab", "b", "b", "a", "a", ""]), mock.Mock(**{"monotonic.return_value": -90})
+
+            def live(*_):
+                clock.monotonic.return_value += 90
+                failed = next(looks)
+                return {name: application(name, name in failed) for name in "ab"}
+            with mock.patch.multiple(main, time=clock, PATIENCE=300, _own_applications=live, _ask=lambda *_: True, _halted=lambda *_: ""):
+                wait(FakeCall("create", UNIT))
+            self.assertEqual([], list(looks))
 
     # Proves: ENGINE-64, ARGOCD-24
     def test_rights(self):

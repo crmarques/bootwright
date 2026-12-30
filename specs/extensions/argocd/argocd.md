@@ -152,8 +152,10 @@ spec:
   (ENGINE-71).
 - **ARGOCD-27** An Application was compared when `status.sync` names this source and
   this commit. While it has the condition `ComparisonError` or `InvalidSpecError`,
-  `create` asks for a new look with the annotation `argocd.argoproj.io/refresh: hard`.
-  When the error stays for five minutes, it ends (`engine.cannot-read`).
+  `create`, `compare` and `activate` ask for a new look with the annotation
+  `argocd.argoproj.io/refresh: hard`: Argo CD also looks by itself at any time, and one
+  look can fail. When the error stays for five minutes, they end (`engine.cannot-read`).
+  One that went away and comes back is a new one.
 
 ### Compare
 

@@ -331,10 +331,13 @@ def _ask(cluster, one, how):
 def _look_again(cluster, one, commit, since, asked):
     """While Argo CD has an error, asks it for a new look. When the error stays, the call ends (ARGOCD-27)."""
     name, now, errors = one["metadata"]["name"], time.monotonic(), applications.errors(one)
-    if errors and now - since.setdefault(name, now) >= PATIENCE:
+    if not errors:
+        since.pop(name, None)  # the next error is a new one
+        return
+    if now - since.setdefault(name, now) >= PATIENCE:
         raise Failure("engine.cannot-read", "Argo CD cannot read or render `%s` at `%s`: %s" % (name, commit, errors[0]),
                       "\n".join(errors))
-    if errors and now - asked.get(name, 0) >= LOOK_AGAIN and _ask(cluster, one, "hard"):
+    if now - asked.get(name, 0) >= LOOK_AGAIN and _ask(cluster, one, "hard"):
         asked[name] = now
 
 
@@ -347,16 +350,16 @@ def _wait_until_compared(call, cluster, namespace, held):
         live, open_ = _own_applications(call, cluster, namespace), []
         for name, wanted in held.items():
             one, commit = live.get(name), wanted["spec"]["source"]["targetRevision"]
-            if one and (_kept(live, name) or name in asked and not applications.annotation(one, REFRESH)
-                        and not applications.errors(one) and applications.compared(one, commit)):
+            if one and _kept(live, name):
                 continue
-            open_.append(name)
-            if not one or applications.annotation(one, REFRESH):
-                continue
-            if name in asked:
+            looked = one and not applications.annotation(one, REFRESH)
+            if looked and name in asked:
                 _look_again(cluster, one, commit, since, asked)
-            elif _ask(cluster, one, "hard"):
+                if applications.compared(one, commit) and not applications.errors(one):
+                    continue
+            elif looked and _ask(cluster, one, "hard"):
                 asked[name] = time.monotonic()
+            open_.append(name)
         if open_:
             raise wait.NotYet("%d of %d are open, for example `%s`%s" % (len(open_), len(held), open_[0], _halted(cluster, namespace)))
         return True
@@ -365,10 +368,29 @@ def _wait_until_compared(call, cluster, namespace, held):
                code="engine.cannot-read")
 
 
+def _without_errors(call, cluster, namespace, names):
+    """The Applications, once none of these names has an error. Argo CD also looks when nobody asks, and one look can
+    fail (ARGOCD-27)."""
+    asked, since = {}, {}
+
+    def look():
+        live = _own_applications(call, cluster, namespace)
+        held = [live[name] for name in names if name in live and not _kept(live, name)]
+        for one in held:
+            _look_again(cluster, one, one["spec"]["source"]["targetRevision"], since, asked)
+        failed = [one for one in held if applications.errors(one)]
+        if failed:
+            raise wait.NotYet("%s: %s" % (failed[0]["metadata"]["name"], applications.errors(failed[0])[0]))
+        return [live]
+
+    live, = wait.until(call, "no Application has an error", look, every=EVERY, passes=(kube.Unavailable,), code="engine.cannot-read")
+    return live
+
+
 def _differences(call, cluster, namespace):
-    live = _own_applications(call, cluster, namespace)
-    found = []
-    for wanted in comparison.prepared(call):
+    prepared, found = comparison.prepared(call), []
+    live = _without_errors(call, cluster, namespace, [one["name"] for one in prepared if not one["wrong"]])
+    for wanted in prepared:
         name, commit = wanted["name"], wanted.get("commit")
         if _kept(live, name):
             continue
@@ -376,9 +398,8 @@ def _differences(call, cluster, namespace):
             found += wanted["wrong"]
             continue
         one = live.get(name)
-        if one is None or applications.errors(one) or not applications.compared(one, commit):
-            errors = one and applications.errors(one) or ["its status says nothing about it"]
-            raise Failure("engine.cannot-read", "Argo CD did not compare `%s` at `%s`: %s" % (name, commit, "; ".join(errors)))
+        if one is None or not applications.compared(one, commit):
+            raise Failure("engine.cannot-read", "Argo CD did not compare `%s` at `%s`: its status says nothing about it." % (name, commit))
         found += comparison.differences(cluster, wanted, one, wanted["access"])
     return found
 
