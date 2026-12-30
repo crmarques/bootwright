@@ -327,7 +327,7 @@ func TestAnInterruptedRemovalIsBuiltAgain(t *testing.T) {
 	const west = "KubernetesCluster/west"
 	for _, at := range []rule{
 		{Unit: "GitOpsEngine/engine on " + west, At: "after no engine"},
-		{Unit: "GitServer/forge", At: "write secrets [GitServer/forge/temporaryCredentials], handed over false"}, // the keyring has it no more
+		{Unit: "GitServer/forge", At: "write secrets [], handed over false"}, // the keyring has them no more
 		{Unit: west, At: "begin", Operation: "remove"},
 		{Unit: west, At: "after no cluster"},
 		{Unit: west, At: "write outputs [], facts 0, steps 0, all objects true, secrets [], handed over false"},

@@ -144,9 +144,10 @@ func TestABegunRemovalIsNotUndone(t *testing.T) {
 	}
 }
 
-// A Git server is not proved absent: its group and its projects stay, and a login of the operator works after it.
+// A Git server is not proved absent: its group and its projects stay, and a login of the operator works after it. The first
+// login is only there while it is built.
 //
-// Proves: DESTROY-85, SECRETS-111, SECRETS-114, SECRETS-115
+// Proves: CALLS-28, DESTROY-85, SECRETS-111, SECRETS-114, SECRETS-115
 func TestAGitServerWithTheLoginOfTheOperator(t *testing.T) {
 	t.Parallel()
 	const unit = "GitServer/forge"
@@ -159,7 +160,16 @@ func TestAGitServerWithTheLoginOfTheOperator(t *testing.T) {
 			if before {
 				w.Set(theirs)
 			}
+			const first = unit + "/temporaryCredentials"
+			w.disturb(rule{Unit: unit, Operation: "create", At: "after login", Do: "fail"})
+			if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" || w.Value(first).Parts == nil {
+				t.Errorf("%s, and the next try does not know the first login", r.failures())
+			}
+			w.disturb()
 			w.build(unit)
+			if w.Value(first).Parts != nil || slices.Contains(w.record(unit).Secrets, first) {
+				t.Error("the first login is kept, although the lasting one works")
+			}
 			w.Set(theirs)
 			w.disturb(rule{Unit: unit, Operation: "read", Answer: "present", Instead: "absent"})
 			if r := w.run(t.Context(), "destroy", unit); r.failures() != "" || w.record(unit).State != "" || w.Thing("git/forge") != nil {

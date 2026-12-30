@@ -314,17 +314,15 @@ func (t *try) take(ctx context.Context) error {
 	if err == nil {
 		err = t.lastDays()
 	}
-	if err == nil {
-		return t.change(t.ID, func(r *store.Record) {
-			r.State, r.Started, r.Ended, r.Log, r.Uses = store.Done, began, now(), t.log, t.uses()
-		})
-	}
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	r := t.records[t.ID]
-	r.Log = t.log // for the outcome
+	r.Started, r.Log = began, t.log // the log is also for the outcome of one that is not recorded
 	t.records[t.ID] = r
-	return err
+	t.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return t.done(false)
 }
 
 func (t *try) proves(ctx context.Context) error {

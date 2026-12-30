@@ -161,8 +161,8 @@ GitRepository/engines, with AddonBinding/forge, GitRepository/engines, GitServer
   remove 30m; secrets forge-token, trust; record address, commit, commits, expires, readCredentials, url
 
 GitServer/forge, with AddonBinding/forge, GitServer/forge, Secret/forge-token, Secret/trust
-  read 30m; secrets forge-token, trust; record expires, temporaryCredentials, writeCredentials
-  remove 30m; secrets forge-token, trust; record expires, temporaryCredentials, writeCredentials
+  read 30m; secrets forge-token, trust; record expires, writeCredentials
+  remove 30m; secrets forge-token, trust; record expires, writeCredentials
 
 KubernetesCluster/hub, with ArtifactServer/media, BareMetalHost/host-hub-01, Environment/demo, KubernetesCluster/hub, Machine/controller, Machine/hub-01, MachineNetworkConfig/plain, MachineProvider/rack, Network/machines, Secret/hardware, Secret/media-tls
   read 30m; tools demo-client of hub; record apiURL, appsDomain, clusterID, kubeconfig, media

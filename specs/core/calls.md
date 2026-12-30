@@ -146,7 +146,8 @@ controller really read the medium.
   can lock the account after a few refused logins.
 - **CALLS-28** After a removal that ended well, the core MUST drop every saved output
   except those of `keeps`, and except the disk of a system that stays (OS-99). So an old
-  output never allows a later effect.
+  output never allows a later effect. After a `create` of a `GitServer` that ended well,
+  it MUST drop `temporaryCredentials`: that login works no more.
 
 ### Remote machines
 

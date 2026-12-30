@@ -196,7 +196,14 @@ func (t *try) stands(ctx context.Context) error {
 
 // done writes the end of a try. One that was found complete keeps what it used, because that can be another one by now.
 func (t *try) done(found bool) error {
+	first := t.ID + "/temporaryCredentials" // CALLS-28
+	if r, _ := t.record(t.ID); slices.Contains(r.Secrets, first) {
+		if err := t.changeRing(func(ring keyring.Ring) error { delete(ring, first); return nil }); err != nil {
+			return err
+		}
+	}
 	return t.change(t.ID, func(r *store.Record) {
+		r.Secrets = slices.DeleteFunc(r.Secrets, func(name string) bool { return name == first })
 		r.State, r.Destroying, r.Error, r.Ended, r.Log = store.Done, false, nil, now(), t.log
 		if !found {
 			r.Uses = t.uses()

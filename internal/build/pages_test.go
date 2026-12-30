@@ -151,15 +151,12 @@ func (p *person) lacks(i int) {
 	}
 }
 
-// plainly gives a state without what a runbook does in another way: the login that `apply` only needs for a while, the
-// empty answer of a comparison, and how a file in Git is written (its meaning is the same).
+// plainly gives a state without what a runbook does in another way: the empty answer of a comparison, and how a file in Git
+// is written (its meaning is the same).
 func plainly(state []string) []string {
 	var all []string
 	for _, line := range state {
-		if strings.HasPrefix(line, "keyring GitServer/forge/temporaryCredentials") {
-			continue
-		}
-		line = strings.NewReplacer(`"GitServer/forge/temporaryCredentials",`, "", `"outputs":{"differences":[]},`, "").Replace(line)
+		line = strings.ReplaceAll(line, `"outputs":{"differences":[]},`, "")
 		if name, text, _ := strings.Cut(line, ": "); strings.HasPrefix(line, "git ") {
 			var content any
 			if yaml.Unmarshal([]byte(strings.ReplaceAll(text, "\\n", "\n")), &content) == nil {
@@ -169,13 +166,7 @@ func plainly(state []string) []string {
 		}
 		all = append(all, line)
 	}
-	seen := map[string]string{} // the numbers without those that are left out
-	return strings.Split(regexp.MustCompile(`#[0-9]+`).ReplaceAllStringFunc(strings.Join(all, "\n"), func(one string) string {
-		if seen[one] == "" {
-			seen[one] = fmt.Sprintf("#%d", len(seen)+1)
-		}
-		return seen[one]
-	}), "\n")
+	return all
 }
 
 // The pages build the same as `apply`, although one of so many calls fails, and although the terminal goes. Then Bootwright

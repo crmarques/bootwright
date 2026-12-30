@@ -278,7 +278,7 @@ func TestTakeBelievesNoFile(t *testing.T) {
 			t.Errorf("%s ends %v, and after `apply` it was %v", name, value.Expires, stored[name].Expires)
 		}
 	}
-	if ends := stored["GitServer/forge/temporaryCredentials"].Expires; ends.IsZero() && stored[keyring.Name("forge-token")].Expires.IsZero() {
+	if stored["GitRepository/base/readCredentials"].Expires.IsZero() {
 		t.Error("no value has a last day")
 	}
 	if r := w.takes(file, nil); r.failures() != "" || len(r.Outcomes) > 0 {
