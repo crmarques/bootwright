@@ -1,6 +1,7 @@
 package build
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -185,6 +186,11 @@ func (r *removing) remove(ctx context.Context, g *plan.Removal) error {
 	if err := t.failed(ctx, t.remove(ctx, found)); err != nil { // DESTROY-85
 		return err
 	}
+	if data := r.data(g); data != nil {
+		e := fail.New("addons.data-stays", "Its data is still there, in %s.", strings.Join(data, ", "))
+		e.Next = "Nothing to do when it is built again there: it goes on with this data. Else save what you need, then delete what is named with the tools of the cluster."
+		t.note(e)
+	}
 	for _, one := range with {
 		if left, _ := r.record(one.ID); left.Outputs["rootDisk"] != nil { // DESTROY-83
 			e := fail.New("os.left", "Its system went with %s. So an entry that it has on a registration server stays there.", g.ID)
@@ -200,6 +206,24 @@ func (r *removing) remove(ctx context.Context, g *plan.Removal) error {
 		}
 	}
 	return r.settle(g.ID)
+}
+
+// data names the volume claims that stay (ADDONS-48): the record of a removed add-on has only these. One whose cluster goes
+// too, or whose Namespace is of another add-on that goes, does not stay.
+func (r *removing) data(g *plan.Removal) (names []string) {
+	left, _ := r.record(g.ID)
+	for _, claim := range left.Objects {
+		cluster := cmp.Or(claim.Cluster, g.Target.ID())
+		if !slices.ContainsFunc(r.all, func(one *plan.Removal) bool {
+			other, _ := r.record(one.ID)
+			return one.ID == cluster && one.Object != nil || slices.ContainsFunc(other.Objects, func(o store.Object) bool {
+				return o.Kind == "Namespace" && !o.Existing && o.Name == claim.Namespace && cmp.Or(o.Cluster, one.Target.ID()) == cluster
+			})
+		}) {
+			names = append(names, claim.Title())
+		}
+	}
+	return names
 }
 
 // settle notes that nothing is left of a unit, and drops every record that can go now: that of the unit, and before it

@@ -37,6 +37,9 @@ const (
 	seed = head + "Secret\nmetadata:\n  name: seed\n\nspec:\n  type: token\n\n  generate:\n    bytes: 24\n"
 )
 
+// repositories is the volume claim of the Git server.
+var repositories = kube.Ref{APIVersion: "v1", Kind: "PersistentVolumeClaim", Namespace: "forge-system", Name: "repositories"}
+
 // plain is the workload without what it takes from an add-on on each member.
 var plain = strings.Replace(workload, "    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n\n", "", 1)
 
@@ -667,9 +670,10 @@ func unordered(state []string) []string {
 	return state
 }
 
-// Who follows the pages gets the same platform as by `apply`, with a workload on it.
+// Who follows the pages gets the same platform as by `apply`, with a workload on it. A volume that somebody made bigger since
+// stays as it is when a block is pasted again.
 //
-// Proves: GROUPS-7, RUNBOOK-3, RUNBOOK-5, RUNBOOK-7
+// Proves: GROUPS-7, RUNBOOK-3, RUNBOOK-5, RUNBOOK-7, RUNBOOK-14, ADDONS-48
 func TestAWorkloadByHand(t *testing.T) {
 	t.Parallel()
 	built, w := newWorld(t), newWorld(t)
@@ -681,6 +685,23 @@ func TestAWorkloadByHand(t *testing.T) {
 	p := w.follows()
 	p.env = append(p.env, "cluster=mine") // the shell of the person has such a variable
 	p.walks(0)
+	again := slices.IndexFunc(p.titles, func(title string) bool { return strings.HasSuffix(title, "Apply `server`") })
+	claim := w.APIs["hub"].Get(repositories)
+	resize := func(size string, worlds ...*world) {
+		for _, one := range worlds {
+			one.APIs["hub"].Put(kube.Object{"apiVersion": "v1", "kind": repositories.Kind, "metadata": in{"name": repositories.Name, "namespace": repositories.Namespace},
+				"spec": in{"resources": in{"requests": in{"storage": size}}}})
+		}
+	}
+	resize("5Gi", w)
+	if said, ok := p.pastes(p.blocks[again]); !ok {
+		t.Fatal("once more: ", said)
+	}
+	if now := w.APIs["hub"].Get(repositories); kube.Text(now, "metadata.uid") != kube.Text(claim, "metadata.uid") || kube.Text(now, "spec.resources.requests.storage") != "5Gi" ||
+		strings.Contains(fmt.Sprint(claim, now), "bootwright.io") {
+		t.Errorf("it was %v, and is %v", claim, now)
+	}
+	resize("1Gi", w, built)
 	p.at(-1, 0)
 	if said, ok := p.pastes(p.last); !ok {
 		t.Fatal("the last step: ", said)

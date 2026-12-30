@@ -208,6 +208,10 @@ func existing(ref kube.Ref, steps ...*definition.Step) *definition.Existing {
 	return nil
 }
 
+// isClaim says whether an object of a content stands for data: it is made when it is missing, else taken as it is, and never
+// deleted (ADDONS-48).
+func isClaim(ref kube.Ref) bool { return ref.APIVersion == "v1" && ref.Kind == "PersistentVolumeClaim" }
+
 // fromRun says whether an entry of the record is that of an object which a product makes because of the run.
 func (r *Run) fromRun(o store.Object) bool {
 	return slices.ContainsFunc(r.Addon.Flow, func(s *definition.Step) bool {
@@ -244,13 +248,13 @@ func (t *try) absent(ctx context.Context) error {
 	return t.Objects(slices.Clone(all))
 }
 
-// appeared records the UID of what a product made until now because of the run. What this look does not see is seen
-// later.
+// appeared records the UID of what a product made until now because of the run, and of a volume claim that a cut try made. What
+// this look does not see is seen later.
 func (t *try) appeared(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	for i, o := range t.objects {
-		if o.UID != "" || !t.fromRun(o) {
+		if o.UID != "" || !t.fromRun(o) && !isClaim(refOf(o)) {
 			continue
 		}
 		if live, _ := t.get(ctx, o); live != nil {
@@ -432,7 +436,7 @@ func (t *try) write(ctx context.Context, s *definition.Step, manager string, con
 		if err != nil {
 			return err
 		}
-		if live != nil && existing(refOf(o), s) == nil && !t.owns(o, live) {
+		if live != nil && !o.Existing && existing(refOf(o), s) == nil && !t.owns(o, live) {
 			foreign, marked = append(foreign, o.Title()), marked || hasMark(live, t.Mark)
 		}
 		named[i].UID = kube.Text(live, "metadata.uid")
@@ -477,7 +481,7 @@ func isForeign(step string, names []string, marked bool) error {
 func recorded(s *definition.Step, cluster string, ref kube.Ref, live kube.Object) store.Object {
 	entry := existing(ref, s)
 	return store.Object{Step: s.Name, Cluster: cluster, APIVersion: ref.APIVersion, Kind: ref.Kind, Namespace: ref.Namespace, Name: ref.Name,
-		UID: kube.Text(live, "metadata.uid"), Existing: entry != nil && !entry.FromRun}
+		UID: kube.Text(live, "metadata.uid"), Existing: entry != nil && !entry.FromRun || entry == nil && isClaim(ref)}
 }
 
 // record names objects of a step in the record before they are written (ADDONS-34). What the record has besides stays, in
@@ -499,6 +503,7 @@ func (t *try) record(step string, named []store.Object) error {
 func (t *try) writeOne(ctx context.Context, s *definition.Step, o kube.Object, named *store.Object, manager string) error {
 	ref, cluster := kube.RefOf(o), t.on(*named)
 	ofProduct := existing(ref, s) != nil
+	claim := !ofProduct && isClaim(ref)
 	keep := func(uid string) error {
 		if named.UID == uid {
 			return nil
@@ -519,14 +524,14 @@ func (t *try) writeOne(ctx context.Context, s *definition.Step, o kube.Object, n
 			return kube.NotYet("the cluster has not made it yet")
 		case kube.Text(live, "metadata.deletionTimestamp") != "":
 			return kube.NotYet("it is on its way out: " + finalizers(live))
-		case live != nil && !ofProduct && !t.owns(*named, live):
+		case live != nil && !ofProduct && !claim && !t.owns(*named, live):
 			return isForeign(s.Name, []string{named.Title()}, hasMark(live, t.Mark))
 		}
 		// An object that is made now must not be taken for the one that the record knew.
-		if err := keep(uid); err != nil {
+		if err := keep(uid); err != nil || claim && live != nil {
 			return err
 		}
-		if live, err = cluster.Apply(ctx, t.marked(o, uid, ofProduct), manager); err != nil {
+		if live, err = cluster.Apply(ctx, t.marked(o, uid, ofProduct || claim), manager); err != nil {
 			return err
 		}
 		return keep(kube.Text(live, "metadata.uid"))
@@ -534,10 +539,10 @@ func (t *try) writeOne(ctx context.Context, s *definition.Step, o kube.Object, n
 	return refusal(named.Title(), err)
 }
 
-// marked gives the object that is sent: with the owner mark (ADDONS-32) when it is not that of a product, and with the
-// UID of the one that it changes. Without one, it may only make a new object. No object ever has the version 1, so with it
+// marked gives the object that is sent: with the owner mark (ADDONS-32), but not when it is unowned, and with the UID of
+// the one that it changes. Without one, it may only make a new object. No object ever has the version 1, so with it
 // the API refuses to change one that appeared after the look (SAFETY-1).
-func (t *try) marked(o kube.Object, uid string, ofProduct bool) kube.Object {
+func (t *try) marked(o kube.Object, uid string, unowned bool) kube.Object {
 	o = maps.Clone(o)
 	metadata := maps.Clone(o["metadata"].(map[string]any))
 	if uid != "" {
@@ -545,7 +550,7 @@ func (t *try) marked(o kube.Object, uid string, ofProduct bool) kube.Object {
 	} else {
 		metadata["resourceVersion"] = "1"
 	}
-	if !ofProduct {
+	if !unowned {
 		labels, _ := metadata["labels"].(map[string]any)
 		labels = maps.Clone(labels)
 		if labels == nil {

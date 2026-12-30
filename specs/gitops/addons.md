@@ -169,6 +169,12 @@ A program has the function `program(call)`, and can have `read(call)` and
   first write of the run belongs to others (`safety.foreign`). Before this write, the
   record names each such object as absent. So one that is there later was made by the
   run, also after a cut, and the removal deletes it.
+- **ADDONS-48** A `PersistentVolumeClaim` in the content of a step stands for data. So
+  Bootwright MUST make only one that is missing, and take one that is there as it is, also
+  when others made it. It gets no mark, and no removal deletes it. It goes only together
+  with its Namespace (ADDONS-45) or its cluster. `destroy` names each one that stays after
+  it (`addons.data-stays`), also when it goes on after a cut. When one that was there has
+  another size or class, the comparison of the hand-over shows it (HANDOVER-7).
 - **ADDONS-30** Bootwright MUST apply in this order: Namespaces; CRDs, and wait until
   each is `Established`; then the rest in the order of the rendered result.
 - **ADDONS-31** Every write MUST be one server-side apply with force. Force is safe,
@@ -234,7 +240,7 @@ A program has the function `program(call)`, and can have `read(call)` and
   first, and through the objects of each in reverse order. Each delete names the
   recorded UID, so a new object with an old name stays. The next step waits until all
   are gone. An object of several steps goes with the last of them that is removed. An
-  `existing` object stays, except one with `fromRun`.
+  `existing` object stays, except one with `fromRun`. A volume claim stays (ADDONS-48).
 - **ADDONS-44** A program with an effect needs `remove(call)`, and one without an effect
   has an empty one. When a program of the add-on has none, `destroy` MUST refuse the run
   before any effect (`destroy.not-removable`). It then goes only together with its
@@ -250,4 +256,5 @@ A program has the function `program(call)`, and can have `read(call)` and
 | `addons.invalid` | ADDONS-21 | Correct the named part of the add-on. |
 | `addons.render` | ADDONS-25, ADDONS-27 | Correct the named file, or the input that it uses. |
 | `addons.refused` | ADDONS-33 | Read the answer of the server. Correct the input or the add-on, then run `apply` again. |
+| `addons.data-stays` | ADDONS-48: a note | Nothing, when the add-on comes back: it goes on with this data. Else save what you need, then delete the named claim with the tools of the cluster. |
 | `addons.not-ready` | ADDONS-38, or a removal that ran out of time or that something holds back | Look at the named object in the cluster. Correct the cause, then run the command again. |

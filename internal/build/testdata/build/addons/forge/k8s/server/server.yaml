@@ -11,3 +11,17 @@ metadata:
 
 data:
   size: small
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: repositories
+  namespace: forge-system
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: 1Gi

@@ -289,6 +289,7 @@ label() { # MARK: an owner mark in the form of the label bootwright.io/owner
 apply() { # KUBECONFIG MARK FILE [MANAGER [EXISTING...]]: brings the objects of a file to a cluster, each one with the mark
   # With runbook_cluster=NAME before it, `applied` also gives this name.
   # EXISTING is one that the cluster makes itself, for example 'Role view in demo'. It gets the fields, but no mark.
+  # A volume claim stands for data. So it gets no mark, and one that is there is taken as it is.
   local owner one name found objects existing
   owner=$(label "$2") || return 1
   objects=$(kubectl label --local --overwrite --filename "$3" --output json "bootwright.io/owner=$owner" |
@@ -298,10 +299,11 @@ apply() { # KUBECONFIG MARK FILE [MANAGER [EXISTING...]]: brings the objects of 
     name=$(runbook_name <<< "$one")
     ! grep -qxF -- "$name" <<< "$existing" || continue
     found=$(runbook_find "$1" <<< "$one") || stop "The cluster did not say whether this is there: $name"
-    [ -z "$found" ] || runbook_prove "$owner" "$found"
+    [ -z "$found" ] || [[ $name == PersistentVolumeClaim\ * ]] || runbook_prove "$owner" "$found"
   done 3<<< "$objects"
   while read -r one <&3; do
     name=$(runbook_name <<< "$one") found=$owner
+    [[ $name != PersistentVolumeClaim\ * ]] || found=-
     ! grep -qxF -- "$name" <<< "$existing" || found=''
     retry 600 runbook_put "$1" "$found" "${4:-bootwright}" <<< "$one"
     [[ $name != CustomResourceDefinition* ]] ||
@@ -569,20 +571,25 @@ runbook_prove() { # OWNER OBJECT: ends the block when an object of the cluster b
 }
 
 runbook_put() { # KUBECONFIG OWNER MANAGER: one try to apply the object of standard input. Without OWNER, the cluster makes it.
-  local one found said code=0 change='.metadata.resourceVersion = "1"' # no object ever has it, so this only makes a new one
+  # With `-` as OWNER, it is made when it is missing, and else taken as it is.
+  local one found said='' code=0 change='.metadata.resourceVersion = "1"' # no object ever has it, so this only makes a new one
   one=$(cat)
   found=$(runbook_find "$1" <<< "$one")
   if [ -n "$found" ]; then
-    [ -z "$2" ] || runbook_prove "$2" "$found"
+    [ -z "${2#-}" ] || runbook_prove "$2" "$found"
     [ "$(jq '.metadata.deletionTimestamp' <<< "$found")" = null ] || { echo 'the old one is on its way out'; return 1; }
     change=".metadata.uid = $(jq '.metadata.uid' <<< "$found")" # the cluster changes only the object that was read here
   fi
-  if [ -z "$2" ]; then
-    [ -n "$found" ] || { echo 'the cluster has not made it yet'; return 1; }
+  if [ -z "${2#-}" ]; then
+    [ -n "$2$found" ] || { echo 'the cluster has not made it yet'; return 1; }
     change+=' | del(.metadata.labels["bootwright.io/owner"]) | if .metadata.labels == {} then del(.metadata.labels) else . end'
   fi
-  said=$(jq -c "$change" <<< "$one" | kubectl --kubeconfig "$1" apply --server-side --force-conflicts --validate=strict \
-    --field-manager "$3" --output json --filename - 2>&1 > "$FILES/.now") || code=$?
+  if [ "$2" = - ] && [ -n "$found" ]; then
+    printf '%s\n' "$found" > "$FILES/.now"
+  else
+    said=$(jq -c "$change" <<< "$one" | kubectl --kubeconfig "$1" apply --server-side --force-conflicts --validate=strict \
+      --field-manager "$3" --output json --filename - 2>&1 > "$FILES/.now") || code=$?
+  fi
   [ -z "$said" ] || echo "$said"
   if [ "$code" -eq 0 ]; then
     echo "applied: $(runbook_name < "$FILES/.now")"

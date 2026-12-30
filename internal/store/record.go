@@ -64,7 +64,7 @@ type Object struct {
 	Namespace  string `json:"namespace,omitempty"`
 	Name       string `json:"name"`
 	UID        string `json:"uid,omitempty"`
-	Existing   bool   `json:"existing,omitempty"` // the cluster made it, and it is never deleted
+	Existing   bool   `json:"existing,omitempty"` // the cluster made it, or it holds data: it is never deleted
 }
 
 // Title names the object for the operator.

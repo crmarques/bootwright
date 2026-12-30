@@ -91,6 +91,36 @@ func TestAWorkloadIsOnThePrimary(t *testing.T) {
 	}
 }
 
+// The other member has a volume claim of the content: that can be the newer data, so it counts like everything else. What the
+// workload has on every member does not count.
+//
+// Proves: GROUPS-11, ADDONS-48
+func TestWhatIsNotOnThePrimaryAlone(t *testing.T) {
+	t.Parallel()
+	w := newPair(t)
+	w.claims()
+	w.mustApply()
+	misplaced := func() string {
+		found, err := w.run().Misplaced(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(found, ", ")
+	}
+	if got := misplaced(); got != "" {
+		t.Errorf("all is well, and it names %s", got)
+	}
+	w.east.Put(object("PersistentVolumeClaim", "platform", "data", nil))
+	w.east.Put(object("ConfigMap", "sample", "settings", nil))
+	w.api.Remove(kube.Ref{APIVersion: "v1", Kind: "PersistentVolumeClaim", Namespace: "sample", Name: "data"})
+	for _, one := range []string{"ConfigMap/settings in sample on " + east + " is there", "PersistentVolumeClaim/data in platform on " + east + " is there",
+		"PersistentVolumeClaim/data in sample on " + west + " is not there"} {
+		if got := misplaced(); !strings.Contains(got, one) || strings.Count(got, " there") != 3 {
+			t.Errorf("it does not name %s: %s", one, got)
+		}
+	}
+}
+
 // The process dies after each effect on one of the members, in the record and in a program.
 //
 // Proves: GROUPS-7, ADDONS-34, ADDONS-41

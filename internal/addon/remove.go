@@ -49,13 +49,14 @@ func (r *Run) Applied(ctx context.Context, s *definition.Step) ([]kube.Object, e
 
 // Misplaced names each object that the folders of a workload in Git give and that is not on the primary, or that is on another
 // member. There, an `existing` object does not count, nor what a `secrets` step wrote, nor what the other records name
-// (GROUPS-11).
+// (GROUPS-11). A volume claim counts: it can have the newer data.
 func (r *Run) Misplaced(ctx context.Context, others []store.Object) (found []string, err error) {
 	known := slices.Concat(others, r.Last.Objects)
 	for _, s := range r.InGit() {
 		err := within(ctx, s, func(ctx context.Context) error {
 			objects, err := r.content(ctx, s, nil)
 			for _, o := range objects {
+				entry := existing(kube.RefOf(o), s)
 				for _, member := range slices.Sorted(maps.Keys(r.Members)) {
 					one, primary := recorded(s, member, kube.RefOf(o), nil), r.Members[member] == r.Cluster
 					live, err := r.get(ctx, one)
@@ -64,7 +65,7 @@ func (r *Run) Misplaced(ctx context.Context, others []store.Object) (found []str
 						return err
 					case primary && live == nil:
 						found = append(found, one.Title()+" is not there")
-					case !primary && live != nil && !one.Existing && !has(known, one):
+					case !primary && live != nil && (entry == nil || entry.FromRun) && !has(known, one):
 						found = append(found, one.Title()+" is there")
 					}
 				}
@@ -188,7 +189,8 @@ func (r *Run) Removable() error {
 	return nil
 }
 
-// Remove deletes what the record names, from the last step to the first (ADDONS-43). It can be called again after a cut.
+// Remove deletes what the record names, from the last step to the first (ADDONS-43). It can be called again after a cut: so what
+// stays with its data is in the record until the caller drops that.
 func (r *Run) Remove(ctx context.Context, k Keeper) error {
 	if err := r.Removable(); err != nil {
 		return err
@@ -204,7 +206,7 @@ func (r *Run) Remove(ctx context.Context, k Keeper) error {
 				return err
 			}
 		}
-		if err := t.clear(ctx, s, func(store.Object) bool { return false }); err != nil {
+		if err := t.clear(ctx, s, r.stays); err != nil {
 			return err
 		}
 	}
@@ -292,6 +294,14 @@ func (t *try) delete(ctx context.Context, o store.Object) (string, error) {
 		return finalizers(live), nil
 	}
 	return "it is still there", t.on(o).Delete(ctx, refOf(o), kube.Text(live, "metadata.uid"))
+}
+
+// stays says whether an object is a volume claim that the removal leaves: not one whose Namespace goes too, and not one that was
+// perhaps never made.
+func (r *Run) stays(o store.Object) bool {
+	return o.Existing && o.UID != "" && isClaim(refOf(o)) && !slices.ContainsFunc(r.Last.Objects, func(one store.Object) bool {
+		return !one.Existing && one.Kind == "Namespace" && one.Name == o.Namespace && one.Cluster == o.Cluster
+	})
 }
 
 // Losses names what goes with the objects of the run when it is removed: each other object of its Namespaces, and each

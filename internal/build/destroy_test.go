@@ -2,6 +2,7 @@ package build
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -107,6 +108,98 @@ func TestMoreWouldBeLostThanWasShown(t *testing.T) {
 	}
 	if left := w.APIs["other"].Names(); !slices.Equal(left, []string{"Namespace/kube-system"}) || w.Thing("cluster/other") == nil {
 		t.Errorf("on the cluster of others stays %v", left)
+	}
+}
+
+// withData gives two add-ons with their bindings: `data` has a volume claim, and `room` its Namespace, which it makes when the
+// cluster does not have it already.
+func withData(target, namespace string) map[string]string {
+	files := map[string]string{}
+	const flow = "  flow:\n    - name: content\n      k8s: {}\n"
+	room := flow
+	if namespace == "kube-system" {
+		room = strings.Replace(flow, " {}", "\n        existing:\n          - apiVersion: v1\n            kind: Namespace\n            name: kube-system", 1)
+	}
+	for _, one := range []struct{ name, spec, content string }{
+		{"room", room + "\n  delivers:\n    - capability: room\n", "Namespace\nmetadata:\n  name: " + namespace + "\n"},
+		{"data", "  requires:\n    - room\n\n" + flow, "PersistentVolumeClaim\nmetadata:\n  name: files\n  namespace: " + namespace + "\n"},
+	} {
+		folder, name := "addons/"+one.name+"/", "\nmetadata:\n  name: "+one.name+"\n\nspec:\n  "
+		files[folder+"README.md"] = "# " + one.name + "\n"
+		files[folder+"addon.yaml"] = head + "Addon" + name + "description: Data.\n\n  target:\n    kind: KubernetesCluster\n\n" + one.spec
+		files[folder+"k8s/content/kustomization.yaml"] = "apiVersion: kustomize.config.k8s.io/v1alpha1\nkind: Component\n\nresources:\n  - content.yaml\n"
+		files[folder+"k8s/content/content.yaml"] = "apiVersion: v1\nkind: " + one.content
+		files["input-files/addons/"+one.name+".yaml"] = head + "AddonBinding" + name + "addon: " + one.name + "\n\n  targets:\n    kind: " + target
+	}
+	return files
+}
+
+// The volume claim of an add-on stays, and `destroy` says so with its namespace. The next build goes on with it, and its clean-up
+// has nothing to say. When the add-on with its Namespace goes too, the question names the claim, and nobody says that it stays.
+// A cluster of others stays with what it had before, also when its record goes.
+//
+// Proves: ADDONS-48
+func TestTheDataOfAnAddonStays(t *testing.T) {
+	t.Parallel()
+	const unit, space, claim = "AddonBinding/data on KubernetesCluster/other", "AddonBinding/room on KubernetesCluster/other", "PersistentVolumeClaim/files in files"
+	built := func(namespace string) *world {
+		w := newWorld(t)
+		w.Input(func(files map[string]string) {
+			maps.Copy(files, withData("KubernetesCluster\n\n    names:\n      - other\n", namespace))
+		})
+		w.build(unit)
+		return w
+	}
+	w := built("files")
+	r := w.run(t.Context(), "destroy", unit)
+	if r.failures() != "" || w.record(unit).State != "" || !slices.Equal(r.notes(), []string{"addons.data-stays " + unit}) || !strings.Contains(r.Notes[0].Message, claim) {
+		t.Errorf("it ends with %s and the notes %+v", r.failures(), r.Notes)
+	}
+	if left := w.APIs["other"].Names(); !slices.Contains(left, claim) {
+		t.Errorf("on the cluster stays %v", left)
+	}
+	w.build(unit)
+	again := w.record(unit)
+	again.State = store.Working
+	w.Write(func(writer *store.Writer) error { return writer.Put(again) })
+	if r := w.run(t.Context(), "apply", unit); r.failures() != "" || len(r.notes()) > 0 || w.record(unit).State != store.Done {
+		t.Errorf("a new try ends with %s and the notes %v", r.failures(), r.notes())
+	}
+	b, end, err := w.open("destroy")
+	w.must(err)
+	gone, err := b.LookAway(t.Context(), []string{unit, space})
+	w.must(err)
+	end()
+	if len(gone) != 2 || !slices.Equal(gone[1].Loses, []string{claim}) {
+		t.Errorf("the question names %+v", gone)
+	}
+	if r := w.run(t.Context(), "destroy", unit, space); r.failures() != "" || len(r.notes()) > 0 || slices.Contains(w.APIs["other"].Names(), claim) {
+		t.Errorf("it ends with %s and the notes %+v, and on the cluster stays %v", r.failures(), r.Notes, w.APIs["other"].Names())
+	}
+	w = built("kube-system")
+	if r := w.run(t.Context(), "destroy", "KubernetesCluster/other"); r.failures() != "" || !slices.Equal(r.notes(), []string{"addons.data-stays " + unit}) {
+		t.Errorf("on a cluster of others it ends with %s and the notes %+v", r.failures(), r.Notes)
+	}
+}
+
+// The root of the group is on a member that goes, so its workload goes too, and is removed on its own. The claim is lost with the
+// cluster, so nobody says that it stays.
+//
+// Proves: ADDONS-48, GROUPS-10
+func TestTheDataOfAWorkloadGoesWithItsMember(t *testing.T) {
+	t.Parallel()
+	const unit = "AddonBinding/data on ClusterGroup/pair"
+	w := newWorld(t)
+	more := withData("ClusterGroup\n\n    names:\n      - pair\n\n  gitOps:\n    repositoryRef: base\n", "kube-system")
+	more["input-files/addons/joined.yaml"] = ""
+	w.grouped(pair, more)
+	w.build()
+	r := w.run(t.Context(), "destroy", hub)
+	if r.failures() != "" || w.record(unit).Unit != "" || w.record(west).State != store.Done {
+		t.Errorf("it ends with %s, and the records are %+v and %+v", r.failures(), w.record(unit), w.record(west))
+	}
+	if slices.ContainsFunc(r.notes(), func(note string) bool { return strings.HasPrefix(note, "addons.data-stays") }) {
+		t.Errorf("the cluster is gone, and the notes are %+v", r.Notes)
 	}
 }
 
