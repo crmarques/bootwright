@@ -3,7 +3,6 @@ package addon
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/kube"
@@ -68,7 +67,7 @@ func (r *Run) Unlisted(ctx context.Context, k Keeper) (*store.Object, error) {
 // Unmarked gives each recorded object that does not have the mark of the run. One that the cluster or a product makes
 // never has it, and is left out.
 func (r *Run) Unmarked(ctx context.Context) (all []store.Object, err error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := inTime(ctx, patience)
 	defer cancel()
 	for _, o := range r.Last.Objects {
 		if o.Existing || r.fromRun(o) {

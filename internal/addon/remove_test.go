@@ -8,7 +8,10 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/crmarques/bootwright/internal/addon"
+	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/kube/kubetest"
 	"github.com/crmarques/bootwright/internal/store"
@@ -248,6 +251,34 @@ func TestRead(t *testing.T) {
 	expect("absent") // the object of the cluster does not count
 	w.answer = "unknown"
 	expect("unknown")
+}
+
+// A program has a limit of its own. So the time that it needs is not taken from that of the questions to the cluster.
+// Proves: ADDONS-40, SAFETY-3
+func TestReadInTime(t *testing.T) {
+	usual := *addon.Patience
+	t.Cleanup(func() { *addon.Patience = usual })
+	w := newWorld(t)
+	w.mustApply()
+	*addon.Patience = 300 * time.Millisecond
+	k := w.keeper()
+	program := k.Program
+	k.Program = func(ctx context.Context, p addon.Program) (*call.Result, error) {
+		time.Sleep(2 * *addon.Patience)
+		return program(ctx, p)
+	}
+	if result, err := w.run().Read(t.Context(), k); err != nil || result.Answer != "present" {
+		t.Errorf("got %+v and %v", result, err)
+	}
+
+	w.api.Before = func(verb string, ref kube.Ref) *kubetest.Refusal {
+		time.Sleep(2 * *addon.Patience)
+		return nil
+	}
+	result, err := w.run().Read(t.Context(), k)
+	if err != nil || result.Answer != "unknown" || result.Reason.Code != "safety.unknown" || result.Reason.Message != "The cluster did not answer within 300ms." {
+		t.Errorf("got %+v and %v", result, err)
+	}
 }
 
 // Proves: ADDONS-45

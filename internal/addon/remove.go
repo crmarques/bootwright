@@ -78,6 +78,15 @@ func (r *Run) Misplaced(ctx context.Context, others []store.Object) (found []str
 	return found, nil
 }
 
+// patience is the time in which a cluster must answer what a look asks. A program of the add-on does not count: it has a
+// limit of its own.
+var patience = time.Minute
+
+// inTime limits the questions to a cluster, and says so when they take longer.
+func inTime(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, fail.New("safety.unknown", "The cluster did not answer within %s.", limit))
+}
+
 // Read looks whether everything of the last try stands (ADDONS-40). The answer is absent, present, partial or unknown,
 // or that of a program.
 func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {
@@ -91,7 +100,7 @@ func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {
 		reason.Code = "safety.unknown"
 		return &call.Result{Answer: "unknown", Reason: &reason}, nil
 	}
-	short, cancel := context.WithTimeout(ctx, time.Minute)
+	short, cancel := inTime(ctx, patience)
 	defer cancel()
 	for _, o := range r.Last.Objects {
 		live, err := r.get(short, o)
@@ -129,6 +138,8 @@ func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {
 		return &call.Result{Answer: "absent"}, nil
 	}
 	if len(missing) == 0 {
+		short, cancel := inTime(ctx, patience)
+		defer cancel()
 		for _, s := range r.Addon.Flow {
 			var open []string
 			err := kube.Retry(short, func() (err error) { open, err = r.open(short, r.checks(s)); return err })
@@ -305,7 +316,7 @@ func (r *Run) Drops(ctx context.Context, k Keeper) ([]string, error) {
 
 // losses looks at the objects that go. all are those of the run.
 func (r *Run) losses(ctx context.Context, all, gone []store.Object) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	ctx, cancel := inTime(ctx, 5*time.Minute)
 	defer cancel()
 	kinds := map[string][]*kube.Resource{} // by cluster
 	var lost []string

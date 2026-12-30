@@ -11,4 +11,7 @@ func (r *Run) Content(ctx context.Context, s *definition.Step, secret secrets) (
 	return r.content(ctx, s, secret)
 }
 
-var Parse = parse
+var (
+	Parse    = parse
+	Patience = &patience
+)
