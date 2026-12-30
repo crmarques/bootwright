@@ -112,8 +112,9 @@ gone. Data disks stay as they are, and the report names each one that still hold
 something.
 
 When it does not answer: its entry on the Satellite, and for a physical machine the old
-system on its disk. The report names both. While the entry exists, a new install of this
-machine is refused with `rhel.already-registered`.
+system on its disk. The report names both. By the source of Katello 4.16, a new install with
+the same name takes the entry over. With another name, it is refused as long as the entry
+exists (`rhel.already-registered`).
 
 ## Vendor tools and APIs
 

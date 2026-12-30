@@ -11,9 +11,15 @@ The Satellite still has the entry of an earlier system on this machine. `--force
 not help. Run `subscription-manager unregister` on the old system before it is gone.
 Afterwards only an administrator of the Satellite can delete the entry of the host.
 
-This also meets a second try after an install that had already registered. It was seen
+This also met a second try after an install that had already registered. It was seen
 with `subscription-manager`. Whether the installer itself gets the same refusal was not
 tried.
+
+The source of Katello 4.16 (`registration_manager.rb`, read on 2026-12-30) looks for a host
+with the same name and for one with the same UUID. It refuses only a UUID that belongs to
+**another name**. The same name takes the entry over, also with a new UUID, as long as the
+setting `host_profile_assume` is on, as it is by default. So look whether the two tries had
+different names.
 
 ## `release --set 9.8` is refused
 
