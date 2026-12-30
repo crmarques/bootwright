@@ -136,7 +136,6 @@ numbers, so the files on the volumes belong to them on every cluster.
 | Upgrade the database | A new patch version is a new image tag in Git. A new major version of PostgreSQL needs `pg_dump` and a restore, or `pg_upgrade`: a new image alone does not start with old data. |
 | Backup | `oc exec -n gitlab-system deploy/gitlab-toolbox -- backup-utility`. It writes the database and the repositories to the bucket `<bucketPrefix>-backups`. No schedule exists: add one in Git. Redis has only queues and caches. |
 | Restore | The same version and the same `gitlab-rails-secret`, then `backup-utility --restore -t <time>` |
-| `postgres` never gets ready | When its first start was cut, a database is missing. As long as nothing is in it: delete the claim `data-postgres-0` and the pod. |
 | The migrations job failed | The operator does not repeat it. `oc delete job -n gitlab-system -l app=migrations`, and it makes a new one. |
 
 This server holds the repositories that also manage itself. So the engine never takes a

@@ -101,17 +101,33 @@
                     umask 077
                     cp /tls/tls.key /tmp/server.key
                     chmod 0600 /tmp/server.key
-                    # The image wants a password for the administrator. Nobody needs it: the database
-                    # takes its administrator only from inside of this pod.
-                    POSTGRES_PASSWORD=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
-                    export POSTGRES_PASSWORD
-                    exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/tls.crt \
+                    # The folder gets its name when all is in it. So a first start that was cut begins
+                    # again, and nothing listens in the network before.
+                    if [ ! -d /data/pgdata ]; then
+                      rm -rf /data/new
+                      initdb --pgdata=/data/new --username=postgres --encoding=UTF8
+                      printf '%s\n' 'local all all trust' \
+                        'hostssl gitlabhq_production gitlab all scram-sha-256 clientcert=verify-full' \
+                        > /data/new/pg_hba.conf
+                      pg_ctl --pgdata=/data/new --options="-c listen_addresses=''" --wait start
+                      psql --set=ON_ERROR_STOP=1 --username=postgres <<'SQL'
+                    \getenv gitlab_password GITLAB_PASSWORD
+                    CREATE ROLE gitlab LOGIN PASSWORD :'gitlab_password';
+                    CREATE DATABASE gitlabhq_production OWNER gitlab;
+                    \connect gitlabhq_production
+                    CREATE EXTENSION amcheck;
+                    CREATE EXTENSION btree_gist;
+                    CREATE EXTENSION pg_trgm;
+                    SQL
+                      pg_ctl --pgdata=/data/new --wait stop
+                      sync
+                      mv /data/new /data/pgdata
+                    fi
+                    exec postgres -D /data/pgdata -c "listen_addresses=*" \
+                      -c ssl=on -c ssl_cert_file=/tls/tls.crt \
                       -c ssl_key_file=/tmp/server.key -c ssl_ca_file=/trust/ca.crt
 
                 env:
-                  - name: PGDATA
-                    value: /data/pgdata
-
                   - name: GITLAB_PASSWORD
                     valueFrom:
                       secretKeyRef:
@@ -121,10 +137,8 @@
                 readinessProbe:
                   exec:
                     command:
-                      - psql
-                      - --username=gitlab
-                      - --dbname=gitlabhq_production
-                      - --command=select 1
+                      - pg_isready
+                      - --host=127.0.0.1
 
                   timeoutSeconds: 5
 
@@ -140,10 +154,6 @@
                     mountPath: /trust
                     readOnly: true
 
-                  - name: init
-                    mountPath: /docker-entrypoint-initdb.d
-                    readOnly: true
-
             volumes:
               - name: tls
                 secret:
@@ -152,10 +162,6 @@
               - name: trust
                 secret:
                   secretName: gitlab-trust
-
-              - name: init
-                configMap:
-                  name: postgres-init
 
         volumeClaimTemplates:
           - metadata:
@@ -231,7 +237,8 @@
                       echo 'appendonly yes'
                       echo 'maxmemory-policy noeviction'
                       printf 'requirepass "%s"\n' "$(sed 's/[\\"]/\\&/g' /login/password)"
-                    } | redis-server -
+                    } > /tmp/redis.conf
+                    exec redis-server /tmp/redis.conf
 
                 readinessProbe:
                   tcpSocket:

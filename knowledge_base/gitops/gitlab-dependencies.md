@@ -13,9 +13,10 @@ The install itself: [the operator](gitlab-operator.md).
   PostgreSQL, Redis and MinIO.
 - The add-on `gitlab` runs one PostgreSQL and one Redis, each on one volume: no
   redundancy.
-- The image of PostgreSQL makes its first database over the socket in `/var/run/postgresql`,
-  whatever `PGHOST` says. With another `unix_socket_directories` the first start fails, and
-  the next one works without the database.
+- The script of the PostgreSQL image takes a folder with `PG_VERSION` for a finished one. When
+  the first start is cut, the next one runs without the role, the database or the extensions,
+  and with the `pg_hba.conf` of the image: a password is enough, from anywhere and without
+  TLS. So the add-on makes the first database itself, in a folder that gets its name last.
 - Object storage needs a separate bucket for each type, plus the registry, backups with
   a temporary bucket, and Pages, "otherwise performing a restore from backup doesn't
   function properly".

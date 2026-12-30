@@ -71,7 +71,8 @@ administration tool of the vendor, in the Toolbox pod of the server:
 - **GITLAB-35** This content and the Secrets MUST be enough to start the server, applied
   together, without a Git server and without Bootwright: with empty volumes, and with those
   that another member used. A part that has to wait for another one MUST go on trying for
-  hours. A volume can come late after a loss.
+  hours. A volume can come late after a loss. A first start that was cut MUST begin again by
+  itself, and until its end nothing may answer in the network.
 - **GITLAB-36** Each pod with a volume MUST run as a user with a fixed number. OpenShift
   else takes a number from the range of the namespace, which differs on each cluster.
 - **GITLAB-37** The keys that encrypt the database MUST be the same on each member. They
