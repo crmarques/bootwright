@@ -67,6 +67,10 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
   range](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/administer-oadp_cluster_to_cluster_uid_and_gid_ranges).
   With another SELinux level, the first start sets the label of every file again. That works
   by itself, and takes long with many files.
+- The product moves a StatefulSet only when its claims go with it:
+  `persistentVolumeClaimRetentionPolicy` with `whenDeleted: Delete`. Without it, the move
+  waits until a person deletes the claims. But outside of a move, the same deletion loses the
+  data, unless the volume has the policy `Retain`. Seen in a lab.
 - `spec.cidrs` of both `DRCluster` objects must hold the address of **every** client of
   the storage, also of control plane nodes that run pods. Else the fencing misses one.
 - The `Placement` needs the annotation
@@ -115,7 +119,7 @@ Example: site 1 had the active hub and the Git server. This order was never run.
 | | Then fail the other workloads over. | Their engines read Git again. |
 | 5 | See that its name leads to the new place. A shared address of a load balancer does this by itself. | A name in DNS can still lead to site 1. |
 | 6 | See that the new active hub makes backups. Its schedule comes with the content of the group, when Git is back. | The next loss needs one. |
-| 7 | Name the members that took over in `primaryRef` of their groups. Drop with `bootwright forget` only what will not come back as it was, and take these clusters out of `clusterRefs` until they are built again. Then run `bootwright capture` and `bootwright apply`. | What named the old hub is connected to the new one. What was forgotten can only be built again. |
+| 7 | Name the members that took over in `primaryRef` of their groups. Drop with `bootwright forget` what will not come back as it was. For a lost member that is not forgotten, wait until it answers and is cleaned: before that, `apply` stops with `safety.unknown`. Then run `bootwright capture` and `bootwright apply`. | What named the old hub is connected to the new one. What was forgotten can only be built again. |
 
 Keep the fence until the machines of site 1 are off. What was forgotten is built again, and
 its machines stay off until then. For what was not forgotten:
@@ -124,7 +128,9 @@ its machines stay off until then. For what was not forgotten:
   the old hub believes that it is the active one. Clean it or build it again, then make it
   the passive hub.
 - On the lost member, delete the root of the group and its applications before it reaches
-  the storage or Git. Its engine would apply the workloads a second time.
+  the storage or Git. Its engine would apply the workloads a second time. When the machines
+  were only turned off, block them at the storage before they start
+  ([how](../../addons/gitlab/README.md#move-it-to-the-other-member)).
 - Only then take the fence away and move workloads back.
 
 ## Drills

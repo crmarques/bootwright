@@ -145,17 +145,28 @@ has](../../addons/gitlab/README.md#move-it-to-the-other-member), and keep this f
 one of `export`. When the site is lost, a person does this first, in this order:
 
 1. **Turn the machines of `ocp-east` off** through their hardware controllers, also when they
-   look dead. A second GitLab on the same volumes destroys them.
+   look dead, and [block them at the storage](../../addons/gitlab/README.md#move-it-to-the-other-member).
+   They would start a second GitLab on the same volumes, and that destroys them.
 2. Start GitLab on `ocp-west` with these volumes and the content in the copy on the
    controller ([how](../../addons/gitlab/README.md#move-it-to-the-other-member)). It needs no
    hub and no Git server. The name `git.example.test` finds it there by itself.
 3. Make `hub-west` the active hub
    ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)).
-4. Name `ocp-west` and `hub-west` in `primaryRef` of both groups, take the lost clusters out
-   of `clusterRefs`, and run `bootwright capture` and `bootwright apply`.
+4. Drop the records of the lost clusters. `ocp-east` goes with its machines, and `hub-east`
+   with `ocp-east`. The Ceph hosts of site 1 stay: they come back with their data.
 
-[One site is lost](../../knowledge_base/operations/metro-dr.md#one-site-is-lost) says more, also
-how the old machines come back. Nobody has followed this order yet.
+   ```
+   bootwright forget --name Machine/ocp-east-01,Machine/ocp-east-02,Machine/ocp-east-03
+   ```
+
+5. Name `ocp-west` and `hub-west` in `primaryRef` of both groups, and run `bootwright capture`
+   and `bootwright apply`. This `apply` also builds the two lost clusters again. As long as
+   site 1 is dead, that part fails, and the rest goes on.
+6. When site 1 is back, erase the old system disks of `ocp-east`, take the blocks away
+   ([how](../../addons/gitlab/README.md#the-lost-cluster-comes-back)), and run `apply` again.
+
+[One site is lost](../../knowledge_base/operations/metro-dr.md#one-site-is-lost) says more. Nobody
+has followed this order yet.
 
 ## Not proved
 

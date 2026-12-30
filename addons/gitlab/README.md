@@ -83,17 +83,28 @@ All other Secrets of the chart can differ on each cluster. They only join its ow
 **Nobody has done this yet.** It is for a planned move and for the loss of a cluster, until
 a product of the vendor does it.
 
-Save now which volume belongs to which claim, right after the build. When the cluster is
-lost, nobody else knows it. Keep the file with the `export`:
+Do this right after the build. It saves which volume belongs to which claim: when the cluster
+is lost, nobody else knows it. And from then on, a claim that is deleted does not delete the
+data in Ceph:
 
 ```sh
-for claim in data-postgres-0 data-redis-0 repo-data-gitlab-gitaly-0; do
-  oc get pv -o json "$(oc get pvc "$claim" -n gitlab-system -o jsonpath='{.spec.volumeName}')"
-done | jq --slurp '{apiVersion: "v1", kind: "List", items: map(del(.status, .metadata.uid,
-  .metadata.resourceVersion, .metadata.creationTimestamp, .metadata.managedFields,
-  .metadata.finalizers, .spec.claimRef.uid, .spec.claimRef.resourceVersion)
-  | .spec.persistentVolumeReclaimPolicy = "Retain")}' > gitlab-volumes.json
+(
+  set -euo pipefail
+  volumes=$(oc get pvc data-postgres-0 data-redis-0 repo-data-gitlab-gitaly-0 \
+    -n gitlab-system -o jsonpath='{range .items[*]}pv/{.spec.volumeName}{"\n"}{end}')
+  oc patch $volumes --type merge \
+    -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+  oc get $volumes -o json | jq '.items |= map(del(.status, .metadata.uid,
+    .metadata.resourceVersion, .metadata.creationTimestamp, .metadata.managedFields,
+    .metadata.finalizers, .spec.claimRef.uid, .spec.claimRef.resourceVersion))' \
+    > gitlab-volumes.new
+  mv gitlab-volumes.new gitlab-volumes.json
+  echo 'All three volumes are saved.'
+)
 ```
+
+Without the last line, nothing was saved. Keep `gitlab-volumes.json` with the `export`. Do it
+again when a volume was made anew.
 
 Then, for the move:
 
@@ -101,9 +112,20 @@ Then, for the move:
 
    | The old cluster | Do there |
    | --- | --- |
-   | is lost | Turn its machines off. Before they start again, take GitLab away as in the next row. |
-   | works | Delete the root of the group and its applications from Argo CD: `root-<group>` and one for each file in `clusters/<group>/` of the engine repository. Set `persistentVolumeReclaimPolicy` of the three volumes to `Retain`. Delete `gitlab/gitlab`, `statefulset/postgres` and `statefulset/redis` in `gitlab-system`. Wait until no pod is left, and delete the three claims and then their volumes. |
+   | is lost | Turn its machines off through their hardware controllers, also when they look dead. Then block them at the storage, as below: they can start by themselves when their site gets power again. |
+   | works | Delete the root of the group and its applications from Argo CD: `root-<group>` and one for each file in `clusters/<group>/` of the engine repository. Then delete all content: `oc delete -n gitlab-system gitlab/gitlab statefulset/postgres statefulset/redis service/postgres service/redis`. When no pod is left, delete the three claims and then their volumes (`oc delete pv`). The policy `Retain` keeps the data. |
 
+   Block each node of a lost cluster by its address in the network of Ceph. In `cephadm shell`
+   on a Ceph host:
+
+   ```sh
+   ceph osd blocklist range add <address>/32 157680000
+   ceph osd blocklist ls
+   ```
+
+   The number means five years. Without it, the block ends after an hour. A pod there gets no
+   volume now. Everything else on the old cluster can run. [Later](#the-lost-cluster-comes-back),
+   take the blocks away.
 2. On the new member, create the volumes: `oc create -f gitlab-volumes.json`.
 3. Apply the content there from the input repository, or from the copy on the controller after
    `bootwright capture`. It needs no Git server:
@@ -118,12 +140,33 @@ Then, for the move:
 
 4. Wait until `oc get gitlab -n gitlab-system` says `Running`, and `https://<host>` answers.
    Without a load balancer, first lead `host` to this cluster.
-5. Name this member in `primaryRef` of the group. Take a lost cluster out of `clusterRefs`
-   until it is built again. Then run `bootwright capture` and `bootwright apply`: Argo CD of
-   this member takes GitLab over, and all engines read Git again.
+5. When the old cluster is lost, drop its records:
+   `bootwright forget --name Machine/<one>,Machine/<other>`, with all its machines. What stands
+   on them goes too, and the record of GitLab stays. Else `apply` stops with `safety.unknown`
+   and says "Bring it back". Do not: that starts the second GitLab.
+6. Name the new member in `primaryRef` of the group. Then run `bootwright capture` and
+   `bootwright apply`: Argo CD of this member takes GitLab over. As long as the input declares
+   a cluster that was forgotten, this `apply` also starts its machines and builds it again. As
+   long as the site is dead or its nodes are blocked, that part fails, and the rest goes on.
 
-All parts start at once and wait for each other. The user names in the pods have fixed
-numbers, so the files on the volumes belong to them on every cluster.
+All parts start at once and wait for each other. The users in the pods have fixed numbers, so
+the files on the volumes belong to them on every cluster.
+
+### The lost cluster comes back
+
+The old GitLab is still on its disks and starts together with the machines, also when `apply`
+starts them. So the blocks of step 1 stay until one of these is done:
+
+- **It is built again.** This is the way after `forget`. Erase the system disks, for example
+  through the hardware controller, unless `apply` has already installed the machines anew.
+  Then take the blocks away and run `bootwright apply`.
+- **It is kept.** Then step 5 is left out, and step 6 waits until this is done: start the
+  machines, and clean up as for a cluster that works, in step 1 of the move. Only the volumes
+  cannot go yet. When no pod and no claim of GitLab is left, take the blocks away and restart
+  each node. Before that, it cannot use a volume. Then delete the three volumes.
+
+`ceph osd blocklist range rm <address>/32` takes a block away. From then on, all other pods with
+volumes start too, and virtual machines, such as those of another cluster.
 
 ## Without Bootwright
 
@@ -155,11 +198,15 @@ repository that differs from `gitops-repos/`. It deletes GitLab, its database an
 Secrets, also on the other members. These stay:
 
 - The three volumes, in the claims `data-postgres-0`, `data-redis-0` and
-  `repo-data-gitlab-gitaly-0`. The next `apply` goes on with them. When nobody needs the data,
-  delete the claims with `oc delete pvc`, or destroy `gitlab-operator` too. When GitLab was
-  upgraded before, save `gitlab-rails-secret` first: the input does not give a key that an
-  upgrade added.
+  `repo-data-gitlab-gitaly-0`. The next `apply` goes on with them. When GitLab was upgraded
+  before, save `gitlab-rails-secret` first: the input does not give a key that an upgrade
+  added.
 - The Secrets that the operator made, and the buckets.
+
+`destroy` of `gitlab-operator` deletes the namespace and the claims too. When the volumes have
+the policy `Retain`, as after [saving them](#move-it-to-the-other-member), the data stays in
+Ceph, and only `gitlab-volumes.json` still finds it. When nobody needs it, set the policy of
+the three volumes to `Delete` before the claims go.
 
 ## Not proved yet
 
@@ -167,5 +214,9 @@ This package never ran on a cluster, and nothing was ever moved. `Running` prove
 and no push. The unit `GitServer` proves both.
 
 The images of PostgreSQL 17.6 and Redis 7.4.6 ran in containers with exactly the commands of
-this package, as user 999. After a kill, a new container went on with the same volume. As
-another user, PostgreSQL did not start on it.
+this package, as user 999. The first start of PostgreSQL was killed after each of its steps:
+the next one began again and ended with the whole database. After a kill later on, a new
+container went on with the same volume. As another user, PostgreSQL did not start on it.
+
+In another lab, Ceph refused what a node with a blocked address wrote, also what was on its way
+before (`write result -108`). Nobody has cleaned up a lost cluster behind such a block.
