@@ -98,8 +98,10 @@ of the vendor.
   and the workload stayed down while the hub said that all is well. Ignoring the difference is
   no way out: a later sync makes Argo CD the owner of these fields. Leave them out of the
   files.
-- `selfHeal` and `prune` are off for these objects (ENGINE-74). A new commit still changes
-  them: make none during a fail-over.
+- For everything else in Git, `sync` of its `GitRepository` decides whether Argo CD puts back
+  what a person changed. Only for the Git server and what it needs, `selfHeal` and `prune` are
+  always off (ENGINE-74). A new commit changes the objects in any case: make none during a
+  fail-over.
 - The restore at a disaster is one `Restore` with `latest` for the managed clusters, the
   credentials and the resources. Nothing has to be restored on the passive hub before
   ([source](https://github.com/stolostron/rhacm-docs/blob/2.17_prod/backup_restore/backup_restore_activation.adoc)).
@@ -128,6 +130,14 @@ of the vendor.
   phase of the `DRCluster` was `Fenced` waited more than 7 minutes. Any new annotation wakes
   the `DRPlacementControl` at once, and also a `DRCluster` whose fence does not start (both
   seen).
+- **A hub can cut itself off.** A hub on virtual machines of a member has its disks in the same
+  storage. When it fences this member, it stops too, and nobody lifts the fence. So first make
+  the hub on the other site active, and then fence.
+- Take the field `clusterFence` away only after the phase `Unfenced` and the condition `Clean`
+  with `True`. When it goes earlier, the hub says `Available`, and Ceph still blocks the
+  member. While it has any value, also `Unfenced`, the pair cannot be removed: both
+  `DRCluster` objects stay `Terminating` (both read in the sources)
+  ([order](../../addons/metro-dr-pair/README.md#owner-mark-and-removal)).
 - Never ask for `Relocate` before `PeerReady` is true. The workload blocks itself. The way out
   was `Failover` again to the member where it runs, and then `Relocate` (seen).
 
@@ -139,7 +149,7 @@ Example: site 1 had the active hub and the Git server. This order was never run 
 | --- | --- | --- |
 | 1 | Cut the machines of site 1 off by hand: turn them off through their hardware controllers, or block their addresses at the storage. | The fence of the product needs a hub that works. A site that is only cut off from you may still write. |
 | 2 | Restore the last backup on the passive hub, with the clusters that it manages, as the vendor says. Wait until it reports the member that is left as available, and join it [by hand](../../addons/acm-member/README.md#join-again-by-hand) when it stays `Pending Import`. From then on, the protection of its volumes must be on this hub [within one day](#traps). | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
-| 3 | Fence the lost member with the product: `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":"Fenced"}}'`. **Wait until its `status.phase` is `Fenced`**, about 30 seconds. | Else two members could write one volume, and an earlier fail-over waits for minutes. |
+| 3 | Only now, and from the hub that step 2 made active, fence the lost member with the product: `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":"Fenced"}}'`. **Wait until its `status.phase` is `Fenced`**, about 30 seconds. When `spec.cidrs` there is empty, first write the address of each of its nodes into it. | Else two members could write one volume, and an earlier fail-over waits for minutes. A hub that runs on the lost member would cut itself off. |
 | 4 | Fail the Git server over first. When its volumes are on the new member, apply its content once from the copy on the controller ([GitLab by hand](../../addons/gitlab/README.md#move-it-to-the-other-member)). | The engine there cannot read Git before the Git server runs. |
 | | Then fail the other workloads over. | Their engines read Git again. |
 | 5 | See that its name leads to the new place. A shared address of a load balancer does this by itself. | A name in DNS can still lead to site 1. |
@@ -163,14 +173,15 @@ its machines stay off until then. For what was not forgotten:
   object stores. The hub said that all is well, and the next planned move arrived without the
   volume (seen). The data itself was still in Ceph.
 - Only when nothing old runs there any more, take the fence away
-  (`"clusterFence":"Unfenced"`). When `PeerReady` is true again, workloads can move back.
+  (`"clusterFence":"Unfenced"`). Wait for the phase `Unfenced` and the condition `Clean` with
+  `True`. The value can stay. When `PeerReady` is true again, workloads can move back.
 
 ## Drills
 
 | Drill | See before you go on |
 | --- | --- |
 | Planned move | Both clusters are healthy. Afterwards the place, the data and the traffic are right. |
-| Loss of one site | The other site has quorum, paths and room. The lost one is fenced **before** the fail-over. |
+| Loss of one site | The other site has quorum, paths and room. The hub on the other site is active **before** the fence, also when the old one still works. The lost one is fenced **before** the fail-over. |
 | The active hub is lost too | The old one cannot write any more. Then restore on the passive one, and compare the protected applications with Git. |
 | The Git server is lost | Stop the affected syncs. Bring Git back, then check commit, login and rights. |
 | The old hub comes back | Take its writers away first, then one backup owner, then a new passive copy. |
