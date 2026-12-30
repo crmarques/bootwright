@@ -87,7 +87,7 @@ old one. Afterwards take the cluster away on the old hub:
 `oc delete managedcluster <name>`. That takes some minutes, and it stays with the new one.
 
 In each case, what the old hub brought is deleted after
-[one hour](../../knowledge_base/operations/metro-dr.md#traps), except the objects that the
+[one day](../../knowledge_base/operations/metro-dr.md#traps), except the objects that the
 new hub brings too.
 
 ## Owner mark and removal

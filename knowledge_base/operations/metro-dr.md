@@ -1,13 +1,19 @@
 # Metro disaster recovery with Data Foundation
 
-Bootwright builds the clusters, the stretched Ceph and the hubs, and joins the clusters
-of a [group](../../specs/gitops/groups.md). Placing workloads with a product is step 10 of
+Bootwright builds the clusters, the stretched Ceph and the hubs, joins the clusters of a
+[group](../../specs/gitops/groups.md), and makes and proves [the
+pair](../../addons/metro-dr-pair/README.md). Placing workloads with a product is step 10 of
 the [plan](../../PLAN.md). Fail-over and recovery stay the work of a person with the tools
-of the vendor. Of this page, only the backup of a hub and its restore were run, on [two
-small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
+of the vendor.
 
+- **Rules:** METRO-DR-1, METRO-DR-5, METRO-DR-6, METRO-DR-7
 - **Source:** documents and sources of the vendors, read in 2026. Check the releases
   again before you use it.
+- **Seen in a lab:** the backup of a hub and its restore, on [two small
+  clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet). And what this page
+  marks as seen: with the open-source DR operator (Ramen 4.22), Open Cluster Management 2.11,
+  Argo CD 3.3 and Ceph 20, on three small clusters. Never with OpenShift, ACM or Data
+  Foundation.
 
 ## Before you decide
 
@@ -37,7 +43,7 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
 | Two clusters on two sites, one stretched pool, one export per site | FDF and Ceph. The exporter of the vendor runs once per site: the same `--rbd-data-pool-name`, another `--run-as-user`, the own `--rgw-endpoint`. |
 | A bucket for the records of the product, on each of the two clusters | The Orchestrator claims it from the class `openshift-storage.noobaa.io`. So the Multicloud Object Gateway must run there, also when Ceph has a gateway of its own. |
 | One hub per site | ACM, OADP, FDF Multicluster Orchestrator. Only **one** hub writes backups, to a place that outlives either site. |
-| Pair and policy | Orchestrator and DR Hub: `MirrorPeer`, `DRCluster`, `DRPolicy`. |
+| Pair and policy | The add-ons `metro-dr-operator` and `metro-dr-pair`. From their `MirrorPeer`, the orchestrator makes a `DRCluster` for each member. |
 | Protection of one application | An ApplicationSet with a `Placement` of one cluster, and a `DRPlacementControl` |
 
 ## Traps
@@ -72,12 +78,26 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
   waits until a person deletes the claims. But outside of a move, the same deletion loses the
   data, unless the volume has the policy `Retain`. Seen in a lab.
 - `spec.cidrs` of both `DRCluster` objects must hold the address of **every** client of
-  the storage, also of control plane nodes that run pods. Else the fencing misses one.
+  the storage, also of control plane nodes that run pods. Else the fence misses one. Without
+  any address, the hub still calls the `DRCluster` `Validated`. With a net so wide that the
+  other member is in it, too, and a fence would cut off both (both seen). `metro-dr-pair`
+  finds this when it runs. After a new node, add its address by hand.
+- `s3BucketNotFound … send request failed` at a `DRCluster` means most of the time that the
+  hub does not trust the certificate of the object store (seen). `caCertificates` in the
+  profile of the store does not help ([trust](../../addons/metro-dr-pair/README.md#trust)).
+- A policy that was valid can become invalid later, for example `none of the DRClusters are
+  validated` (seen). Look before each planned move.
 - The `Placement` needs the annotation
   `cluster.open-cluster-management.io/experimental-scheduling-disable: "true"` before
   the protection.
-- Never change a pair that works, for example from synchronous to asynchronous. Never
-  put a fail-over into Git as the wanted state.
+- Never change a pair that works, for example from synchronous to asynchronous.
+- **Never put into Git where a workload is, or whether a member is fenced.** The place is in
+  three fields of the `DRPlacementControl`: `preferredCluster`, `action` and
+  `failoverCluster`. Seen with Argo CD on the hub: with `clusterFence: Unfenced` in Git, the
+  fence of a person was gone within 6 seconds. With the place in Git, a move went back halfway,
+  and the workload stayed down while the hub said that all is well. Ignoring the difference is
+  no way out: a later sync makes Argo CD the owner of these fields. Leave them out of the
+  files.
 - `selfHeal` and `prune` are off for these objects (ENGINE-74). A new commit still changes
   them: make none during a fail-over.
 - The restore at a disaster is one `Restore` with `latest` for the managed clusters, the
@@ -86,16 +106,15 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
 - An imported cluster comes back by itself only when the `BackupSchedule` has
   `useManagedServiceAccount: true`. Else it stays `Pending Import` until somebody
   [joins it by hand](../../addons/acm-member/README.md#join-again-by-hand).
-- **One hour after a cluster came to another hub, its agent deletes what the old hub
+- **One day after a cluster came to another hub, its agent deletes what the old hub
   brought**, except the objects that a `ManifestWork` of the new hub brings too. The
-  protection of volumes comes that way. Look on the cluster:
+  protection of volumes comes that way. In a lab, a workload that nobody had taken over yet
+  went down at this moment. The default is one hour. The add-on `acm` sets a day with
+  `appliedManifestWorkEvictionGracePeriod` in the `KlusterletConfig` `global`, and it only
+  helps when it is there before the loss. Look on the cluster:
   `oc get appliedmanifestworks -o custom-columns=NAME:.metadata.name,SINCE:.status.evictionStartTime`.
   Each work of the old hub has a time there, and keeps it. It is safe when a second entry
-  ends with the same name and has no time. A longer time than the hour is
-  `appliedManifestWorkEvictionGracePeriod` in the `KlusterletConfig` `global` of the hub, set
-  before a loss. This is from the
-  [source](https://github.com/open-cluster-management-io/ocm/blob/main/pkg/work/spoke/controllers/finalizercontroller/unmanaged_appliedmanifestwork_controller.go)
-  of the agent. In a lab the times came, and the hour was not waited for.
+  ends with the same name and has no time.
 - A `BackupSchedule` does not start while a `Restore` works, and stops with
   `BackupCollision` when another hub wrote last to the same place. So after an old hub came
   back, both stop, one after the other
@@ -105,16 +124,22 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
 - The restore of the passive hub also brings Secrets. Before it, make sure that it
   cannot manage the clusters or write a second backup.
 - "Enabled" does not say that a backup is new. Look at the time of the last good one.
+- The product looks at a fence only from time to time. A fail-over that was asked before the
+  phase of the `DRCluster` was `Fenced` waited more than 7 minutes. Any new annotation wakes
+  the `DRPlacementControl` at once, and also a `DRCluster` whose fence does not start (both
+  seen).
+- Never ask for `Relocate` before `PeerReady` is true. The workload blocks itself. The way out
+  was `Failover` again to the member where it runs, and then `Relocate` (seen).
 
 ## One site is lost
 
-Example: site 1 had the active hub and the Git server. This order was never run.
+Example: site 1 had the active hub and the Git server. This order was never run as a whole.
 
 | | Do | Why now |
 | --- | --- | --- |
 | 1 | Cut the machines of site 1 off by hand: turn them off through their hardware controllers, or block their addresses at the storage. | The fence of the product needs a hub that works. A site that is only cut off from you may still write. |
-| 2 | Restore the last backup on the passive hub, with the clusters that it manages, as the vendor says. Wait until it reports the member that is left as available, and join it [by hand](../../addons/acm-member/README.md#join-again-by-hand) when it stays `Pending Import`. From then on, the protection of its volumes must be on this hub [within one hour](#traps). | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
-| 3 | Fence the lost member with the product, and see that it says so. | Else two members could write one volume. |
+| 2 | Restore the last backup on the passive hub, with the clusters that it manages, as the vendor says. Wait until it reports the member that is left as available, and join it [by hand](../../addons/acm-member/README.md#join-again-by-hand) when it stays `Pending Import`. From then on, the protection of its volumes must be on this hub [within one day](#traps). | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
+| 3 | Fence the lost member with the product: `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":"Fenced"}}'`. **Wait until its `status.phase` is `Fenced`**, about 30 seconds. | Else two members could write one volume, and an earlier fail-over waits for minutes. |
 | 4 | Fail the Git server over first. When its volumes are on the new member, apply its content once from the copy on the controller ([GitLab by hand](../../addons/gitlab/README.md#move-it-to-the-other-member)). | The engine there cannot read Git before the Git server runs. |
 | | Then fail the other workloads over. | Their engines read Git again. |
 | 5 | See that its name leads to the new place. A shared address of a load balancer does this by itself. | A name in DNS can still lead to site 1. |
@@ -131,7 +156,14 @@ its machines stay off until then. For what was not forgotten:
   the storage or Git. Its engine would apply the workloads a second time. When the machines
   were only turned off, block them at the storage before they start
   ([how](../../addons/gitlab/README.md#move-it-to-the-other-member)).
-- Only then take the fence away and move workloads back.
+- **Delete no content and no volume claim of a protected workload there yet.** The operators
+  on that member must first know that it is the second one. Wait until the hub reaches it again,
+  and `oc get volumereplicationgroups -A -o wide` there says `secondary` as the wanted state.
+  When the claims went before that, the product deleted its records of the volumes in **both**
+  object stores. The hub said that all is well, and the next planned move arrived without the
+  volume (seen). The data itself was still in Ceph.
+- Only when nothing old runs there any more, take the fence away
+  (`"clusterFence":"Unfenced"`). When `PeerReady` is true again, workloads can move back.
 
 ## Drills
 
