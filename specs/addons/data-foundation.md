@@ -22,7 +22,7 @@ it on a host of the Ceph cluster.
 | `operator`, `approve` | Installs the operator, which puts the script into a ConfigMap |
 | `ceph-details` | The program `export-ceph-details.py`: the rules below |
 | `details-secret` | Puts the result into the Secret `rook-ceph-external-cluster-details`. It never goes to Git. |
-| `ceph-connection` | The `StorageCluster` in external mode. The operator makes the storage classes. |
+| `ceph-connection` | The `StorageCluster` in external mode. The operator makes the storage classes, and with `multiCloudGateway` the Multicloud Object Gateway (NooBaa). |
 
 The program works in this order:
 
@@ -125,6 +125,13 @@ own users and marks, so the export for one changes nothing of another.
 - **DATA-FOUNDATION-22** The program MUST have no `remove`. So the add-on goes only with
   its cluster (ADDONS-44), and the users stay in Ceph, because its volumes stay there
   too. The README says how a person deletes them.
+
+### The Multicloud Object Gateway
+
+- **DATA-FOUNDATION-24** This gateway MUST be off without `multiCloudGateway: true`,
+  because each cluster pays for it with some pods and volumes. With it, the gateway MUST
+  take no address of a load balancer: inside there is a service, and outside a route. The
+  `StorageCluster` is `Ready` only when the gateway is, so the step waits for it too.
 
 ## Diagnostics
 

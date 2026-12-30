@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fdf-external-ceph-connection
+description: The StorageCluster of a cluster that uses an external Ceph.
+type: application
+version: 1.0.0

@@ -89,6 +89,7 @@ owner stated the intent, not yet the form.
 | --- | --- | --- | --- |
 | DEC-16 | A | Use the vendor's export script of the admitted release; track created users and guard keys. | A hand-kept hash list; managing users that existed. |
 | DEC-84 | A | Site recovery is qualified apart. GitOps manages FDF and ACM Metro-DR; operators authorize recovery. | One fixed topology; failover by Bootwright. |
+| DEC-290 | D | The Multicloud Object Gateway is an input, off by default. Only the clusters between which Metro-DR moves workloads turn it on. | Always on: each hub would pay 4 CPUs, 16 GiB and two volumes for nothing. Never, and by hand in Git: the build would end with clusters that Metro-DR cannot use yet. |
 
 ## HAProxy
 

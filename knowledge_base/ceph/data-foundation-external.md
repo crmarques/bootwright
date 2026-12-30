@@ -2,7 +2,7 @@
 
 - **Rules:** PACKAGES-52, PACKAGES-54, DATA-FOUNDATION-4, DATA-FOUNDATION-5,
   DATA-FOUNDATION-8, DATA-FOUNDATION-17, DATA-FOUNDATION-20, DATA-FOUNDATION-21,
-  DATA-FOUNDATION-23
+  DATA-FOUNDATION-23, DATA-FOUNDATION-24
 - **Source:** seen on clusters with the add-on on main-v3; exporter and operator behaviour
   of Data Foundation
 - **Code on main-v3:** `addons/fdf-external-ceph/`
@@ -47,6 +47,13 @@ More facts:
   `CephCluster` is `Connected`, and the `StorageCluster` is `Ready` with
   `ReconcileComplete=True` only after that. A stale `Available=False` can stay beside
   `Progressing=True`.
+- NooBaa makes its backing store in the object gateway of the details, with the user
+  `noobaa-ceph-objectstore-user` and a bucket of its own. When this user or its Secret
+  takes too long, it takes a volume instead and says so only in an event. Its services
+  are of type `LoadBalancer`, so MetalLB gives each of them an address, unless
+  `multiCloudGateway.disableLoadBalancerService` is true. From the sources of
+  [ocs-operator](https://github.com/red-hat-storage/ocs-operator/tree/release-4.22) and
+  [NooBaa](https://github.com/noobaa/noobaa-operator/tree/5.22), read in December 2026.
 - The exporter prints every key in plain JSON, and `--verbose` raw monitor output too.
   Keep both out of logs.
 - A re-run adopts existing users, so it cannot say which it created. Keep marks. A crash

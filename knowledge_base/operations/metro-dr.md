@@ -35,6 +35,7 @@ small clusters](../../addons/acm-backup-schedule/README.md#not-proved-yet).
 | Part | Who does it |
 | --- | --- |
 | Two clusters on two sites, one stretched pool, one export per site | FDF and Ceph. The exporter of the vendor runs once per site: the same `--rbd-data-pool-name`, another `--run-as-user`, the own `--rgw-endpoint`. |
+| A bucket for the records of the product, on each of the two clusters | The Orchestrator claims it from the class `openshift-storage.noobaa.io`. So the Multicloud Object Gateway must run there, also when Ceph has a gateway of its own. |
 | One hub per site | ACM, OADP, FDF Multicluster Orchestrator. Only **one** hub writes backups, to a place that outlives either site. |
 | Pair and policy | Orchestrator and DR Hub: `MirrorPeer`, `DRCluster`, `DRPolicy`. |
 | Protection of one application | An ApplicationSet with a `Placement` of one cluster, and a `DRPlacementControl` |

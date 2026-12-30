@@ -10,7 +10,7 @@ volumes and one for shared volumes. The rules are in `specs/addons/data-foundati
 | `approve` | Approves exactly `startingCSV`. `odf-operator` then installs more operators and approves their plans itself. |
 | `ceph-details` | The program `export-ceph-details.py` runs the script of the operator on a host of the Ceph cluster. It makes the Ceph users of this cluster. |
 | `details-secret` | The Secret `rook-ceph-external-cluster-details` with their keys |
-| `ceph-connection` | `StorageCluster` `ocs-external-storagecluster`, until it is `Ready` and both storage classes exist |
+| `ceph-connection` | `StorageCluster` `ocs-external-storagecluster`, until it is `Ready` and both storage classes exist. With `multiCloudGateway` it is `Ready` only when this gateway is, too. |
 
 ## What must exist before
 
@@ -23,7 +23,8 @@ volumes and one for shared volumes. The rules are in `specs/addons/data-foundati
   `ipForwarding: Global`. The export works without it, but then the `StorageCluster`
   never gets `Ready`, and the operator logs `i/o timeout` for port 9283.
 - For a gateway with a private authority: this authority in `trustBundleRefs` of the
-  cluster, too.
+  cluster, too. The Multicloud Object Gateway trusts only that place, and stays
+  `Configuring` without it.
 
 ## One pool or several
 
@@ -41,11 +42,25 @@ With one pool, each cluster still has its own Ceph users and makes its own volum
 have the same names of storage classes and Secrets (DATA-FOUNDATION-23), so a volume
 finds its keys on either.
 
+## Multicloud Object Gateway
+
+Metro-DR keeps the description of each protected workload in a bucket of the Multicloud
+Object Gateway (NooBaa), on each of the two clusters. Set `multiCloudGateway: true` there,
+and nowhere else: applications use the gateway of Ceph.
+
+| | |
+| --- | --- |
+| Cost | One core pod with 1 CPU and 4 GiB, two database pods with 0.5 CPU, 4 GiB and a volume of 50 GiB each, and one or two endpoints with 1 CPU and 2 GiB each |
+| Where its data is | With `objectGateway`, in a bucket `nb.<number>.apps.<cluster>…` there. Its user `noobaa-ceph-objectstore-user` belongs to all clusters of this gateway. Without `objectGateway`, on one more volume of 50 GiB. |
+| Ways in | A service in the cluster and a route. It takes no address of a load balancer. |
+| Is it well | `oc get noobaa,backingstore -n openshift-storage` shows `Ready` twice. |
+| Turn it on later | A commit that changes `multiCloudGateway` in the folder of the cluster. The `StorageCluster` can be `Ready` for a moment before the gateway starts. |
+| Turn it off | A commit does not remove it. The operator then only stops to look after it. |
+
 ## Limits
 
 - No storage class is the default. When you want one, set
   `managedResources.cephBlockPools.defaultStorageClass: true` in Git.
-- The Multicloud Object Gateway (NooBaa) is off. Applications use the gateway of Ceph.
 - `aes256k` keys need Linux 7.0 or later on the nodes.
 
 ## Without Bootwright
@@ -174,6 +189,8 @@ ceph auth ls | grep -E '^client[.](healthchecker|csi-(rbd|cephfs)-(node|provisio
 ceph auth rm client.<user>
 ```
 
+The bucket of its Multicloud Object Gateway stays, too: `nb.<number>.apps.<cluster>…`.
+
 The other cluster of a shared pool goes on as before, and the volumes of the one that is
 gone stay between its own. Do not look for them by comparing the pool with the
 `PersistentVolume` objects that are left. A snapshot (`csi-snap-…`), the helper of a clone
@@ -186,6 +203,9 @@ use it, too.
 
 ## Not proved yet
 
+- The Multicloud Object Gateway. The chart was rendered, and how the operator reacts was
+  read in its source (4.22): the cost, the bucket at the gateway of Ceph, and that the
+  `StorageCluster` waits for it.
 - A pool of two clusters, and the names of the Secrets. A fake Ceph host has shown that the
   exports leave each other alone. No volume moved between two real clusters.
 - `details.sh`. A test runs it against a fake Ceph host and a fake cluster, and what the

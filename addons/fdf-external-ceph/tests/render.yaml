@@ -1,0 +1,47 @@
+# What the chart makes of the values. The tests of `internal/addon` render each case.
+- case: without the Multicloud Object Gateway
+  step: ceph-connection
+  values: {}
+
+  objects:
+    - apiVersion: ocs.openshift.io/v1
+      kind: StorageCluster
+      metadata:
+        name: ocs-external-storagecluster
+        namespace: openshift-storage
+
+      spec:
+        externalStorage:
+          enable: true
+
+        managedResources:
+          cephBlockPools:
+            defaultStorageClass: false
+
+        multiCloudGateway:
+          reconcileStrategy: ignore
+
+- case: with it, and without an address of a load balancer
+  step: ceph-connection
+
+  values:
+    multiCloudGateway: true
+
+  objects:
+    - apiVersion: ocs.openshift.io/v1
+      kind: StorageCluster
+      metadata:
+        name: ocs-external-storagecluster
+        namespace: openshift-storage
+
+      spec:
+        externalStorage:
+          enable: true
+
+        managedResources:
+          cephBlockPools:
+            defaultStorageClass: false
+
+        multiCloudGateway:
+          reconcileStrategy: manage
+          disableLoadBalancerService: true

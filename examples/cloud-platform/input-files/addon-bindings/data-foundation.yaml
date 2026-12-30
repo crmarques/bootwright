@@ -1,5 +1,6 @@
 # Volumes and buckets from the Ceph cluster. The two clusters for workloads share a block
-# pool, so that a workload can move between them with its volumes. Each hub has its own.
+# pool, so that a workload can move between them with its volumes, and each has the object
+# gateway of the product, where Metro-DR keeps its records. Each hub has a pool of its own.
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
@@ -39,6 +40,9 @@ spec:
           - ocp-east
           - ocp-west
       inputs:
+        values:
+          multiCloudGateway: true
+
         objects:
           rbdPool: fdf-production-rbd
 

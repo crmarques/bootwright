@@ -38,6 +38,14 @@ spec:
           The type of the Ceph keys, `aes` or `aes256k`. Default: that of the Ceph
           cluster. The kernel of the nodes needs Linux 7.0 or later for `aes256k`.
 
+      - name: multiCloudGateway
+        type: boolean
+        default: false
+        description: >-
+          Turns on the Multicloud Object Gateway (NooBaa) of the product. Metro-DR keeps
+          its records there on each cluster with workloads. It takes about 4 CPUs, 16 GiB
+          of memory and two volumes of 50 GiB.
+
     # A unit waits for the objects that its inputs name. So the export runs only when
     # the Ceph cluster, the pool, the file system and the gateway are done.
     objects:
@@ -132,8 +140,12 @@ spec:
           name: rook-ceph-external-cluster-details
           key: external_cluster_details
 
+    # The operator reports the StorageCluster as Ready only when the Multicloud Object
+    # Gateway is ready too. Kustomize knows no condition, so this step is a Helm chart.
     - name: ceph-connection
-      k8s: {}
+      k8s:
+        values:
+          - multiCloudGateway
       ready:
         - field:
             apiVersion: ocs.openshift.io/v1

@@ -12,7 +12,12 @@ spec:
     cephBlockPools:
       defaultStorageClass: false
 
-  # The Multicloud Object Gateway (NooBaa) is not deployed. Without this field the
-  # operator deploys it.
+  # The Multicloud Object Gateway (NooBaa). Without this field the operator deploys it.
   multiCloudGateway:
+    {{- if .Values.multiCloudGateway }}
+    reconcileStrategy: manage
+    # Else each of its services takes an address of a load balancer.
+    disableLoadBalancerService: true
+    {{- else }}
     reconcileStrategy: ignore
+    {{- end }}
