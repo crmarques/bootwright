@@ -245,8 +245,7 @@ class Join(unittest.TestCase):
         return book
 
     def printed(self, limit=60):
-        """What the page says when it does not come to its end. Only a test that wants the end of a wait gives a short limit: on
-        a busy computer, a page needs its time until it stops by itself."""
+        """What the page says when it does not come to its end."""
         [(_, printed)] = self.book(limit).follow()
         self.assertNotIn(SECRET, printed)
         return printed
@@ -330,7 +329,7 @@ class Join(unittest.TestCase):
         for lacks in ("HubAcceptedManagedCluster", "ManagedClusterJoined", "ManagedClusterConditionAvailable"):
             self.setUp()
             self.east.lacks = lacks
-            self.assertIn(lacks + " is Unknown: the agent is silent", self.refused("addons.not-ready", limit=10))
+            self.assertIn(lacks + " is Unknown: the agent is silent", self.refused("addons.not-ready", limit=1))
             self.assertIn(lacks + " is not true yet", self.printed(1))
             self.assertEqual("partial", self.read()[0])
 
@@ -356,7 +355,7 @@ class Join(unittest.TestCase):
         self.shop.drop(self.shop.agent())
         self.shop.hub = None
         self.east.find(HUB, "ManagedCluster", "shop")["status"] = shown
-        self.assertIn("does not work for this hub", self.refused("addons.not-ready", limit=10))
+        self.assertIn("does not work for this hub", self.refused("addons.not-ready", limit=1))
         put = self.east.put
         with mock.patch.object(self.east, "put", lambda one, **metadata: dict(put(one, **metadata), status=shown)):
             self.east.look = lambda: self.east.find(HUB, "ManagedCluster", "shop").update(status=shown)
@@ -366,7 +365,7 @@ class Join(unittest.TestCase):
         self.assertEqual("present", self.read()[0])
         self.shop.agent()["metadata"].update(GOING)
         self.assertEqual("partial", self.read()[0])
-        for act in (lambda: self.refused("addons.not-ready", limit=3), lambda: self.printed(3)):  # somebody deletes it at once
+        for act in (lambda: self.refused("addons.not-ready", limit=1), lambda: self.printed(3)):  # somebody deletes it at once
             self.setUp()
             take = self.shop.put
             with mock.patch.object(self.shop, "put", lambda one, **metadata: take(one, **{**metadata, **(GOING if one["kind"] == "Klusterlet" else {})})):
@@ -378,8 +377,8 @@ class Join(unittest.TestCase):
         self.join()
         self.east.find(HUB, "ManagedCluster", "shop")["metadata"].update(GOING)
         self.assertEqual(("partial", "the hub is deleting this cluster"), self.read())
-        self.refused("calls.time-limit", limit=2)
-        for act in (lambda: self.refused("addons.not-ready", limit=3), lambda: self.printed(3)):  # it begins while the cluster joins
+        self.refused("calls.time-limit", limit=1)
+        for act in (lambda: self.refused("addons.not-ready", limit=1), lambda: self.printed(3)):  # it begins while the cluster joins
             self.setUp()
             take = self.shop.put
 
@@ -478,11 +477,11 @@ class Join(unittest.TestCase):
         self.assertIn("The hub at %s manages this cluster" % EAST, self.printed())
         # What the old hub brought would be deleted when the new one does not have it.
         self.east.works("volumes-of-the-shop")
-        self.assertIn("the hub east brings ManifestWork/volumes-of-the-shop", self.refused("addons.not-ready", limit=10))
+        self.assertIn("the hub east brings ManifestWork/volumes-of-the-shop", self.refused("addons.not-ready", limit=1))
         self.assertEqual("partial", self.read()[0])
         # Only the login after joining says for whom it works. The other one can be new after a cut.
         self.shop.put(secret(BOOTSTRAP, WEST))
-        self.assertIn("the hub east brings ManifestWork/volumes-of-the-shop", self.refused("addons.not-ready", limit=10))
+        self.assertIn("the hub east brings ManifestWork/volumes-of-the-shop", self.refused("addons.not-ready", limit=1))
         # To detach it at the new hub would take the agent of the old one away.
         self.assertIn("still works for the hub at " + EAST, self.refused("addons.not-ready", "remove"))
         self.assertTrue(self.shop.agent())
@@ -516,9 +515,9 @@ class Join(unittest.TestCase):
         # What comes into its namespace now goes away with it.
         self.join()
         self.shop.slow = True
-        self.assertIn("Namespace/open-cluster-management-agent", self.refused("addons.not-ready", "remove", limit=20))
+        self.assertIn("Namespace/open-cluster-management-agent", self.refused("addons.not-ready", "remove", limit=1))
         self.assertEqual("partial", self.read()[0])
-        self.assertIn("the old agent is on its way out", self.refused("addons.not-ready", limit=20))
+        self.assertIn("the old agent is on its way out", self.refused("addons.not-ready", limit=1))
         self.assertIn("The old agent is on its way out", self.printed(3))
         self.assertIsNone(self.shop.agent())
         self.shop.drop(self.shop.find("v1", "Namespace", SPACE))
@@ -545,20 +544,20 @@ class Join(unittest.TestCase):
         self.shop.hub = None
         self.shop.agent()["metadata"].update(GOING)
         for operation in ("remove", "program"):
-            self.refused("addons.not-ready", operation, limit=3)
+            self.refused("addons.not-ready", operation, limit=1)
         self.assertIn("The old agent is on its way out", self.printed(3))
         self.assertEqual(GOING["finalizers"], self.shop.agent()["metadata"]["finalizers"])
         self.setUp()
         self.shop.put(klusterlet(), finalizers=GOING["finalizers"])
         self.east.deaf = True  # else it is joined before anybody looks at the old agent
-        self.refused("addons.not-ready", limit=3)
+        self.refused("addons.not-ready", limit=1)
         self.assertEqual(GOING["finalizers"], self.shop.agent()["metadata"]["finalizers"])
 
     def test_the_kind_of_an_old_agent_still_goes(self):
         # A write to it is taken, and then it goes nevertheless (seen on a real cluster).
         def act(join):
             crd = self.shop.crd(deletionTimestamp=GOING["deletionTimestamp"])
-            self.assertIn("the old agent is on its way out", self.refused("addons.not-ready", limit=10))
+            self.assertIn("the old agent is on its way out", self.refused("addons.not-ready", limit=1))
             self.assertIsNone(self.shop.agent())
             self.assertIn("The old agent is on its way out", self.printed(3))
             self.shop.drop(crd)

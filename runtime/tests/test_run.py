@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from support import gone, long, running
@@ -231,6 +232,13 @@ class Until(unittest.TestCase):
             wait.until(FakeCall(), "both joined", look, every=0.01, limit=0.1, code="demo.late")
         self.assertEqual("demo.late", raised.exception.code)
         self.assertIn("both joined. Last seen: 1 of 2", raised.exception.message)
+
+    def test_the_looks_take_time_too(self):
+        """With the real clock, because that of `testing` goes on only with the pauses."""
+        looks = []
+        with mock.patch.object(wait, "time", time), self.assertRaises(Failure):
+            wait.until(FakeCall(), "never", lambda: looks.append(time.sleep(0.2)), every=0.01, limit=0.5)
+        self.assertLess(len(looks), 5)
 
     def test_the_deadline_of_the_call_limits_it(self):
         start = time.monotonic()

@@ -181,7 +181,7 @@ class Connection(unittest.TestCase):
         self.mesh = Mesh()
         self.east, self.west, self.north = map(self.member, ("east", "west", "north"))
         self.group = ["east", "west"]
-        for module, field, value in ((kube, "EVERY", 0.05), (main, "CLEANING", 4), (main, "PROOF", 60)):
+        for module, field, value in ((kube, "EVERY", 0.05), (main, "CLEANING", 0.5), (main, "PROOF", 3)):
             self.addCleanup(setattr, module, field, getattr(module, field))
             setattr(module, field, value)
 
@@ -203,8 +203,9 @@ class Connection(unittest.TestCase):
                     "apiURL": self.mesh.members[one].server.url}} for one in clusters}, **{"ClusterGroup/shop": {"spec": {"clusterRefs": self.group}}})}
 
     def run_it(self, operation="program", here="east", limit=60, clusters=None, tool=fake_api.STAND_IN, whole=None):
-        main.PROOF = min(limit, 60)
-        call = FakeCall(operation, UNIT % here, limit=whole or (100 if limit > 1 else limit + main.CLEANING + 4), tools={"kubectl": tool},
+        """`limit` is the number of pauses in the proof, as in `follow`."""
+        main.PROOF = limit * kube.EVERY
+        call = FakeCall(operation, UNIT % here, limit=whole or main.PROOF + 2 * main.CLEANING, tools={"kubectl": tool},
                         **self.fields(here, lambda one: self.mesh.members[one].kubeconfig, clusters or self.group))
         self.notes = call.notes
         try:
@@ -372,7 +373,7 @@ class Connection(unittest.TestCase):
 
     def test_a_mesh_without_rules(self):
         self.mesh.lax = True
-        # The first looks say something else, and on a busy computer they need more than a second.
+        # The first looks say something else.
         self.fails("addons.not-ready", "what no rule allows is not refused", "what no rule allows is not refused", limit=8)
 
     def test_a_way_that_breaks_is_no_refusal(self):
@@ -392,7 +393,7 @@ class Connection(unittest.TestCase):
             self.mesh.lax, self.mesh.before = True, before
             if connect == self.run_it:
                 with self.assertRaises(Failure):
-                    connect(limit=4)
+                    connect(limit=12)
             else:
                 self.assertIn("what no rule allows is not refused", self.follow(limit=12))
             self.assertGreater(len(looks), 5)
@@ -470,7 +471,7 @@ class Connection(unittest.TestCase):
                 raise wait.NotYet("busy")
             real(mesh)
         with mock.patch.object(main.Mesh, "clean", clean), self.assertRaises(Failure):
-            self.run_it(whole=main.CLEANING + 3)
+            self.run_it(whole=main.CLEANING + 0.3)
         self.assertEqual([], self.proof())
 
     def test_the_rest_of_an_earlier_proof_does_not_answer(self):

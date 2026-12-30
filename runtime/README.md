@@ -126,9 +126,9 @@ found this way: `remove` must end it.
 | `kube.Cluster(call, kubeconfig)` | `get`, `list`, `raw`, `apply`, `delete`, `patch`, `command`. `get` gives `None` only when the API proves that the object does not exist. Any other answer raises `kube.Unavailable`. `apply` sets the owner mark, refuses an object without it, and never changes one that appeared or was replaced in between. |
 | `network.nics`, `.subnet`, `.document`, `.default_routes`, `.install_address`, `.spec` | The network of a Machine by its name |
 | `access_log.AccessLog(file, path)` | The report of an installer and what was read of a medium. |
-| `testing.FakeCall(...)` | A call for a test, without a core. |
+| `testing.FakeCall(...)` | A call for a test, without a core. The time of its `limit` and of `wait.until` goes on only with the pauses. So the number of looks is the same on a slow computer. |
 | `testing.program(path)` | The module of an add-on program, whose name can have a `-`. |
-| `testing.Runbook(programs=, machines=, visible=)` | Makes and follows a runbook in a test. `ask` calls `runbook(call)` as the core does, and `follow` pastes its blocks into a real bash. It gives those that failed. |
+| `testing.Runbook(programs=, machines=, visible=)` | Makes and follows a runbook in a test. `ask` calls `runbook(call)` as the core does, and `follow` pastes its blocks into a real bash. It gives those that failed. In a page, each pause counts as one second: `retry 1` looks twice. |
 
 ### On a machine
 

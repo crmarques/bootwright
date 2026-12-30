@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -94,12 +93,9 @@ class Approval(unittest.TestCase):
 
     def call(self, operation="program", limit=20, config=CONFIG, **values):
         values = dict({"csv": FIRST, "second": SECOND, "catalog": "redhat-operators"}, **values)
-        call = FakeCall(operation, "AddonBinding/acm", tools={"oc": fake_api.STAND_IN},
+        return FakeCall(operation, "AddonBinding/acm", limit=limit, tools={"oc": fake_api.STAND_IN},
                         inputs={"config": config, "values": values,
                                 "cluster": {"kubeconfig": self.olm.kubeconfig}})
-        # A deadline has whole seconds only.
-        call._end = time.monotonic() + limit
-        return call
 
     def refused(self, *texts, code="openshift.not-approved", **more):
         call = self.call(**more)

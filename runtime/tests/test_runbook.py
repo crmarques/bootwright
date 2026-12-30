@@ -4,10 +4,13 @@ import ipaddress
 import json
 import pathlib
 import sys
+import time
 import unittest
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent)]
 
+from bootwright import wait  # noqa: E402
+from bootwright.call import Failure  # noqa: E402
 from bootwright.testing import FakeCall, Runbook  # noqa: E402
 
 SPEC = {"cidr": "192.0.2.17/24", "cores": 4, "title": 'The "first" \\ $one', "machineRef": "files-01", "mode": "fast", "loginRef": "login"}
@@ -116,6 +119,29 @@ class Request(unittest.TestCase):
                         inputs={"real": {"object": {"spec": {"cores": 4}}}})
         self.assertEqual(("${WEB_1_CORES}", 4), (call.spec["cores"], call.real.spec["cores"]))
         self.assertEqual(("${LOGIN}", "${LOGIN_FILE}"), (call.secret("login"), call.secret_file("login", "token")))
+
+
+class SlowComputer(unittest.TestCase):
+    """Each look takes longer than the whole limit. There are two all the same, and never a third one."""
+
+    def test_a_page(self):
+        looks = 'look() { echo >> "$FILES/looks"; /usr/bin/sleep 1.1; [ "$(wc -l < "$FILES/looks")" -eq %d ]; }\nretry 1 look'
+        made = Runbook()
+        made.blocks = [("The second look", looks % 2, {}, [], []), ("The third look", looks % 3, {}, [], [])]
+        self.assertEqual(["The third look"], [title for title, _ in made.follow(shells=True)], made.printed)
+
+    def test_a_program(self):
+        for wanted in 2, 3:
+            looks = []
+
+            def look():
+                looks.append(time.sleep(0.2))
+                return len(looks) == wanted
+            try:
+                wait.until(FakeCall(limit=0.1), "it is true", look, every=0.06)
+            except Failure:
+                self.assertEqual(3, wanted)
+            self.assertEqual(2, len(looks))
 
 
 if __name__ == "__main__":

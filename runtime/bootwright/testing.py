@@ -11,8 +11,31 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
-from bootwright.call import Call, write_private
+from bootwright import wait
+from bootwright.call import Call, pause, write_private
+
+
+class Clock(threading.local):
+    """The time of `wait.until` in a test. It goes on only with the pauses, so a limit allows as many looks on a busy
+    computer. Each look at the clock costs a moment too, because some tests take the pauses away."""
+
+    now = 0.0
+
+    def monotonic(self):
+        self.now += 0.001
+        return self.now
+
+    def pause(self, seconds):
+        pause(seconds)
+        self.now += seconds
+
+
+clock = wait.time = Clock()
+wait.pause = clock.pause
+# The same for a page: its clock goes on by one second with each pause. So `retry 1` looks twice.
+PAGE_CLOCK = 'unset SECONDS; SECONDS=0; sleep() { SECONDS=$((SECONDS + 1)); command sleep "$@"; }'
 
 
 class FakeCall(Call):
@@ -43,6 +66,10 @@ class FakeCall(Call):
         request.update(fields)
         self.steps, self.notes = [], []
         super().__init__(request, private, self._told)
+        self._end = clock.monotonic() + limit
+
+    def remaining(self):
+        return max(0.0, self._end - clock.monotonic())
 
     def _told(self, event):
         self.steps += [event["step"]] if "step" in event else []
@@ -207,8 +234,8 @@ class Runbook:
                 (folder / "bin" / name).write_text(text)
                 (folder / "bin" / name).chmod(0o755)
             shutil.copy(FUNCTIONS, folder / "functions.sh")
-            start = ["source %s/functions.sh" % folder, "context test 0123456789abcdef c0ffee"]
-            (folder / "README.md").write_text(start[1] + "\n")
+            start = [PAGE_CLOCK, "source %s/functions.sh" % folder, "context test 0123456789abcdef c0ffee"]
+            (folder / "README.md").write_text(start[-1] + "\n")
             for name, value in self.values.items():
                 start.append("value %s %s" % (name, shlex.quote(value if isinstance(value, str) else json.dumps(value))))
             for name, text in self.secrets.items():

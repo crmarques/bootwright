@@ -132,7 +132,7 @@ class Case(System):
                            "facts": {"name": "store-01", "fqdn": "store-01.example.com", "address": "192.0.2.10"}},
                 "objects": found, "secrets": secrets}
 
-    def book(self, about=None, operations=("media", "wait", "create", "read"), spec=None, limit=2):
+    def book(self, about=None, operations=("media", "wait", "create", "read"), spec=None, limit=5):
         """With `create` alone, the variables of the pages before it have their values already."""
         about = about or self.input(spec)
         macs = [nic["macAddress"] for nic in about["objects"]["BareMetalHost/host-01"]["spec"]["nics"]]
@@ -232,7 +232,7 @@ class Follow(Case):
         """Nobody commits it, so the machine goes back by itself."""
         text = (self.folder / "rhel.sh").read_text()
         (self.folder / "rhel.sh").write_text(text.replace("printf '1\\n2\\n3\\n' >", "seq 999 >"))
-        self.stops("Set up the network", "This did not succeed in 2 seconds: no connection to store-01", blocks=1)
+        self.stops("Set up the network", "This did not succeed in 5 seconds: no connection to store-01", blocks=1)
         self.assertEqual([], [line for line in self.said("nmstatectl") if line.startswith("nmstatectl commit")])
         # The person looks at it, and pastes the block again.
         (self.folder / "rhel.sh").write_text(text)
