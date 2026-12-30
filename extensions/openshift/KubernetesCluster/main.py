@@ -59,8 +59,9 @@ def wait(call):
         raise Failure("openshift.install-failed",
                       "The installer ended with the login of another cluster than %s." % call.unit)
     call.output_secret("kubeconfig", kubeconfig)
-    found = waiting.until(call, "the API gives the identity of the cluster", lambda: proof.version(cluster),
-                          limit=SETTLE, every=EVERY,
+    # With an identity in the record, `read` compares the channel. So it is set before that (OPENSHIFT-143).
+    found = waiting.until(call, "the API gives the identity of the cluster",
+                          lambda: with_channel(call, cluster, proof.version(cluster)), limit=SETTLE, every=EVERY,
                           passes=(kube.Unavailable,))
     return {"clusterID": found["spec"]["clusterID"], "apiURL": documents.api_url(call),
             "appsDomain": "apps." + documents.domain(call)}
@@ -111,6 +112,14 @@ def change(cluster, found, path, value):
         raise waiting.NotYet("the `%s` changed meanwhile" % found["kind"]) from None
 
 
+def with_channel(call, cluster, found):
+    """The installer has no field for it."""
+    channel = documents.channel(call)
+    if found and found["spec"].get("channel") != channel:
+        return change(cluster, found, "/spec/channel", channel)
+    return found
+
+
 def only_administrators(cluster):
     """OPENSHIFT-158. Whether nobody has rights on the objects of operators any more only because of a role in one
     namespace. The API drops the field when its release does not know it."""
@@ -127,15 +136,13 @@ def only_administrators(cluster):
 def create(call):
     """Sets what the installer has no field for, then waits for the proof of OPENSHIFT-27: the API still restarts then."""
     cluster = kube.Cluster(call, call.record["kubeconfig"])
-    channel = documents.channel(call)
 
     def look():
         found = proof.version(cluster)
         reason = proof.foreign(call, cluster, found)
         if reason:
             raise Failure("safety.foreign", reason)
-        if found and found["spec"].get("channel") != channel:
-            found = change(cluster, found, "/spec/channel", channel)
+        found = with_channel(call, cluster, found)
         closed = only_administrators(cluster)
         lacks = proof.lacks(call, cluster, found)
         if lacks:

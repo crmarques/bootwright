@@ -207,7 +207,10 @@ Each of these is refused by `validate` with `input.invalid`.
 
 ### Capture
 
-- **OPENSHIFT-143** `read` MUST give the real values of these fields.
+- **OPENSHIFT-143** `read` MUST give the real values of these fields. The installer has no
+  field for `config.channel`, so `wait` MUST set it before it gives `clusterID`. As long as
+  the record has no `clusterID`, `wait` did not end. Then the channel counts as declared,
+  because BUILD-19 runs `create` again, which sets it too.
 
   | Field | Read from |
   | --- | --- |

@@ -320,6 +320,15 @@ class Wait(Case):
         self.assertNotIn(PASSWORD, " ".join(call.steps))
         self.assertIn(CERTIFICATE, pathlib.Path(call.kept["kubeconfig"]).read_text())
 
+    # Proves: OPENSHIFT-143, BUILD-19
+    def test_the_channel_comes_with_the_identity(self):
+        """A medium that stays in ends the command after `wait`. The next one finds the cluster as declared."""
+        name, channel = "KubernetesCluster.spec.config.channel", given.physical()["config"]["channel"]
+        self.assertNotEqual(channel, self.api.version["spec"]["channel"])
+        self.record.update(self.wait()[0])
+        found = main.read(self.call("read"))
+        self.assertEqual(("present", channel), (found.name, found.outputs["declared"][name]))
+
     # Proves: OPENSHIFT-16, OPENSHIFT-30, BUILD-15
     def test_interrupted_wait_goes_on(self):
         self.tools.script(**{"bootstrap-complete": [("hangs", [])]})
@@ -420,6 +429,17 @@ class Proof(Case):
         spec["nodes"][0]["fqdn"] = NAMES[int(spec["nodes"][0]["name"][-1]) - 1]
         self.assertEqual(spec["nodes"][0]["fqdn"], self.read(spec).outputs["declared"][
             "KubernetesCluster.spec.nodes[name=%s].fqdn" % spec["nodes"][0]["name"]])
+
+    # Proves: OPENSHIFT-143, BUILD-19
+    def test_the_channel_after_a_wait_that_was_cut(self):
+        """The cluster went on by itself, and has the channel of the installer. Only `create` is missing."""
+        name, spec = "KubernetesCluster.spec.config.channel", given.physical()
+        self.assertNotEqual(spec["config"]["channel"], self.api.version["spec"]["channel"])
+        self.assertEqual(self.api.version["spec"]["channel"], self.read().outputs["declared"][name])
+        del self.record["clusterID"]
+        self.assertEqual(spec["config"]["channel"], self.read().outputs["declared"][name])
+        del spec["config"]["channel"]
+        self.assertNotIn(name, self.read(spec).outputs["declared"])
 
     # Proves: CLUSTERS-33, CALLS-4
     def test_the_endpoints_of_one_member(self):

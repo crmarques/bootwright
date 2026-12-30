@@ -85,8 +85,10 @@ def declared(call, cluster, found):
     config, ranges = call.spec["config"], call.spec.get("networks", {})
     values = {"version": next((one["version"] for one in kube.field(found, "status.history") or []
                                if one["state"] == "Completed"), None)}
-    if "channel" in config or found["spec"].get("channel") != documents.channel(call):
-        values["config.channel"] = found["spec"].get("channel")
+    # `wait` sets the channel before it gives the identity. When it did not end, `create` does it (BUILD-19).
+    channel = found["spec"].get("channel") if call.record.get("clusterID") else documents.channel(call)
+    if "channel" in config or channel != documents.channel(call):
+        values["config.channel"] = channel
     named = {one["name"] for one in call.spec["nodes"] if "fqdn" in one}
     real = {one["metadata"]["name"]: one for one in cluster.list("v1", "Node")}
     for member in documents.members(call):
