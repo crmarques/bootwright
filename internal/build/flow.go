@@ -220,8 +220,10 @@ func (t *try) kubernetes(ctx context.Context) (err error) {
 	if inputs["folder"], err = p.private(); err != nil {
 		return err
 	}
-	if err := cluster.do(ctx, "wait", inputs); err != nil {
+	if err := cluster.do(ctx, "wait", inputs); fail.Code(err) == "calls.medium-not-read" {
 		return p.told(ctx, err)
+	} else if err != nil { // the installer itself says how far the members came
+		return err
 	}
 	// They stay in until the cluster is complete, because its installer starts a member again from them (MACHINES-107).
 	if err := each(ctx, members, service.ejected); err != nil {

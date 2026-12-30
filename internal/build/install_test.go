@@ -227,18 +227,37 @@ func TestAMachineThatIsOffDuringItsInstall(t *testing.T) {
 // Proves: SERVICES-41
 func TestAFailureNamesTheWayOnlyWithoutAReport(t *testing.T) {
 	t.Parallel()
-	const unit = "Machine/store-01"
-	for operation, at := range map[string]string{"start": "after insert", "wait": "begin"} { // the reports come between them
-		t.Run(operation, func(t *testing.T) {
+	const machine, cluster = "Machine/store-01", "KubernetesCluster/hub"
+	for name, c := range map[string]struct {
+		rule
+		says bool
+	}{
+		"start":                       {rule{Unit: machine, Operation: "start", At: "after insert", Code: "demo.failed"}, true},
+		"after the reports":           {rule{Unit: machine, Operation: "wait", At: "begin", Code: "demo.failed"}, false},
+		"cluster, by the installer":   {rule{Unit: cluster, Operation: "wait", At: "begin", Code: "demo.failed"}, false},
+		"cluster, medium is not read": {rule{Unit: cluster, Operation: "wait", At: "begin", Code: "calls.medium-not-read"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
-			w.build("ArtifactServer/media")
-			w.disturb(rule{Unit: unit, Operation: operation, At: at, Do: "fail"})
-			if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
+			rules := []rule{c.rule}
+			rules[0].Do, rules[0].Always = "fail", true
+			if c.Unit == cluster { // a real member reports nothing, so the log is emptied before `wait` reads it
+				rules = []rule{{Unit: cluster, Operation: "wait", At: "begin", Do: "hold"}, rules[0]}
+				w.Save("hold-wait", true)
+				go func() {
+					for !slices.Contains(w.called(cluster), cluster+" wait") && t.Context().Err() == nil {
+						time.Sleep(10 * time.Millisecond)
+					}
+					_ = errors.Join(os.Truncate(w.path("services/media/log/access.log"), 0), os.Remove(w.path("hold-wait")))
+				}()
+			}
+			w.disturb(rules...)
+			if r := w.run(t.Context(), "apply", c.Unit); r.code(c.Unit) != c.Code {
 				t.Fatal(r.failures())
 			}
-			detail := strings.Join(w.record(unit).Error.Detail, " ")
-			if strings.Contains(detail, "proves the server") != (operation == "start") {
+			detail := strings.Join(w.record(c.Unit).Error.Detail, " ")
+			if strings.Contains(detail, "proves the server") != c.says {
 				t.Errorf("the failure says: %s", detail)
 			}
 		})

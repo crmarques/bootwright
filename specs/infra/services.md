@@ -94,7 +94,8 @@ folder.
 - **SERVICES-41** Before a machine starts, the core MUST fetch the first byte of each
   published file through the declared endpoint, with verified TLS. When no report of an
   installer came, the message of a later failure says that this proves the server, not
-  the way from the hardware controller or from the machine.
+  the way from the hardware controller or from the machine. The installer of a cluster
+  gives no such report. When it ends with a reason of its own, nothing is added.
 - **SERVICES-40** The core MUST remove a publication when its flow ends, whatever the
   outcome. A command that starts removes what an interrupted one left. When none is
   left, it empties the access log.
