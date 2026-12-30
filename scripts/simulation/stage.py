@@ -71,7 +71,7 @@ class Stage:
                 self.world.name(self.inputs.spec("KubernetesCluster", cluster)["endpoints"]["ingress"]["address"], values["host"])
         # A name that the balancer of all clusters knows leads to its address, wherever the application runs.
         for values in self.inputs.bound("global-load-balancer"):
-            self.world.name(values["address"], *(one["host"] for one in values["applications"]))
+            self.world.name(values["address"], *(one["host"] for one in values["applications"]), *("*." + one["domain"] for one in values.get("domains", [])))
 
     def run(self, *words, code=0, input=None, quiet=False, watch=None):
         """One command of the program, as a person types it. Its output comes at once. `watch` gets each line, and the process."""

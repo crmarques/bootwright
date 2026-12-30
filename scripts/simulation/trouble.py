@@ -61,7 +61,7 @@ def cuts(stage):
 def room(more):
     """From now on, this is all that the controller can still store, in bytes."""
     seen = os.statvfs(STATE)
-    box.do("mount", "-o", "remount,size=%d" % ((seen.f_blocks - seen.f_bfree) * seen.f_frsize + more), STATE)
+    box.do("mount", "-t", "tmpfs", "-o", "remount,size=%d" % ((seen.f_blocks - seen.f_bfree) * seen.f_frsize + more), "tmpfs", STATE)
 
 
 def expect(stage, units):
@@ -75,32 +75,44 @@ def expect(stage, units):
 
 def corners(stage):
     """People make mistakes and products make trouble. What a person must repair fails alone, and what passes by itself ends nothing."""
-    world, inputs = stage.world, stage.inputs
     os.makedirs(STATE)
     box.do("mount", "-t", "tmpfs", "-o", "mode=755", "tmpfs", STATE)
     stage.prepare()
-    controllers = {name: inputs.spec("BareMetalHost", inputs.spec("Machine", name)["hardware"]["hostRef"]) for name in world.bmcs}
-    cluster = next(name for name, _ in inputs.all("KubernetesCluster") if inputs.members(name)[0] in controllers)
-    storage = [one["machineRef"] for _, spec in inputs.all("StorageCluster") for one in spec["nodes"] if one["machineRef"] in controllers]
+    inputs = stage.inputs
+    hosts = {name: inputs.spec("BareMetalHost", inputs.spec("Machine", name)["hardware"]["hostRef"]) for name in stage.world.bmcs}
+    cluster = next(name for name, _ in inputs.all("KubernetesCluster") if inputs.members(name)[0] in hosts)
+    provider = hosts[inputs.members(cluster)[0]]["providerRef"]
+    behind = [name for name, one in hosts.items() if one["providerRef"] == provider]
+    mistakes(stage, provider, behind, next(name for name in hosts if name not in behind))
+    full(stage)
+    weather(stage, behind, cluster)
+    stage.whole()
 
-    # A wrong password for the hardware controllers of one provider, and one controller with a certificate of somebody else.
-    provider = controllers[inputs.members(cluster)[0]]["providerRef"]
-    login = inputs.spec("MachineProvider", provider)["defaults"]["bmc"]["credentialsRef"]
-    behind = [name for name, one in controllers.items() if one["providerRef"] == provider]
-    stage.secret(login, dict(inputs.secrets[login], password="wrong-password-1"))
-    world.bmcs[storage[0]].show("somebody")
-    expect(stage, ["Machine/" + name for name in [*behind, storage[0]]])
-    stage.secret(login, inputs.secrets[login])
-    world.bmcs[storage[0]].show()
 
-    # The disk of the controller is full, some seconds after the start.
+def mistakes(stage, provider, behind, other):
+    """A wrong password for the hardware controllers of one provider, and one more controller has a certificate of somebody else."""
+    login = stage.inputs.spec("MachineProvider", provider)["defaults"]["bmc"]["credentialsRef"]
+    stage.secret(login, dict(stage.inputs.secrets[login], password="wrong-password-1"))
+    stage.world.bmcs[other].show("somebody")
+    expect(stage, ["Machine/" + name for name in [*behind, other]])
+    stage.secret(login, stage.inputs.secrets[login])
+    stage.world.bmcs[other].show()
+
+
+def full(stage):
+    """Some seconds after the start, nothing more fits on the disk of the controller. When there is room again, `apply` goes on."""
     def fill(line, process, started=[]):
         if not started and re.match(r"[\d:]{8} Machine/", line):
-            started.append(world.soon(5, room, 0))
-    stage.apply(code=1, watch=fill)
+            started.append(stage.world.soon(5, room, 1 << 18))
+    said = stage.apply(code=1, watch=fill)
     room(1 << 32)
+    if "no space left on device" not in said.lower():
+        raise Wrong("`apply` did not say that the disk is full")
 
-    # Hardware that is busy or breaks connections, a server that needs minutes to start, and a cluster in a bad hour.
+
+def weather(stage, behind, cluster):
+    """Hardware is busy or breaks connections, a server needs minutes to start, and a cluster has a bad hour."""
+    world, here = stage.world, stage.world.platforms[cluster]
     for name in behind:
         world.bmcs[name].faults += [("GET", "", BUSY), ("GET", "", "lost"), ("POST", "InsertMedia", BUSY), ("PATCH", "", "lost after"),
                                     ("POST", "Reset", "lost after")]
@@ -108,10 +120,8 @@ def corners(stage):
 
     def spoil(line, process, spoiled=[]):
         if not spoiled and re.match(r"[\d:]{8} AddonBinding/\S+@%s: " % cluster, line):
-            here = world.platforms[cluster]
             here.slow, here.silent = MINUTE, {"certified-operators"}
             world.soon(2 * MINUTE, here.silent.clear)
             world.soon(MINUTE / 2, here.rest, MINUTE)
             spoiled.append(here)
     stage.apply(watch=spoil)
-    stage.whole()
