@@ -22,6 +22,7 @@ API = "argoproj.io/v1alpha1"
 MANAGER = "argocd-controller"
 TRACKING = "argocd.argoproj.io/tracking-id"
 REFRESH = "argocd.argoproj.io/refresh"
+OPTIONS = "argocd.argoproj.io/sync-options"
 SPACE = "gitops"
 
 
@@ -36,7 +37,8 @@ def leaves(fields, path=()):
 def put_leaf(fields, path, value):
     for name in path[:-1]:
         fields = fields.setdefault(name, {})
-    fields[path[-1]] = value
+    if value != {} or not isinstance(fields.get(path[-1]), dict):  # an empty map takes nothing away that others wrote
+        fields[path[-1]] = value
 
 
 def drop_leaf(fields, path):
@@ -193,9 +195,9 @@ class Argo:
         status["conditions"] = []
         status["resources"] = [self.compare(one, target) for target in targets]
         mine = {self.cluster.path(target) for target in targets}
-        for path, live in self.cluster.objects.items():
-            if (live["metadata"].get("annotations") or {}).get(TRACKING, "").startswith(name + ":") and path not in mine:
-                status["resources"].append(dict(self.entry(live), status="OutOfSync", requiresPruning=True))
+        extra = [live for path, live in self.cluster.objects.items()
+                 if (live["metadata"].get("annotations") or {}).get(TRACKING, "").startswith(name + ":") and path not in mine]
+        status["resources"] += [dict(self.entry(live), status="OutOfSync", requiresPruning=True) for live in extra]
         synced = all(found["status"] == "Synced" for found in status["resources"])
         status["sync"] = {"status": "Synced" if synced else "OutOfSync", "revision": commit,
                           "comparedTo": {"source": spec["source"], "ignoreDifferences": spec.get("ignoreDifferences")}}
@@ -204,9 +206,13 @@ class Argo:
             status["conditions"] = [{"type": self.broken[name], "message": "an example"}]
         status["sourceType"] = "Kustomize"
         self.save(one, status)
+        automatic = spec["syncPolicy"].get("automated", {"enabled": False})
+        gone = [live for live in extra if "Prune=false" not in live["metadata"]["annotations"].get(OPTIONS, "")] if automatic.get("prune") else []
         differ = [found for found in status["resources"] if found["status"] != "Synced" and not found.get("requiresPruning")]
-        if not differ or "automated" not in spec["syncPolicy"]:
+        if automatic.get("enabled") is False or not differ and not gone:
             return None
+        if not automatic.get("selfHeal") and status.get("operationState", {}).get("syncResult", {}).get("revision") == commit:
+            return None  # A change by hand stays until the next commit.
         self.syncs.append((name, commit))
         if self.failing.get(name):
             self.failing[name] -= 1
@@ -214,6 +220,8 @@ class Argo:
             return None
         for target in targets:
             self.cluster.serverside(self.tracked(name, spec, target), MANAGER)
+        for live in gone:
+            self.cluster.objects.pop(self.cluster.path(live))
         one["status"]["operationState"] = {"phase": "Succeeded", "message": "ok", "syncResult": {"revision": commit}}
         return self.look(one)
 

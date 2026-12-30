@@ -721,13 +721,15 @@ class Activate(Case):
         self.assertNotIn(self.one("Widget", "bare", "example.com/v1", "demo")["metadata"]["uid"], str(self.applications))
         base, web = "storage/clusters/west/operator", "shop/clusters/west/web"
         crd = thing(CRD, "moons.example.com", {"group": "example.com"}, version=CRDS, namespace=None)
+        gained = thing("Widget", "gained", {"size": 3})
         self.push("base", {base: self.content["storage-operator"] + [crd]})
-        self.push("apps", {web: [self.content["shop-web"][0], thing("Widget", "gained", {"size": 3})]})
+        self.push("apps", {web: self.content["shop-web"] + [gained]})
         for name in ("storage-operator", "shop-web"):
             self.application(name)["metadata"].setdefault("annotations", {})[REFRESH] = "normal"
         self.do("read")
         self.do("remove")
         # Without the engine, nobody deletes what Git lost.
+        self.push("apps", {web: [self.content["shop-web"][0], gained]})
         self.assertEqual([("shop-web", "Widget demo/labelled", "Argo CD would delete it: the repository does not have it.")],
                          [(one["application"], one["object"], one["message"]) for one in self.hold()])
         del self.api.objects[self.api.path(self.content["shop-web"][1])]
