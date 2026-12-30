@@ -73,7 +73,9 @@ changes `channel` and `startingCSV` in Git and then approves the new plan (READM
 
 - **OPENSHIFT-157** An Argo CD that an add-on installs MUST call a Subscription healthy
   while its CSV is installed and only a newer version waits for its approval. Argo CD
-  before 3.5 calls this `Progressing` for ever, and then no hand-over ends.
+  before 3.5 calls this `Progressing` for ever, and then no hand-over ends. When that CSV
+  is `startingCSV`, a catalog without an answer MUST NOT count either: OLM asks every
+  catalog, also those that nobody uses.
 
 ### The approval
 

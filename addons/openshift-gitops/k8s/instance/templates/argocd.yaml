@@ -21,13 +21,16 @@ spec:
         insecureEdgeTerminationPolicy: Redirect
 
   # Every operator waits for an approval before it takes a newer version. Argo CD before 3.5
-  # calls that `Progressing`, also when nobody wants the newer version.
+  # calls that `Progressing`, also when nobody wants the newer version. And OLM asks every
+  # catalog, also those that the operator does not use. Once the wanted version is
+  # installed, a catalog without an answer changes nothing.
   resourceHealthChecks:
     - group: operators.coreos.com
       kind: Subscription
       check: |
-        local failed = {CatalogSourcesUnhealthy = true, InstallPlanFailed = true, ResolutionFailed = true}
         local status, waits = obj.status or {}, false
+        local open = status.installedCSV == nil or status.installedCSV ~= obj.spec.startingCSV
+        local failed = {CatalogSourcesUnhealthy = open, InstallPlanFailed = true, ResolutionFailed = open}
         for _, one in ipairs(status.conditions or {}) do
           if one.type == "InstallPlanPending" and one.status == "True" and one.reason == "RequiresApproval" then
             waits = true

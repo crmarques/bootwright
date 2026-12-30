@@ -271,7 +271,8 @@ class AddOns(unittest.TestCase):
         def upgrade(*conditions, state="UpgradePending", **more):
             return dict({"state": state, "installedCSV": "o.v1", "currentCSV": "o.v2", "conditions": list(conditions)}, **more)
 
-        for name, status, approval, wanted in (
+        silent = [{"type": one, "status": "True"} for one in ("CatalogSourcesUnhealthy", "ResolutionFailed")]
+        for name, status, approval, wanted, *starting in (
                 ("new", None, "Manual", "Progressing"),
                 ("the first plan waits", {"state": "UpgradePending", "currentCSV": "o.v1", "conditions": [waits]}, "Manual", "Progressing"),
                 ("the newest", upgrade(fine, state="AtLatestKnown"), "Manual", "Healthy"),
@@ -286,8 +287,13 @@ class AddOns(unittest.TestCase):
                 ("the upgrade failed", upgrade(state="UpgradeFailed"), "Manual", "Degraded"),
                 ("no plan can be made", upgrade({"type": "ResolutionFailed", "status": "True"}, state="AtLatestKnown"), "Manual", "Degraded"),
                 ("the plan failed", upgrade({"type": "InstallPlanFailed", "status": "True"}), "Manual", "Degraded"),
-                ("no catalog", upgrade(waits, {"type": "CatalogSourcesUnhealthy", "status": "True"}), "Manual", "Degraded")):
-            one = dict({"spec": {"installPlanApproval": approval}}, **({"status": status} if status else {}))
+                ("no catalog", upgrade(waits, {"type": "CatalogSourcesUnhealthy", "status": "True"}), "Manual", "Degraded"),
+                ("no catalog, and the first version is not there", {"conditions": silent}, "Manual", "Degraded", "o.v1"),
+                ("no catalog, and the version is there", upgrade(*silent, state="AtLatestKnown"), "Manual", "Healthy", "o.v1"),
+                ("no catalog, and only a newer one waits", upgrade(waits, *silent), "Manual", "Healthy", "o.v1"),
+                ("no catalog, and another version is wanted", upgrade(*silent, state="AtLatestKnown"), "Manual", "Degraded", "o.v2"),
+                ("the version is there, and a plan failed", upgrade({"type": "InstallPlanFailed", "status": "True"}), "Manual", "Degraded", "o.v1")):
+            one = dict({"spec": dict({"installPlanApproval": approval}, **({"startingCSV": starting[0]} if starting else {}))}, **({"status": status} if status else {}))
             with self.subTest(name), tempfile.NamedTemporaryFile("w", suffix=".lua") as file:
                 file.write("obj = %s\nlocal function check()\n%send\nprint(check().status)\n" % (lua(one), check))
                 file.flush()
