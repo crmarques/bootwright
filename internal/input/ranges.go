@@ -14,6 +14,7 @@ import (
 type span struct {
 	run         *Run
 	at, text    string
+	names       string     // the path of the field that names the Network
 	first, last netip.Addr // not valid when the text is no range
 	network     *Object    // nil: the binding names none
 }
@@ -30,7 +31,8 @@ func (m *Model) spans() []span {
 			declared.Schema.Walk(in.Path, in.Value, func(at definition.Spot) {
 				text, ok := at.Value.(string)
 				if field := at.Schema.AddressRange; ok && field != "" {
-					s := span{run: run, at: at.Path, text: text, network: run.Binding.refers(yamltext.Key(at.Above, field))}
+					s := span{run: run, at: at.Path, text: text, names: yamltext.Key(at.Above, field)}
+					s.network = run.Binding.refers(s.names)
 					s.first, s.last = ends(text)
 					found = append(found, s)
 				}
@@ -84,6 +86,39 @@ func rangesInNetwork(m *loader, say say) {
 			say(s.run.Binding, s.at, "each address must be a host address of `%s`", s.network.ID())
 		}
 	}
+}
+
+// rangesAtMembers finds the members of the target that the Network does not reach.
+func rangesAtMembers(m *loader, say say) {
+	for _, s := range m.spans() {
+		if s.network == nil {
+			continue
+		}
+		var without []string
+		for _, member := range m.nodes(s.run.Target) {
+			if there, ok := member.Object.arriving(); ok && !slices.Contains(there, s.network.Name) {
+				without = append(without, "`"+member.Object.ID()+"`")
+			}
+		}
+		if without != nil {
+			say(s.run.Binding, s.names, "`%s` arrives at no port of %s, and any member of `%s` can be the one that answers for the addresses",
+				s.network.ID(), strings.Join(without, ", "), s.run.Target.ID())
+		}
+	}
+}
+
+// arriving gives the Networks at all NICs of a Machine. ok is false when the input does not say it for each of them.
+func (o *Object) arriving() (networks []string, ok bool) {
+	owner, at, _ := o.ports()
+	for _, nic := range owner.list(at) {
+		name, _ := nic["name"].(string)
+		untagged, tagged, known := o.carried(name)
+		if !known {
+			return nil, false
+		}
+		networks, ok = append(append(networks, untagged), tagged...), true
+	}
+	return networks, ok
 }
 
 func freeRanges(m *loader, say say) {

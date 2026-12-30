@@ -18,10 +18,15 @@ on an interface that it has since the install.
 
 - The catalog of `catalogSource` offers the package `metallb-operator` in `channel`,
   with `startingCSV`.
-- Free addresses. With `networkRef`, `validate` proves that a pool lies in this
-  `Network`, holds no address that the input names, and overlaps no pool of another
-  cluster there. It knows no DHCP range and nothing else that the input does not name.
-  After the hand-over a commit changes a pool, and nothing compares it any more.
+- Free addresses in a `Network` of the input that arrives at a port of each node. MetalLB
+  chooses the node that answers among all of them, and does not look whether it has an
+  interface there. A node without one answers nobody. `validate` proves that a pool lies in
+  the Network, that this arrives at each node, that the pool holds no address that the
+  input names, and that it overlaps no pool of another cluster there.
+- On each node, an interface with this network. For a VLAN that arrives tagged, this is a
+  VLAN interface. `validate` does not see whether it exists. It also knows no DHCP range
+  and nothing else that the input does not name.
+- After the hand-over a commit changes a pool, and nothing compares it any more.
 
 ## Pools
 
@@ -31,6 +36,10 @@ on an interface that it has since the install.
 | Services of another segment | `interfaces` with the interface that has the address of the node there, for example a VLAN interface or a Linux bridge |
 | Only services that ask for it | `autoAssign: false`. The Service then has the annotation `metallb.io/address-pool`. |
 | Only some services, by themselves | `serviceAllocation` with labels of the services, or names or labels of their namespaces |
+
+A second subnet on the VLAN of the machines has no form now: a `Network` has one `cidr` per
+IP version, and two at one site cannot have the same `vlan` or both arrive untagged at a
+port.
 
 A second segment needs more than the pool:
 

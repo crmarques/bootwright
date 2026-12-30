@@ -5,6 +5,7 @@
   values:
     pools:
       - name: services
+        networkRef: machines
 
         addresses:
           - 192.0.2.100-192.0.2.109
@@ -102,6 +103,7 @@
   values:
     pools:
       - name: none
+        networkRef: guests
 
         addresses:
           - 198.51.100.16/28
@@ -116,13 +118,27 @@
   values:
     pools:
       - name: services
+        networkRef: machines
 
         addresses:
           - 192.0.2.100/32
 
       - name: services
+        networkRef: machines
 
         addresses:
           - 192.0.2.101/32
 
   refused: have the same `name`
+
+- case: a pool that does not say where its addresses lie
+  step: pool
+
+  values:
+    pools:
+      - name: services
+
+        addresses:
+          - 192.0.2.100-192.0.2.109
+
+  refused: "networkRef: this field is required"

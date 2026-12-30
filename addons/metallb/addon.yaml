@@ -30,8 +30,7 @@ spec:
       - name: pools
         type: list
         description: >-
-          The address pools. Nothing else uses their addresses. Name the `Network` of
-          each pool, so that `validate` can compare them with the rest of the input.
+          The address pools. Nothing else uses their addresses.
         schema:
           type: array
           minItems: 1
@@ -43,6 +42,7 @@ spec:
 
             required:
               - name
+              - networkRef
               - addresses
 
             properties:
@@ -54,8 +54,9 @@ spec:
               networkRef:
                 type: string
                 description: >-
-                  The `Network` in which the addresses lie. Without it, nothing compares
-                  them with other addresses.
+                  The `Network` in which the addresses lie. It arrives at a port of each
+                  node, because any of them can be the one that answers. `validate`
+                  compares the addresses with the rest of the input there.
                 x-ref: Network
 
               addresses:

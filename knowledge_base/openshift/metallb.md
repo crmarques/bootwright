@@ -22,10 +22,13 @@
 - A pool on a second interface needs `gatewayConfig.routingViaHost: true` and forwarding
   there. For IPv6 only `ipForwarding: Global` works.
 - An interface that an OVS bridge took has no host address and announces nothing.
+- The node that answers is chosen among all nodes that the `L2Advertisement` selects, also
+  one without an interface in this network. Then nobody answers. Without `nodeSelectors`
+  that is every node, so each of them needs the interface.
 - A pod with a second network in the same subnet as the address cannot reach it from the
   same node.
 - The address must be no node, no virtual IP of the cluster and not in a DHCP range.
-  With `networkRef`, `validate` compares a pool with what the input names (NETWORKS-46).
+  `validate` compares a pool with what the input names (NETWORKS-45 to NETWORKS-47).
   Nothing knows a DHCP range.
 - The answer to a client in another network leaves by the default route of the node. A
   firewall between the segments sees half of the connection and drops it.

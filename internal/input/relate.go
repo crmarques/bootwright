@@ -77,6 +77,7 @@ var relations = []relation{
 	{"NETWORKS-40", networksInvalid, "", defaultRoutes},
 	{"NETWORKS-43", networksInvalid, "", directDestinations},
 	{"NETWORKS-45", networksInvalid, "AddonBinding Network", rangesInNetwork},
+	{"NETWORKS-45", networksInvalid, "AddonBinding Network KubernetesCluster StorageCluster Machine BareMetalHost MachineProvider", rangesAtMembers},
 	{"NETWORKS-46", networksInvalid, "AddonBinding Network", freeRanges},
 	{"NETWORKS-47", networksInvalid, "AddonBinding Network", separateRanges},
 }
