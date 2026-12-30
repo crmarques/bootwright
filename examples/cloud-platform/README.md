@@ -25,7 +25,7 @@ the other one. It is the largest example. Start with
 | GitLab | On `ocp-east`, at `https://git.example.test`. It holds the content of all clusters. Its volumes and buckets are in Ceph, at both sites. So `ocp-west`, which has its operator and Secrets already, can go on with them ([how](#when-site-1-is-lost)). |
 | Advanced Cluster Security (ACS) | Its central part is on the active hub, at `https://security.example.test`. Sensors on all four clusters report to it. After the loss of `hub-east`, lead this name to `hub-west` ([what comes back](../../addons/acs-central/README.md#after-the-loss-of-a-hub)). |
 | Service mesh | Over `ocp-east` and `ocp-west`. An application joins it by [labels](../../addons/service-mesh/README.md#how-a-workload-joins), and then finds the others on both clusters. |
-| Metro-DR | The active hub knows `ocp-east` and `ocp-west` as a [pair](../../addons/metro-dr-pair/README.md). When one is lost, it can cut it off from the storage and start workloads on the other one. No workload is protected yet. |
+| Metro-DR | The active hub knows `ocp-east` and `ocp-west` as a [pair](../../addons/metro-dr-pair/README.md). When one is lost, a person cuts it off from the storage there, and starts workloads on the other one. `hub-east` runs on `ocp-east` and would cut itself off: [first make `hub-west` active](#when-site-1-is-lost). No workload is protected yet. |
 | Argo CD | On each cluster. It applies what is in GitLab. |
 
 `input-files/` describes all this. `gitops-repos/` holds only what a person wrote:
@@ -44,6 +44,11 @@ quotas, one policy, limits for a namespace. Bootwright writes all other content 
   (`ceph-mgmt.ceph-stretch.clusters.example.test`), `security.example.test`, which leads to
   `*.apps` of `hub-east`, and `git.example.test` and `shop.example.test`, which lead to the
   shared address 192.0.2.18. `*.mesh.example.test` leads there too.
+- No certificates: Bootwright makes an authority, `internal-ca`, and signs all of them with it,
+  also those for `*.apps` of `ocp-east` and `ocp-west`. Every cluster trusts it from its
+  installation on. To take an authority of your own, put it into `internal-ca-bundle` and give
+  the certificates yourself, **before the build**. Users trust neither by themselves: give
+  them the authority.
 - A place for the controller outside of both sites. After the loss of a site, its copies of
   the repositories bring GitLab back.
 - Your own time servers, web proxy, LDAP, sign-on (OIDC) and Red Hat Satellite.
@@ -115,12 +120,6 @@ value is. Put the public key of `ceph-login-key` on the arbiter, for an account
 
 When a part fails, correct the cause and run `apply` again. Finished parts stay.
 
-One part fails at the first `apply`: `production-pair`. All four clusters must trust the
-ingress of `ocp-east` and `ocp-west`, and its authorities exist only now. [Bring them to the
-clusters](../../addons/metro-dr-pair/README.md#trust), then run `apply` again. It does not
-happen when the ingress of both has a certificate from your own authority in
-`internal-ca-bundle`.
-
 | Part | Time |
 | --- | --- |
 | Ceph disks | 14 to 16 minutes for 30 disks on 6 hosts. Here are 12. |
@@ -158,7 +157,9 @@ one of `export`. When the site is lost, a person does this first, in this order:
    controller ([how](../../addons/gitlab/README.md#move-it-to-the-other-member)). It needs no
    hub and no Git server. The name `git.example.test` finds it there by itself.
 3. Make `hub-west` the active hub
-   ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)).
+   ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). Only then, and
+   from there, fence `ocp-east` with the product when it protects workloads. `hub-east` runs on
+   `ocp-east`: a fence from there would stop it in the middle.
 4. Drop the records of the lost clusters. `ocp-east` goes with its machines, and `hub-east`
    with `ocp-east`. The Ceph hosts of site 1 stay: they come back with their data.
 

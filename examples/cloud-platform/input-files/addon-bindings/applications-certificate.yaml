@@ -1,0 +1,30 @@
+# The applications of each workload cluster get a certificate from our own authority. The
+# hubs and the other cluster trust it, for example when they reach the object store there.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: applications-certificate
+
+spec:
+  addon: ingress-certificate
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  overrides:
+    - targets:
+        names:
+          - ocp-east
+      inputs:
+        secrets:
+          tls: applications-east-tls
+
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        secrets:
+          tls: applications-west-tls

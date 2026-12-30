@@ -912,7 +912,7 @@ func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
 	records, old := built(t, m)
 	delete(records, "KubernetesCluster/other")
 	clusters := m.Objects("KubernetesCluster")
-	if len(clusters) != 4 || len(records) != 132 {
+	if len(clusters) != 4 || len(records) != 134 {
 		t.Fatalf("the example has %d clusters and %d units now", len(clusters), len(records))
 	}
 	for _, lost := range clusters {
