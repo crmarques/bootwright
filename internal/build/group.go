@@ -99,9 +99,9 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 // be deleted on the other one too, with its data (GROUPS-11).
 func moves(group, placing string, found root) *fail.Error {
 	e := fail.New("groups.primary", "The root of %s, or an application of it, is %s. So something moves the group now, or cleans up.", group, found)
-	e.Next = "Wait until one member alone has it, and delete nothing there: the data can go with it. Then name this member in `primaryRef`."
+	e.Next = "Wait until one member alone has it, and delete nothing on a member: the data can go with it. Then name this member in `primaryRef`."
 	if _, on, _ := strings.Cut(placing, " on "); on != "" {
-		e.Next = "Look at " + on + ": " + input.Short(placing) + " places this root. " + e.Next
+		e.Next = "Look at " + on + ": " + input.Short(placing) + " places this root. When a member is lost, a person moves the group from there. " + e.Next
 	}
 	return e
 }

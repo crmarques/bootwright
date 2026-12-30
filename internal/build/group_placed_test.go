@@ -141,11 +141,11 @@ func TestWhereAHubBringsTheRoot(t *testing.T) {
 			if command == "capture" {
 				why = w.stopped()[group]
 			}
-			if why == nil || !strings.HasPrefix(why.Next, "Look at KubernetesCluster/other: ") || !strings.Contains(why.Next, "delete nothing there") || strings.Contains(why.Next, "forget") {
+			if why == nil || !strings.HasPrefix(why.Next, "Look at KubernetesCluster/other: ") || !strings.Contains(why.Next, "delete nothing on a member") || strings.Contains(why.Next, "forget") {
 				t.Errorf("`%s` says %+v", command, why)
 			}
 		}
-		if r := w.run(t.Context(), "destroy", joined, moving, placing, engineOnHub); !strings.Contains(r.Error, about) || !strings.Contains(r.Next, "delete nothing there") || r.Code != "groups.primary" || len(r.Outcomes) > 0 {
+		if r := w.run(t.Context(), "destroy", joined, moving, placing, engineOnHub); !strings.Contains(r.Error, about) || !strings.Contains(r.Next, "delete nothing on a member") || r.Code != "groups.primary" || len(r.Outcomes) > 0 {
 			t.Errorf("`destroy` ends with %+v", r)
 		}
 	}
