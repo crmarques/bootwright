@@ -5,7 +5,7 @@ RENDER := .cache/render
 COMMIT := $(shell git describe --always --dirty --abbrev=12 --exclude '*' 2> /dev/null)
 
 .DELETE_ON_ERROR:
-.PHONY: build check focus verify fmt vet test race python specs lint coverage examples
+.PHONY: build check focus verify fmt vet test race python specs lint coverage examples simulate
 build: $(foreach name,helm kustomize,$(RENDER)/$(name).gz $(RENDER)/$(name).sha256)
 	$(GO) build -trimpath -buildvcs=false -tags render -ldflags "-X github.com/crmarques/bootwright/internal/cli.Commit=$(COMMIT)" -o bin/bootwright ./cmd/bootwright
 
@@ -57,6 +57,11 @@ specs:
 examples: build
 	@$(GO) test -count=1 -tags render -run TheBuildHolds ./internal/controller
 	@for e in examples/*/; do ./bin/bootwright validate --repository $$e > /dev/null || exit 1; done; echo "the examples are valid"
+
+# Builds the whole example `cloud-platform` against stand-ins of every product. It takes minutes, so `check` does not run it.
+# For example: make simulate SCENARIO=build ONLY='StorageCluster/*'
+simulate: build
+	@$(PYTHON) scripts/simulation/simulate.py $(SCENARIO) --only "$(ONLY)"
 
 coverage:
 	@$(PYTHON) scripts/check-specs.py --coverage

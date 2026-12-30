@@ -1,0 +1,363 @@
+"""One OpenShift cluster: its API, its nodes, the operators that it installs, its workloads, and its router.
+
+The API is that of the fakes of `kubevirt` and `argocd` in one, so it knows virtual machines and the owners of fields. What
+controllers do later is in rules: a function per kind that gets one object, and makes or changes others. `products` has those
+of the add-ons.
+"""
+
+import base64
+import json
+import pathlib
+import secrets
+import ssl
+import threading
+import time
+import uuid
+
+import yaml
+
+import box
+from world import End, fake
+
+kubevirt, argocd = fake("extensions/kubevirt", "fake_host"), fake("extensions/argocd", "fake_argocd")
+# What a new cluster serves. `!` stands for a kind without namespaces.
+KINDS = """
+v1 Namespace! Node! ConfigMap Secret Service ServiceAccount Pod PersistentVolumeClaim PersistentVolume! LimitRange ResourceQuota Endpoints
+apps/v1 Deployment StatefulSet DaemonSet
+batch/v1 Job CronJob
+networking.k8s.io/v1 NetworkPolicy Ingress IngressClass!
+policy/v1 PodDisruptionBudget
+storage.k8s.io/v1 StorageClass! CSIDriver!
+scheduling.k8s.io/v1 PriorityClass!
+rbac.authorization.k8s.io/v1 ClusterRole! ClusterRoleBinding! Role RoleBinding
+authorization.k8s.io/v1 SubjectAccessReview! SelfSubjectAccessReview!
+apiextensions.k8s.io/v1 CustomResourceDefinition!
+admissionregistration.k8s.io/v1 ValidatingWebhookConfiguration! ValidatingAdmissionPolicy! ValidatingAdmissionPolicyBinding!
+config.openshift.io/v1 ClusterVersion! ClusterOperator! Network! Infrastructure! Ingress! Proxy!
+operator.openshift.io/v1 Network! IngressController Console!
+machineconfiguration.openshift.io/v1 KubeletConfig! MachineConfig! MachineConfigPool!
+operators.coreos.com/v1alpha1 CatalogSource Subscription InstallPlan ClusterServiceVersion
+operators.coreos.com/v1 OperatorGroup OLMConfig!
+route.openshift.io/v1 Route
+security.openshift.io/v1 SecurityContextConstraints!
+quota.openshift.io/v1 ClusterResourceQuota!
+console.openshift.io/v1 ConsolePlugin! ConsoleLink!
+monitoring.coreos.com/v1 ServiceMonitor PrometheusRule
+k8s.cni.cncf.io/v1 NetworkAttachmentDefinition
+k8s.ovn.org/v1 ClusterUserDefinedNetwork! UserDefinedNetwork
+"""
+NAMESPACES = ["default", "kube-system", "kube-public", "openshift", "openshift-config", "openshift-config-managed", "openshift-ingress",
+              "openshift-ingress-operator", "openshift-marketplace", "openshift-monitoring", "openshift-operators"]
+OPERATORS = ["authentication", "console", "etcd", "ingress", "kube-apiserver", "machine-config", "marketplace", "network", "storage"]
+CATALOGS = ["certified-operators", "community-operators", "redhat-operators"]
+OLM, CONFIG, OPERATOR = "operators.coreos.com/v1alpha1", "config.openshift.io/v1", "operator.openshift.io/v1"
+RULES = {}  # by `<kind>.<group>`: the operator that must run, and the function
+MARK = "node-role.kubernetes.io/"
+
+
+def rule(kind, operator=None):
+    """`rule("MetalLB.metallb.io", "metallb-operator")` over a function: it acts only while that operator runs."""
+    def take(function):
+        RULES[kind] = operator, function
+        return function
+    return take
+
+
+def plural(kind):
+    name = kind.lower()
+    if name in ("endpoints", "securitycontextconstraints"):
+        return name
+    if name == "networkattachmentdefinition":
+        return "network-attachment-definitions"
+    return name[:-1] + "ies" if name.endswith("y") and name[-2] not in "aeiou" else name + ("es" if name.endswith("s") else "s")
+
+
+def served(text):
+    """The kinds in a table such as `KINDS`, as the API lists them."""
+    return {line.split()[0]: [(plural(kind.strip("!")), kind.strip("!"), not kind.endswith("!")) for kind in line.split()[1:]]
+            for line in text.strip().splitlines()}
+
+
+def group(one):
+    return one["kind"] + "." + one["apiVersion"].rpartition("/")[0]
+
+
+def addresses(host):
+    """Those of one host of `agent-config.yaml`."""
+    return [one["ip"] for interface in host["networkConfig"]["interfaces"] for one in interface.get("ipv4", {}).get("address", [])]
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def decoded(secret, key):
+    return base64.b64decode(secret["data"][key]).decode()
+
+
+class Cluster(kubevirt.Host, argocd.FakeCluster):
+    """`members` are the machines by the name of their node. The first one starts the rest."""
+
+    def __init__(self, world, files, content, members):
+        self.world, self.members, self.keys, self.kinds, self.born = world, members, content, {}, {}
+        self.config, self.agent = files["install-config.yaml"], files["agent-config.yaml"]
+        self.name = self.config["metadata"]["name"]
+        self.domain = "%s.%s" % (self.name, self.config["baseDomain"])
+        self.folder = box.WORLD / "clusters" / content["token"]
+        self.folder.mkdir(parents=True)
+        for name, text in {"server.key": content["server"][0], "server.crt": content["server"][1], "admin.crt": content["admin"]}.items():
+            (self.folder / name).write_text(text)
+        world.authorities[content["token"]] = self.folder / "server.key", self.folder / "server.crt"
+        self.pair = world.certificate(content["token"], "api." + self.domain)
+        super().__init__(self.folder, *self.pair)
+        self.server.stop()
+        self.objects.clear()
+        self.kinds = served(KINDS)
+        held = self.config["platform"].get("baremetal", {"apiVIPs": [self.agent["rendezvousIP"]], "ingressVIPs": [self.agent["rendezvousIP"]]})
+        self.api, self.ingress = held["apiVIPs"][0], held["ingressVIPs"][0]
+        self.first = next(name for name, machine in members.items() if self.agent["rendezvousIP"] in machine.addresses)
+        self.stage, self.up, self.doors = "bootstrap", False, {}
+        self.sites = {}  # by host name, what answers behind the router: `answer(handler, method, path, body)`
+        self.birth(files)
+        world.platforms[self.name] = self
+        threading.Thread(target=self.live, daemon=True).start()
+
+    # What a new cluster has.
+
+    def birth(self, files):
+        config, version = self.config, "%s.%s" % tuple(self.release.split(".")[:2])
+        for name in NAMESPACES:
+            self.make("v1", "Namespace", name)
+        networks = config["networking"]
+        self.make(CONFIG, "ClusterVersion", "version", spec={"clusterID": str(uuid.uuid4()), "channel": "stable-" + version})
+        self.make(CONFIG, "Infrastructure", "cluster", spec={}, status={
+            "infrastructureName": self.name + "-" + secrets.token_hex(3)[:5], "platform": "BareMetal", "apiServerURL": "https://api.%s:6443" % self.domain,
+            "platformStatus": {"type": "BareMetal", "baremetal": {"apiServerInternalIPs": [self.api], "ingressIPs": [self.ingress]}}})
+        self.make(CONFIG, "Network", "cluster", spec={}, status={
+            "clusterNetwork": networks.get("clusterNetwork", [{"cidr": "10.128.0.0/14", "hostPrefix": 23}]),
+            "serviceNetwork": networks.get("serviceNetwork", ["172.30.0.0/16"]), "networkType": "OVNKubernetes"})
+        self.make(CONFIG, "Ingress", "cluster", spec={"domain": "apps." + self.domain})
+        self.make(CONFIG, "Proxy", "cluster", spec={"trustedCA": {"name": "user-ca-bundle" if "additionalTrustBundle" in config else ""}})
+        self.make("operators.coreos.com/v1", "OLMConfig", "cluster", spec={})
+        self.make(OPERATOR, "IngressController", "default", "openshift-ingress-operator", spec={})
+        if "additionalTrustBundle" in config:
+            self.make("v1", "ConfigMap", "user-ca-bundle", "openshift-config", data={"ca-bundle.crt": config["additionalTrustBundle"]})
+        self.make("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed", data={"ca-bundle.crt": self.world.trust("ingress-" + self.name)})
+        self.make("v1", "Secret", "pull-secret", "openshift-config", type="kubernetes.io/dockerconfigjson",
+                  data={".dockerconfigjson": base64.b64encode(config["pullSecret"].encode()).decode()})
+        for name in CATALOGS:
+            self.make(OLM, "CatalogSource", name, "openshift-marketplace", spec={
+                "sourceType": "grpc", "image": "registry.redhat.io/redhat/%s:v%s" % (name, version)})
+        for name, one in files.items():
+            if name.startswith("openshift/"):
+                one["metadata"].setdefault("labels", {})
+                self.put(one)
+        # The network operator fills in what the manifest leaves out.
+        given = self.find(OPERATOR, "Network", "cluster") or {"spec": {}}
+        given = given["spec"].get("defaultNetwork", {}).get("ovnKubernetesConfig", {})
+        self.make(OPERATOR, "Network", "cluster", spec={"defaultNetwork": {"type": "OVNKubernetes", "ovnKubernetesConfig": {
+            "mtu": 1400, "genevePort": 6081, **given, "gatewayConfig": {"ipv4": {}, "ipv6": {}, "routingViaHost": False, **given.get("gatewayConfig", {})}}}})
+
+    @property
+    def release(self):
+        return self.keys["version"]
+
+    def member(self, machine):
+        """A machine starts from its disk, and is a node of this cluster."""
+        machine.answer_at(*addresses(self.host(next(name for name, one in self.members.items() if one is machine))))
+        machine.runs = self
+
+    def host(self, name):
+        return next(one for one in self.agent["hosts"] if one["hostname"] == name)
+
+    # The API.
+
+    def put(self, one, **metadata):
+        """Beside what the client gives, an object has what the server and the first controllers add to it."""
+        path = self.path(one)
+        old, one = self.objects.get(path), super().put(one, **metadata)
+        about = one["metadata"]
+        if not old:
+            about.update(uid=str(uuid.uuid4()), creationTimestamp=now(), generation=1)
+            self.born[about["uid"]] = time.monotonic()
+        else:
+            same = all(old.get(part) == one.get(part) for part in ("spec", "data", "stringData"))
+            about.update(creationTimestamp=old["metadata"]["creationTimestamp"], generation=old["metadata"]["generation"] + (not same))
+        if one["kind"] == "Namespace":
+            about.setdefault("labels", {})["kubernetes.io/metadata.name"] = about["name"]
+            one.setdefault("spec", {})["finalizers"] = ["kubernetes"]
+            one["status"] = {"phase": "Active"}
+        if one["kind"] == "CustomResourceDefinition":
+            for version in one["spec"]["versions"]:
+                names = self.kinds.setdefault(one["spec"]["group"] + "/" + version["name"], [])
+                entry = one["spec"]["names"]["plural"], one["spec"]["names"]["kind"], one["spec"]["scope"] == "Namespaced"
+                names += [entry] if entry not in names else []
+        return one
+
+    def path(self, one):
+        if one["apiVersion"] not in self.kinds or one["kind"] not in [kind for _, kind, _ in self.kinds[one["apiVersion"]]]:
+            raise LookupError("%s does not serve the kind %s of %s" % (self.name, one["kind"], one["apiVersion"]))
+        return super().path(one)
+
+    def answer(self, handler, method, path, body):
+        with self.world.lock:
+            if not self.up:
+                return None
+            if not self.knows(handler):
+                return self.status(401, "Unauthorized", "Unauthorized")
+            return super().answer(handler, method, path, body)
+
+    def knows(self, handler):
+        """The administrator has a certificate, and everybody else a token of a service account."""
+        token = (handler.headers.get("Authorization") or "").removeprefix("Bearer ")
+        return handler.connection.getpeercert() or any(
+            one["kind"] == "Secret" and one.get("type") == "kubernetes.io/service-account-token" and decoded(one, "token") == token
+            for one in list(self.objects.values()) if token)
+
+    def _answer(self, method, path, query, body, content):
+        if path == "/readyz":
+            return {"kind": "Status", "status": "Success"}
+        if method == "POST" and path.endswith("/selfsubjectaccessreviews"):
+            return dict(json.loads(body), status={"allowed": True})
+        if path.partition("/namespaces/")[2].count("/") > 1 and method in ("POST", "PATCH", "PUT"):
+            space = path.partition("/namespaces/")[2].partition("/")[0]
+            if not self.find("v1", "Namespace", space):
+                return self.status(404, "NotFound", 'namespaces "%s" not found' % space)
+        return super()._answer(method, path, query, body, content)
+
+    # What rules use.
+
+    def age(self, one):
+        """Seconds since the object was made."""
+        return time.monotonic() - self.born.get(one["metadata"]["uid"], 0)
+
+    def every(self, version, kind, namespace=None):
+        return [one for one in list(self.objects.values()) if (one["apiVersion"], one["kind"]) == (version, kind)
+                and namespace in (None, one["metadata"].get("namespace"))]
+
+    def have(self, version, kind, name, namespace=None, **more):
+        """An object that a controller makes when it is missing, and leaves alone when it is there."""
+        return self.find(version, kind, name, namespace) or self.make(version, kind, name, namespace, **more)
+
+    def tell(self, one, *conditions, **status):
+        """A controller writes what it sees. A condition is a text such as `Available` or `Degraded=False`."""
+        before = one.get("status") or {}
+        known, told = {condition["type"]: condition for condition in before.get("conditions", [])}, []
+        for text in conditions:
+            name, _, value = text.partition("=")
+            value, _, message = (value or "True").partition(": ")
+            old = known.pop(name, {})
+            changed = old.get("status") != value
+            told.append({"type": name, "status": value, "reason": "AsExpected", "message": message, "observedGeneration": one["metadata"]["generation"],
+                         "lastTransitionTime": now() if changed else old["lastTransitionTime"]})
+        found = dict(before, **status, **{"conditions": told + list(known.values())} if conditions else {})
+        if found != before:
+            one["status"] = found
+            self.count += 1
+            one["metadata"]["resourceVersion"] = str(self.count)
+
+    def runs(self, package):
+        """Whether an operator is installed and works."""
+        return any(one["status"].get("phase") == "Succeeded" and one["spec"]["package"] == package for one in self.every(OLM, "ClusterServiceVersion"))
+
+    # What happens by itself.
+
+    def live(self):
+        while self.world.platforms.get(self.name) is self:
+            time.sleep(0.5)
+            with self.world.lock:
+                try:
+                    self.power()
+                    if self.up:
+                        self.work()
+                except Exception as error:
+                    self.world.wrong("the cluster %s: %r" % (self.name, error))
+                    raise
+
+    def power(self):
+        """Which nodes are on, and with it whether the API and the router answer."""
+        on = {name for name, machine in self.members.items() if machine.runs is self}
+        masters = [one["hostname"] for one in self.agent["hosts"] if one["role"] == "master"]
+        up = len(on.intersection(masters)) * 2 > len(masters) or self.stage == "bootstrap" and bool(self.members[self.first].addresses)
+        if up != self.up:
+            self.up = up
+            self.world.say("the API of %s %s" % (self.name, "answers" if up else "is gone"))
+            box.address("add" if up else "del", self.api)
+            if up:
+                self.secure(self.world.listen(self.api, 6443, self.answer, *self.pair), self.folder / "admin.crt")
+            else:
+                self.world.close(self.api, 6443)
+        self.on = on
+
+    @staticmethod
+    def secure(server, clients):
+        context = server.socket.context
+        context.verify_mode = ssl.CERT_OPTIONAL
+        context.load_verify_locations(clients)
+
+    def work(self):
+        self.nodes()
+        for one in list(self.objects.values()):
+            operator, function = RULES.get(group(one), (None, None))
+            if function and self.find(one["apiVersion"], one["kind"], one["metadata"]["name"], one["metadata"].get("namespace")) is one:
+                if not operator or self.runs(operator):
+                    function(self, one)
+
+    def nodes(self):
+        """The nodes, and how far the install is."""
+        compute = sum(pool["replicas"] for pool in self.config["compute"])
+        for name, machine in self.members.items():
+            role = self.host(name)["role"]
+            roles = {MARK + "master": "", MARK + "control-plane": ""} if role == "master" else {MARK + "worker": ""}
+            if name in self.on and not self.find("v1", "Node", name):
+                self.make("v1", "Node", name, labels={"kubernetes.io/hostname": name, **roles, **({} if compute else {MARK + "worker": ""})}, spec={}, status={
+                    "allocatable": {"cpu": "16", "memory": "64Gi"}, "nodeInfo": {"kubeletVersion": "v1.35.2"},
+                    "addresses": [{"type": "InternalIP", "address": addresses(self.host(name))[0]}, {"type": "Hostname", "address": name}]})
+            node = self.find("v1", "Node", name)
+            if node:
+                self.tell(node, "Ready" if name in self.on else "Ready=Unknown: Kubelet stopped posting node status.")
+        version, all_there = self.find(CONFIG, "ClusterVersion", "version"), len(self.on) == len(self.members)
+        if self.stage == "bootstrap" and self.age(version) > 3:
+            self.have("v1", "ConfigMap", "bootstrap", "kube-system", data={"status": "complete"})
+            if self.on and self.first not in self.on:
+                self.stage = "install"  # now only the masters themselves hold the API
+        if self.stage == "install" and all_there:
+            self.stage, self.done = "done", time.monotonic()
+        done = self.stage == "done" and time.monotonic() - self.done > 2
+        for name in OPERATORS:
+            one = self.have(CONFIG, "ClusterOperator", name, spec={})
+            self.tell(one, "Available" if done else "Available=False: it starts", "Progressing=False" if done else "Progressing", "Degraded=False")
+        self.tell(version, "Available" if done else "Available=False", "Progressing=False: Cluster version is " + self.release if done else
+                  "Progressing=True: Working towards " + self.release, "Failing=False",
+                  history=[{"state": "Completed" if done else "Partial", "version": self.release, "image": self.keys["release"]}])
+
+
+# --- What only a node or a pod answers ---------------------------------------------------------------------------------------------
+
+def behind(world, words):
+    """The cluster that the kubeconfig of this command leads to."""
+    file = next(word.partition("=")[2] for word in words if word.startswith("--kubeconfig="))
+    server = yaml.safe_load(pathlib.Path(file).read_text())["clusters"][0]["cluster"]
+    for one in world.platforms.values():
+        if server["server"] == "https://api.%s:6443" % one.domain and one.up:
+            if base64.b64decode(server["certificate-authority-data"]).decode() != one.keys["server"][1]:
+                raise End(1, err="error: tls: failed to verify certificate: x509: certificate signed by unknown authority")
+            return one
+    raise End(1, err="Unable to connect to the server: dial tcp: connect: no route to host")
+
+
+def debug(world, *words):
+    """`oc debug node/NAME -- chroot /host COMMAND`."""
+    one, name = behind(world, words), next(word for word in words if word.startswith("node/")).partition("/")[2]
+    command = words[words.index("--") + 3:]
+    if name not in one.on:
+        raise End(1, err='Error from server (NotFound): nodes "%s" not found' % name)
+    if command[0] == "shutdown":
+        world.soon(int(command[2]) * 60 - 10, one.members[name].power_off)
+    elif command[0] != "true":
+        world.wrong("nobody knows `%s` on a node" % " ".join(command))
+
+
+def execute(world, *words):
+    """`oc exec -i --namespace NAMESPACE POD -- COMMAND`."""
+    raise End(1, err="Error from server (NotFound): pods not found")

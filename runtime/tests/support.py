@@ -95,7 +95,8 @@ class Proxy(socketserver.ThreadingTCPServer):
 
 
 class Server(http.server.ThreadingHTTPServer):
-    """An HTTPS server on this host. `answer(handler, method, path, body)` gives `(status, headers, body)`."""
+    """An HTTPS server on this host, or one for HTTP when `key` is `None`. `answer(handler, method, path, body)` gives
+    `(status, headers, body)`."""
 
     daemon_threads = True
 
@@ -136,12 +137,13 @@ class Server(http.server.ThreadingHTTPServer):
                 pass
 
         super().__init__(("localhost", 0), Handler)
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(cert, key)
-        # The handshake belongs to the thread of the request, so that a bad one does not stop the server.
-        self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+        if key:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert, key)
+            # The handshake belongs to the thread of the request, so that a bad one does not stop the server.
+            self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
         self.name = "localhost:%d" % self.server_port
-        self.url = "https://" + self.name
+        self.url = ("https://" if key else "http://") + self.name
         self.thread = threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self.thread.start()
 

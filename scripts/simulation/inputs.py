@@ -1,0 +1,85 @@
+"""The input: a copy of the example as a Git repository of its own, with what a person replaces in it, and the secret values."""
+
+import base64
+import hashlib
+import json
+import pathlib
+import shutil
+import subprocess
+
+import yaml
+
+import box
+
+INVENTED = "0" * 64  # the checksum of the image in the example
+PASSWORD = "example-password-1"  # what the hardware controllers of the tests expect
+
+
+class Inputs:
+    """Every object of the input, and what a person gives in secret."""
+
+    def __init__(self, example):
+        self.folder = box.WORLD / "platform"
+        shutil.copytree(example, self.folder)
+        self.load()
+        self.context = next(name for name, _ in self.all("Environment"))
+        self.secrets = {"satellite-organization": {"token": "Example_Org"}, "satellite-activation-key": {"token": "key-9f3a"}}
+
+    def load(self):
+        self.objects, self.files = {}, {}
+        for file in sorted((self.folder / "input-files").rglob("*.yaml")):
+            for one in yaml.safe_load_all(file.read_text()):
+                if one:
+                    self.objects[one["kind"], one["metadata"]["name"]] = one
+                    self.files[one["kind"], one["metadata"]["name"]] = file
+
+    def all(self, kind):
+        return [(name, one["spec"]) for (other, name), one in self.objects.items() if other == kind]
+
+    def spec(self, kind, name):
+        return self.objects[kind, name]["spec"]
+
+    def fqdn(self, machine):
+        return "%s.%s" % (machine, self.all("Environment")[0][1]["domains"]["machines"])
+
+    def endpoint(self, cluster, name):
+        return "%s.%s.%s" % (name, cluster, self.all("Environment")[0][1]["domains"]["clusters"])
+
+    def replace(self, kind, name, old, new):
+        """What the README of the example tells a person to replace."""
+        file = self.files[kind, name]
+        text = file.read_text()
+        assert old in text, (kind, name, old)
+        file.write_text(text.replace(old, new))
+        self.load()
+
+    def image(self, name):
+        """An image of a vendor. Its first line tells the stand-in of the installer which release it holds."""
+        spec = self.spec("MachineOS", name)
+        file = pathlib.Path(spec["image"]["file"])
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"version": spec["version"]}) + "\n" + "x" * 4096)
+        self.replace("MachineOS", name, INVENTED, hashlib.sha256(file.read_bytes()).hexdigest())
+
+    def git(self, *words):
+        return subprocess.run(["git", "-C", self.folder, "-c", "user.name=Example", "-c", "user.email=person@example.test", *words],
+                              check=True, capture_output=True, text=True).stdout
+
+    def commit(self, message):
+        if not (self.folder / ".git").exists():
+            self.git("init", "--quiet", "--initial-branch=main")
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "--message", message)
+
+    def invent(self, world):
+        """The values of part 1 of the secrets. The world expects the same ones."""
+        login = base64.b64encode(("cp:" + PASSWORD).encode()).decode()
+        pull = {"auths": {registry: {"auth": login} for registry in ("cloud.openshift.com", "quay.io", "registry.redhat.io", "registry.connect.redhat.com",
+                                                                     "cp.icr.io", "docker.io")}}
+        self.secrets.update({
+            "openshift-pull-secret": {".dockerconfigjson": json.dumps(pull)}, "ceph-registry-credentials": {"username": "cp", "password": PASSWORD},
+            "ceph-bmc-credentials": {"username": "operator", "password": PASSWORD}, "openshift-bmc-credentials": {"username": "operator", "password": PASSWORD},
+            "directory-bind-password": {"token": PASSWORD}, "ceph-dashboard-client": {"token": "client-secret-1"},
+            "ceph-object-gateway-sts-key": {"token": "Abcdef0123456789"}})
+        for name in ("ceph-bmc-ca-bundle", "openshift-bmc-ca-bundle", "satellite-ca-bundle", "directory-ca-bundle"):
+            self.secrets[name] = {"ca.crt": world.trust(name)}
