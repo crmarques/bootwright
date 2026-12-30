@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import types
 import urllib.parse
 
@@ -190,7 +191,10 @@ def look_for_monitor(world, fsid, own, err, known=ceph.look_for_monitor):
 
 
 def export(world, *words):
-    """`cephadm shell` with a folder of the host. Only the script of the operator of OpenShift wants that."""
+    """`cephadm shell` with a folder of the host. Only the script of the operator of OpenShift wants that. A person does not name the
+    cluster, and gets the one of this host."""
+    if words[:2] == ("shell", "--"):
+        words = ("shell", "--fsid", re.search(r"fsid = (\S+)", world.read("/etc/ceph/ceph.conf"))[1], *words[1:])
     if "--mount" not in words:
         return shell(world, *words)
     fsid, folder = words[words.index("--fsid") + 1], world.path(words[words.index("--mount") + 1].partition(":")[0])
@@ -321,6 +325,7 @@ def furnish(world, inputs):
     ceph.has_image = has_image
     ceph.WRITES.update({"orch host rm": remove_host, "orch host add": add_host})
     ceph.READS["cephadm get-pub-key"] = lambda world, fsid, cluster, words: cluster["key"] + "\n"
+    ceph.READS["osd tree"] = lambda world, fsid, cluster, words: "".join("host %s\n" % host for host in cluster["crush"])
     world.storage, world.doors = {}, {}
     world.after.append(serve)
     key, cert = world.certificate("the-storage-itself", "ceph")

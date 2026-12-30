@@ -218,6 +218,9 @@ class Argo:
             self.failing[name] -= 1
             one["status"]["operationState"] = {"phase": "Running", "message": "one or more objects failed to apply, retrying"}
             return None
+        if any(found["status"] == "Unknown" for found in status["resources"]):  # its project does not allow one of them
+            one["status"]["operationState"] = {"phase": "Failed", "message": "one or more synchronization tasks are not valid"}
+            return None
         for target in targets:
             self.cluster.serverside(self.tracked(name, spec, target), MANAGER)
         for live in gone:

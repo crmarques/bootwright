@@ -127,7 +127,7 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
         self.stage, self.up, self.on = "bootstrap", False, set()
         # What `products`, `virtual`, `fleet` and `git` keep here.
         self.operators, self.guests, self.agents, self.centers, self.gitlabs, self.databases, self.redis = set(), {}, {}, {}, {}, {}, None
-        self.silent, self.slow = set(), 1  # catalogs that give no answer, and how many seconds an operator needs
+        self.silent, self.back, self.slow = set(), 0, 1  # catalogs that give no answer, and how many seconds an operator needs
         self.sites, self.gates = {}, {}  # what answers behind the router by host name, and at which more addresses the cluster answers
         self.programs = {}  # what `oc exec` finds in a pod: by namespace and start of the name, `answer(command, input)`
         self.birth(files)
@@ -293,11 +293,16 @@ class Cluster(kubevirt.Host, argocd.FakeCluster):
                 except Exception:
                     self.world.wrong("the cluster %s: %s" % (self.name, traceback.format_exc()))
 
+    def rest(self, seconds):
+        """The API starts again, and needs so long."""
+        self.back = time.monotonic() + seconds
+
     def power(self):
         """Which nodes are on, and with it whether the API and the router answer."""
         on = {name for name, machine in self.members.items() if machine.runs is self}
         masters = [one["hostname"] for one in self.agent["hosts"] if one["role"] == "master"]
         up = len(on.intersection(masters)) * 2 > len(masters) or self.stage == "bootstrap" and bool(self.members[self.first].addresses)
+        up = up and time.monotonic() > self.back
         if up != self.up:
             self.up = up
             self.world.say("the API of %s %s" % (self.name, "answers" if up else "is gone"))

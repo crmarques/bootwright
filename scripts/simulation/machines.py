@@ -44,7 +44,7 @@ class Computer:
     """What can be turned on. Then its firmware starts a medium when somebody chose it, and else what the root disk holds."""
 
     def __init__(self, world, name):
-        self.world, self.name, self.on, self.life = world, name, False, None
+        self.world, self.name, self.on, self.life, self.firmware = world, name, False, None, FIRMWARE
         self.system = None  # what the root disk starts: a function that gets this computer
         self.runs = None  # the cluster that it is a node of now
         self.addresses = []
@@ -68,7 +68,7 @@ class Computer:
         self.life = life
 
         def start():
-            if life.wait(FIRMWARE):
+            if life.wait(self.firmware):
                 return
             medium = self.choice()
             run = medium or self.system
@@ -275,7 +275,14 @@ class Bmc(redfish.FakeBmc):
         self.power_delay, self.eject_delay, self.fetch_delay = 1, 1, 1
         self.uuid = machine.uuid
         self.ports = {str(number): {"MACAddress": nic["macAddress"].upper()} for number, nic in enumerate(machine.host["nics"], 1)}
+        self.show()
         threading.Thread(target=self.live, daemon=True).start()
+
+    def show(self, authority=None):
+        """It answers with a certificate of this authority, or of the one that the input trusts."""
+        world, provider, at = self.world, self.machine.inputs.spec("MachineProvider", self.machine.host["providerRef"]), self.machine.host["bmc"]["address"].split("/")[2]
+        world.listen(world.names.get(at) or world.outside(at), 443, lambda handler, *request: self.answer(*request[:2], handler.headers, request[2]),
+                     *world.certificate(authority or provider["defaults"]["bmc"]["tls"]["trustBundleRef"], at))
 
     def live(self):
         while True:
@@ -338,12 +345,7 @@ def rack(world, inputs):
     world.media, world.bmcs = {}, {}
     for name, spec in inputs.all("Machine"):
         if "hostRef" in spec.get("hardware", {}):
-            machine = Machine(world, name, inputs)
-            bmc = world.bmcs[name] = Bmc(world, machine)
-            at = machine.host["bmc"]["address"].split("/")[2]
-            authority = inputs.spec("MachineProvider", machine.host["providerRef"])["defaults"]["bmc"]["tls"]["trustBundleRef"]
-            world.listen(world.outside(at), 443, lambda handler, method, path, body, bmc=bmc: bmc.answer(method, path, handler.headers, body),
-                        *world.certificate(authority, at))
+            world.bmcs[name] = Bmc(world, Machine(world, name, inputs))
 
 
 # Programs that every machine has.

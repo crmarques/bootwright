@@ -46,6 +46,32 @@ class Inputs:
                 values = spec.get("inputs", {}).get("values", {})
                 yield from [dict(values, **more.get("inputs", {}).get("values", {})) for more in spec.get("overrides", [{}])]
 
+    def once(self, addon):
+        """The values of an add-on that exists only once, with the cluster that has it: the primary, when it is bound to a group."""
+        for _, spec in self.all("AddonBinding"):
+            if spec["addon"] == addon:
+                name = spec["targets"]["names"][0]
+                yield self.spec("ClusterGroup", name)["primaryRef"] if spec["targets"]["kind"] == "ClusterGroup" else name, spec["inputs"]["values"]
+
+    def bindings(self, addon):
+        """Each binding of an add-on, with the clusters that it leads to by their names, their labels or their group."""
+        for spec in [spec for _, spec in self.all("AddonBinding") if spec["addon"] == addon]:
+            chosen, found = spec["targets"], []
+            for name, _ in self.all("KubernetesCluster"):
+                labels = self.objects["KubernetesCluster", name]["metadata"].get("labels", {})
+                groups = [group for group, one in self.all("ClusterGroup") if chosen["kind"] == "ClusterGroup" and name in one["clusterRefs"]]
+                if {name, *groups}.intersection(chosen.get("names", [])) or chosen.get("selector", {"matchLabels": {"": ""}})["matchLabels"].items() <= labels.items():
+                    found.append(name)
+            yield spec, found
+
+    def members(self, cluster):
+        return [one["machineRef"] for one in self.spec("KubernetesCluster", cluster)["nodes"]]
+
+    def below(self, machine):
+        """The cluster that runs this virtual machine, or nothing."""
+        provider = self.spec("Machine", machine).get("hardware", {}).get("providerRef")
+        return provider and self.spec("MachineProvider", provider)["config"].get("hostClusterRef")
+
     def fqdn(self, machine):
         return "%s.%s" % (machine, self.all("Environment")[0][1]["domains"]["machines"])
 

@@ -15,12 +15,12 @@ PROGRAM = "scripts/simulation/simulate.py"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", nargs="?", default="build", help="the scenario to play")
+    parser.add_argument("scenarios", nargs="?", default="build", help="what to play, one after the other, for example `build,change,site`")
     parser.add_argument("--only", default="", help="only these units, for example `StorageCluster/ceph-stretch`, and what they need")
     parser.add_argument("--keep", default="", metavar="FOLDER", help="a folder outside that gets the logs at the end")
     parser.add_argument("--inside", choices=["bare", "ready"], help=argparse.SUPPRESS)
     given = parser.parse_args()
-    line = [given.scenario, "--only", given.only, "--keep", given.keep]
+    line = [given.scenarios, "--only", given.only, "--keep", given.keep]
     if not given.inside:
         if not (HERE.parent.parent / "bin/bootwright").exists():
             sys.exit("bin/bootwright is missing. Run `make build` first.")
