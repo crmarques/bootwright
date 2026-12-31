@@ -517,6 +517,23 @@ class Machine(unittest.TestCase):
         self.assertEqual("kubevirt.not-gone", caught.exception.code)
         self.assertIn("hub-1-root", caught.exception.message)
 
+    # Proves: KUBEVIRT-18, CLUSTERS-22
+    def test_a_removal_that_was_cut_after_the_machine(self):
+        """A machine that is gone is off. The core asks for this proof before it lets the cluster of the machine go."""
+        self.do("create")
+        self.start()
+        for path in [path for path, one in self.host.objects.items() if one["kind"] in ("VirtualMachine", "VirtualMachineInstance")]:
+            del self.host.objects[path]
+        found = self.do("read")
+        self.assertEqual(("partial", "off"), (found.name, found.outputs.get("power")))
+        for state in "off", "stop":
+            self.do("power", state=state)
+        with self.assertRaises(Failure):
+            self.do("power", state="on")
+        self.do("eject")
+        self.do("remove")
+        self.assertEqual("absent", self.do("read").name)
+
     # Proves: KUBEVIRT-13, KUBEVIRT-15, KUBEVIRT-18
     def test_an_upload_that_broke_off(self):
         self.do("create")

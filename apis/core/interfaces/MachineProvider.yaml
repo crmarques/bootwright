@@ -31,7 +31,9 @@ spec:
 
         power:
           type: string
-          description: The power state.
+          description: >-
+            The power state. A virtual machine that is gone, with a disk that is left, is
+            `off`.
 
           enum:
             - "on"

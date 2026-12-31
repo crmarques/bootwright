@@ -44,7 +44,7 @@ def read(call):
         if others:
             return call.answer("foreign", "%s does not belong to this context." % machine.title(others[0]))
         if volumes:
-            return call.answer("partial", "The machine is gone, but not %s." % ", ".join(map(machine.title, volumes)))
+            return call.answer("partial", "The machine is gone, but not %s." % ", ".join(map(machine.title, volumes)), power="off")
         return call.answer("absent")
     discs = machine.cdroms(found).values()
     medium = "empty" if not discs else "ours" if set(discs) == {machine.medium(call)} else "foreign"
@@ -101,10 +101,12 @@ def eject(call):
 
 def power(call):
     cluster = host.connect(call)
-    found = machine.existing(call, cluster)
     if call.inputs["state"] != "on":
-        machine.turn_off(call, cluster, found, {} if call.inputs["state"] == "stop" else {"gracePeriod": 0})
+        found = machine.find(call, cluster)
+        if found:
+            machine.turn_off(call, cluster, found, {} if call.inputs["state"] == "stop" else {"gracePeriod": 0})
         return
+    found = machine.existing(call, cluster)
     # During the install a machine that turns itself off must stay off. After it, the machine must start again with its
     # node (KUBEVIRT-16).
     installs = machine.medium(call) in machine.cdroms(found).values()
