@@ -711,21 +711,26 @@ func TestAStateSaysWhatIsMissingWithEqualInput(t *testing.T) {
 	}
 }
 
-// A unit that is complete, and uses something new, is not called done. `plan` says why it gets connected.
+// A unit that is complete, and uses something new, is not called done. `plan` says why it gets connected. A group is not new then: it
+// has another primary, another member or another workload.
 //
-// Proves: BUILD-4, BUILD-19
+// Proves: BUILD-4, BUILD-19, BUILD-21
 func TestAPlanSaysWhyACompleteUnitGetsConnected(t *testing.T) {
 	unit := func(id string, action plan.Action, news ...string) *plan.Unit {
 		return &plan.Unit{ID: id, Object: &input.Object{Kind: &definition.Kind{}}, Action: action, New: news}
 	}
 	p := planned{open: 2, again: 1, work: &build.Work{Plan: &plan.Plan{Units: []*plan.Unit{
-		unit("AddonBinding/a on Machine/m", plan.Complete, "ObjectUser/user"), unit("AddonBinding/b on Machine/m", plan.Connect, "ObjectUser/user")}}}}
+		unit("AddonBinding/a on Machine/m", plan.Complete, "ObjectUser/user"), unit("AddonBinding/b on Machine/m", plan.Connect, "ObjectUser/user"),
+		unit("AddonBinding/c on ClusterGroup/hubs", plan.Connect, "ClusterGroup/pair"),
+		unit("AddonBinding/d on Machine/m", plan.Connect, "AddonBinding/x on ClusterGroup/pair", "ClusterGroup/pair", "ObjectUser/user")}}}}
 	p.units.add("a", "complete", []string{})
 	p.units.add("b", "connect", []string{})
 	var out strings.Builder
 	p.write(&out)
 	for _, line := range []string{"1 of 2 units are not done.", "AddonBinding/a@m is complete, and gets connected again, because ObjectUser/user is new.",
-		"AddonBinding/b@m stands, and gets connected again, because ObjectUser/user is new."} {
+		"AddonBinding/b@m stands, and gets connected again, because ObjectUser/user is new.",
+		"AddonBinding/c@hubs stands, and gets connected again, because ClusterGroup/pair has changed.",
+		"AddonBinding/d@m stands, and gets connected again, because AddonBinding/x@pair, ObjectUser/user are new, and ClusterGroup/pair has changed."} {
 		if !strings.Contains(out.String(), line) {
 			t.Errorf("no %q in %s", line, out.String())
 		}

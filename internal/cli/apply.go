@@ -121,12 +121,24 @@ func (p *planned) write(w io.Writer) {
 	}
 }
 
+// isNew says why a unit gets connected again. A group is not new then: it has another primary, another member or another workload.
 func isNew(units []string) string {
-	verb := " is new"
-	if len(units) > 1 {
-		verb = " are new"
+	var news, said []string
+	for _, name := range shortNames(units) {
+		if strings.HasPrefix(name, "ClusterGroup/") {
+			said = append(said, name+" has changed")
+		} else {
+			news = append(news, name)
+		}
 	}
-	return strings.Join(shortNames(units), ", ") + verb
+	if len(news) > 0 {
+		verb := " is new"
+		if len(news) > 1 {
+			verb = " are new"
+		}
+		said = slices.Insert(said, 0, strings.Join(news, ", ")+verb)
+	}
+	return strings.Join(said, ", and ")
 }
 
 func planCommand(s *session) error {
