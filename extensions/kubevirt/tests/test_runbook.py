@@ -174,6 +174,22 @@ class Follow(unittest.TestCase):
         self.assertEqual(self.state(other), self.state(self.host))
         self.assertIsNone(self.volume("medium"))
 
+    # Proves: KUBEVIRT-11, KUBEVIRT-15
+    def test_an_ended_instance_of_somebody_else(self):
+        """It has the name of our machine, which is off."""
+        record, other = self.done("create", "start"), self.new_host()
+        self.module(other, "create", "start")
+        for host in (self.host, other):
+            ended = host.running("hub-1")
+            host.shuts_down(ended)
+            ended["metadata"]["ownerReferences"][0]["uid"] = "uid-of-another"
+            ended["spec"]["volumes"] = []
+        self.module(other, "eject")
+        self.follow(self.book("eject", record=record))
+        self.assertEqual(self.state(other), self.state(self.host))
+        self.assertIsNone(self.volume("medium"))
+        self.assertTrue(self.host.find(VM, "VirtualMachineInstance", "hub-1", SPACE))
+
     # Proves: RUNBOOK-40
     def test_a_break_in_the_middle(self):
         """The block ends when the old volumes are gone and the new one is not there yet."""

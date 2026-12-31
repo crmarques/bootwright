@@ -46,7 +46,8 @@ drop() { # deletes the volume of this name with its claim, when they have our ma
   local place found owner uid
   # An instance that ended stays until the next start, and its pod holds the volumes.
   uid=$(kube get virtualmachineinstances "%(name)s" --ignore-not-found --output json |
-    jq -r 'select(.status.phase | IN("Succeeded", "Failed")) | .metadata.uid')
+    jq -r --arg uid "%(uid)s" 'select((.status.phase | IN("Succeeded", "Failed"))
+      and any(.metadata.ownerReferences[]?; .uid == $uid)) | .metadata.uid')
   [ -z "$uid" ] || retry 600 gone apis/kubevirt.io/v1/namespaces/"%(space)s"/virtualmachineinstances "%(name)s" "$uid"
   : > "$FILES/volumes"
   for place in apis/cdi.kubevirt.io/v1beta1/namespaces/"%(space)s"/datavolumes \\

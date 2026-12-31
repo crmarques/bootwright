@@ -117,8 +117,8 @@ to move a running machine to another node.
   running machine, because no node can then take the machine over. When the machine is
   off, `eject` deletes the volume at once, and waits until its claim is gone too. When
   something else still holds the claim, it fails (`kubevirt.not-gone`), also at a
-  repeated call. Before that, it deletes the instance that ended: KubeVirt keeps it
-  until the next start, and its pod holds the volumes.
+  repeated call. Before that, it deletes the instance of our machine that ended:
+  KubeVirt keeps it until the next start, and its pod holds the volumes.
 - **KUBEVIRT-16** The run strategy MUST become `Always` when the machine is on and the
   medium is out of its definition: at `eject` of a running machine, else at the next
   `power` `on`. With `RerunOnFailure` a guest that ended in order stays off, for example
