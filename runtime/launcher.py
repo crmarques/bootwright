@@ -41,6 +41,11 @@ class Channel:
         self.events = os.fdopen(os.dup(1), "wb", buffering=0)
         self.saved = os.fdopen(os.dup(0), "rb", buffering=0)
         self.waiting = 0  # for how many answers
+        # A signal that comes right before `select` does not end it. So each one also writes into this pipe.
+        self.woken, wakes = os.pipe()
+        os.set_blocking(self.woken, False)
+        os.set_blocking(wakes, False)
+        signal.set_wakeup_fd(wakes, warn_on_full_buffer=False)
         os.dup2(2, 1)
         empty = os.open(os.devnull, os.O_RDONLY)
         os.dup2(empty, 0)
@@ -53,7 +58,11 @@ class Channel:
                 self.waiting += "output" in event
             # The end of the call can come while it waits. The answer to that output then still comes before the next one.
             while "output" in event and self.waiting:
-                select.select([self.saved], [], [])
+                ready = select.select([self.saved, self.woken], [], [])[0]
+                if self.woken in ready:
+                    os.read(self.woken, 100)
+                if self.saved not in ready:
+                    continue
                 with together():
                     if self.saved.readline() != b"saved\n":
                         raise Stopped("the core did not save an output")

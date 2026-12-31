@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -41,6 +42,9 @@ class Launcher(unittest.TestCase):
         process = subprocess.Popen([sys.executable, "-I", "-B", "-u", str(RUNTIME / "launcher.py"), str(self.folder / "call")],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.end, process)
+        limit = threading.Timer(90, process.kill)  # so that a test that reads from it fails and does not hang
+        limit.start()
+        self.addCleanup(limit.cancel)
         return process
 
     @staticmethod
@@ -248,6 +252,25 @@ def create(call):
         process.stdin.flush()
         process.wait(60)
         self.assertTrue(effect.exists())
+
+    def test_the_end_comes_right_before_the_waiting(self):
+        """Python has noted the signal, and nothing interrupts the waiting for the answer. It is the same when another
+        thread gets the signal, and that can be repeated."""
+        process = self.start("create", self.module("""
+import signal, threading, time
+def other():
+    time.sleep(0.5)
+    signal.pthread_kill(threading.get_ident(), signal.SIGTERM)
+def create(call):
+    threading.Thread(target=other).start()
+    try:
+        call.keep(first="a")
+    finally:
+        call.step("cleaned up")
+"""))
+        self.assertEqual({"output": {"first": "a"}}, json.loads(process.stdout.readline()))
+        self.assertEqual({"step": "cleaned up"}, json.loads(process.stdout.readline() or "null"))
+        self.assertEqual(1, process.wait(60))
 
     def test_the_end_of_the_core(self):
         process = self.start("create", self.module("import time\ndef create(call):\n    time.sleep(0.5)\n    call.step('x')\n"))
