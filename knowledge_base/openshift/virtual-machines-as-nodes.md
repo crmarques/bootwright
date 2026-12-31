@@ -127,8 +127,8 @@
   `Terminating`. The machine still counts as `Running`, and **no other node starts it**:
   nobody knows whether the old one still writes to the disk (lab, watched for 9 minutes).
 - When the node came back after 2 minutes, the machine started again 1 minute later, on
-  the other node. After a node that ended in order and came back, it took 2 minutes, and
-  the guest had ended in order too (lab).
+  the other node. After a node that ended in order and came back, it took about 3 minutes,
+  and the guest had ended in order too (lab).
 - When it does not come back, the cluster must hear that the node is off: with the taint
   `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`, set by a person or by a
   fencing operator. Then the pod and the attachment of the volume go away, and the machine
