@@ -369,6 +369,14 @@ class Machine(unittest.TestCase):
         self.do("power", state="on")
         self.assertEqual("Running", self.host.running("hub-1")["status"]["phase"])
 
+    # Proves: KUBEVIRT-21
+    def test_a_start_that_did_not_arrive(self):
+        self.do("create")
+        self.host.silent = "another"
+        self.start()
+        self.assertFalse(self.host.silent)
+        self.assertTrue(self.host.running("hub-1"))
+
     # Proves: KUBEVIRT-15
     def test_somebody_else_holds_the_medium(self):
         self.do("create")

@@ -216,7 +216,10 @@ if any(.spec.template.spec.volumes[]; .dataVolume.name == "%s") then . else .spe
 """
 
 RUNS = """\
-ended() { jq -r 'select(.status.phase == "Succeeded") | .metadata.uid' "$FILES/latest"; }
+ended() { # prints the UID of our instance when it ended in order
+  jq -r --arg uid "%(uid)s" 'select(.status.phase == "Succeeded" and any(.metadata.ownerReferences[]?; .uid == $uid))
+    | .metadata.uid' "$FILES/latest"
+}
 runs() { # [start [UID that ended before]]: a machine that always runs starts by itself
   local state uid place=%(request)s
   state=$(running)

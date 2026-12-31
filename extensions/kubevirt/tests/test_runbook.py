@@ -264,6 +264,13 @@ class Follow(unittest.TestCase):
         self.assertEqual((False, None), (self.host.silent, self.host.running("hub-1")))
         self.assertIsNotNone(self.volume("medium"))
 
+    # Proves: KUBEVIRT-21
+    def test_a_start_that_did_not_arrive(self):
+        self.host.silent = "another"
+        self.follow(self.book("create", "start"))
+        self.assertFalse(self.host.silent)
+        self.assertTrue(self.host.running("hub-1"))
+
     # Proves: PROVIDERS-42, KUBEVIRT-9
     def test_host_cluster_that_lacks_something(self):
         def find(version, kind, name):

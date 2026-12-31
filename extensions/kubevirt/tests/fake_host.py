@@ -41,6 +41,7 @@ class Host(fake_api.Api):
         # The seconds that a guest needs to end in order.
         self.shutdown = 0
         # Whether the next start is done and its answer gets lost. The guest installs and turns itself off meanwhile.
+        # With `another` it is not done, and an instance of somebody else with this name ends meanwhile.
         self.silent = False
         # Whether KubeVirt needs a moment before it starts a machine with `Always` again.
         self.late = False
@@ -181,6 +182,10 @@ class Host(fake_api.Api):
             return self.status(409, "Conflict", "VM is already running")
         if machine["spec"]["runStrategy"] == "Always":
             return self.status(409, "Conflict", "Always does not support manual start requests")
+        if self.silent == "another":
+            self.silent = False
+            self.make(VM, "VirtualMachineInstance", name, space, status={"phase": "Succeeded"}, spec={"volumes": []})
+            return self.status(503, "ServiceUnavailable")
         self.run(machine)
         if self.silent:
             self.silent = False

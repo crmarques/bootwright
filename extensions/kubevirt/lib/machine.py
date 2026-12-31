@@ -245,7 +245,7 @@ def turn_on(call, cluster, machine):
             return True
         if not found:
             # The answer to the start was lost, and the installer has turned the machine off meanwhile (KUBEVIRT-21).
-            if seen[-1] not in (None, seen[0]) and kube.field(last, "status.phase") == "Succeeded":
+            if seen[-1] not in (None, seen[0]) and kube.field(last, "status.phase") == "Succeeded" and belongs(last, machine):
                 return True
             request(cluster, machine, "start", {})
         raise wait.NotYet(waits_for(found))
