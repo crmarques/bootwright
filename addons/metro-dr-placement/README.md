@@ -152,19 +152,20 @@ there after three minutes, so nobody saw it fail by itself.
 This add-on never ran on OpenShift, with ACM or with Data Foundation. Its tests use a small
 fake of the hub, of both members and of the object stores. And it ran in a lab, on small
 clusters with the open-source parts: Ramen 4.22, Open Cluster Management 2.11, Argo CD 3.3 and
-Ceph 20. Two programs of the group wrote a number about five times a second, each into its own
+Ceph 20. The programs of the group wrote a number about five times a second, each into its own
 volume. No number was lost:
 
 | What happened | Nobody wrote for |
 | --- | --- |
-| Five planned moves | 1 to 3 minutes |
+| Planned moves | 1 to 3 minutes |
 | A member was lost, and fenced at once | 2 minutes |
+| A member lost its way to the hub and went on writing, until a person fenced it | 2 minutes |
 | A site with the active hub and a member was lost | 9 minutes |
 
-Also seen there: the return of the lost member, the end of the protection with many cuts and on
-the first day after another hub took over, [the start by
-hand](../gitlab/README.md#when-a-hub-moves-it), and [the copies that were
-gone](#the-copies-are-gone). What a restored hub did with old values is [on a page of its
+Also seen there: the return of the lost member, a new workload with a volume that came to the
+group later, the end of the protection with many cuts and on the first day after another hub
+took over, [the start by hand](../gitlab/README.md#when-a-hub-moves-it), and [the copies that
+were gone](#the-copies-are-gone). What a restored hub did with old values is [on a page of its
 own](../../knowledge_base/operations/metro-dr.md#restore-a-hub-in-two-steps).
 
 These need the products themselves:

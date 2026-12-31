@@ -165,6 +165,10 @@ group still ran, and nobody had fenced anything. So always, in this order:
   - After each fence, each end of one, and each move, wait until one more backup has ended
     before you do anything else on the hubs.
   - Restore [in two steps](#restore-a-hub-in-two-steps).
+- **A fence only stops what has a volume.** In a lab, a member lost its way to the hub and went
+  on. One second after the command of the fence, nothing could write to a volume there any more,
+  and no write was lost. But a workload of the group without a volume ran on both members, until
+  the hub reached the lost one again (seen). When two of it do harm, turn the machines off.
 - **A hub can cut itself off.** A hub on virtual machines of a member has its disks in the same
   storage. When it fences this member, it stops too, and nobody lifts the fence. So first make
   the hub on the other site active, and then fence.
