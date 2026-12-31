@@ -42,9 +42,10 @@ def prepared(call):
 
 
 def of_the_root(root, wanted):
-    """What in the root that something else placed is not as it must be, as a list of texts (ARGOCD-30)."""
+    """What in the root that something else placed is not as it must be, as a list of texts (ARGOCD-30). A controller that reads it
+    into its own types writes it without `prune: false`, and with an empty `jsonnet`. Both say the same as no field."""
     return ["it has %s as `spec.%s`, not %s" % (json.dumps(now), path, json.dumps(own))
-            for path, now, own in _fields(root["spec"], wanted["spec"], "")]
+            for path, now, own in _fields(root["spec"], wanted["spec"], "") if now or own]
 
 
 def of_the_file(name, file, wanted, only_git):

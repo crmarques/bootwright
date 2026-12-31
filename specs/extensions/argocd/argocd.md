@@ -180,7 +180,7 @@ spec:
 
   | Object | Holds |
   | --- | --- |
-  | root | `Synced` at the head of the branch, `Healthy`. That of a placed group also has the `spec` that this extension would give it; each other value is named. |
+  | root | `Synced` at the head of the branch, `Healthy`. That of a placed group also has the `spec` that this extension would give it; each other value is named. An empty field and `false` are the same as no field there. |
   | Each Application of a run | Follows the branch, has `automated`, no field of ARGOCD-25; `Synced` and `Healthy`; its last operation, when it has one, is `Succeeded`; no condition that is an error |
   | Each Application without a run (ENGINE-78) | Follows the branch, no field of ARGOCD-25; neither `ComparisonError` nor `InvalidSpecError` |
   | Each object of `objects` | The annotation `argocd.argoproj.io/tracking-id` is `<application>:<group>/<kind>:<namespace>/<name>` (without a namespace of its own: that of `destination`), and the UID is that of the comparison. Argo CD never marks a CRD: there the writer `argocd-controller` in its managed fields and `Synced` count instead. |

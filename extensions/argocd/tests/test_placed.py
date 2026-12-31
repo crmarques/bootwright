@@ -35,6 +35,9 @@ class Placed(test_group.Primary):
         limits["metadata"]["labels"] = {}
         root["metadata"].update(labels=dict(test_group.ALONE), finalizers=[applications.CASCADE])
         root["spec"]["source"].update(source)
+        # The controllers of a real hub read it into their own types, and write it like this.
+        root["spec"]["source"]["directory"]["jsonnet"] = {}
+        del root["spec"]["syncPolicy"]["automated"]["prune"]
         self.api.put(limits)
         return self.api.put(root)
 
