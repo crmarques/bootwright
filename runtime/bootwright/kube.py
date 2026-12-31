@@ -54,12 +54,20 @@ class Cluster:
     def command(self, arguments, input=None, timeout=60, quiet=True):
         """Runs the client with its own arguments, for example `["exec", "-i", ...]`, and gives what it prints.
 
-        A refusal of the API raises `Refused`, and no answer raises `Unavailable`. Its output is not in the log unless
-        `quiet` is false. Never put a secret into `arguments`.
+        A refusal of the API raises `Refused`, and no answer raises `Unavailable`, also when there is none within
+        `timeout`. Its output is not in the log unless `quiet` is false. Never put a secret into `arguments`.
         """
         # Without an own cache, the client believes for hours what an earlier cluster with this address served.
         argv = [self.client, "--kubeconfig=" + self.kubeconfig, "--cache-dir=" + os.path.join(self.call.private, "kube-cache")] + arguments
-        result = run.command(argv, input=input, timeout=timeout, check=False, quiet=quiet)
+        what = "`%s`" % " ".join(arguments[:2])
+        try:
+            result = run.command(argv, input=input, timeout=timeout, check=False, quiet=quiet)
+        except Failure as failure:
+            # A program in a pod can work for longer. Every other command only waits for the API.
+            if failure.code != "calls.time-limit" or arguments[0] in ("exec", "debug"):
+                raise
+            raise Unavailable("The API of the cluster gives no answer to %s within %d seconds." % (what, timeout),
+                              failure.detail) from None
         if result.code == 0:
             return result.out
         text = result.err.strip()
@@ -70,7 +78,6 @@ class Cluster:
             text = said.group(1) if said else "its last words can hold a secret, so they are not shown"
         reason = REASON.search(text)
         reason = reason.group(1) if reason else next((name for name, words in OWN_WORDS if words.search(text)), "")
-        what = "`%s`" % " ".join(arguments[:2])
         unproved = reason == "NotFound" and NOT_SERVED in text
         if reason and not unproved and reason not in TRANSIENT + ("Unauthorized",):
             raise Refused("The cluster refuses %s: %s" % (what, _first(text)), reason, text)

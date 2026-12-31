@@ -148,6 +148,30 @@ class Live:
         self.assertIn("so they are not shown", raised.exception.message)
         self.assertNotIn("a-secret", raised.exception.message + raised.exception.detail + self.log.getvalue())
 
+    def test_an_api_that_is_silent(self):
+        """The connection stands, and nothing comes. A program in a pod can need longer, so that is no silence."""
+        fake, silent = pathlib.Path(self.folder, "fake-client"), pathlib.Path(self.folder, "silent")
+        fake.write_text("#!/bin/sh\n[ ! -e '%s' ] || { rm '%s'; exec sleep 60; }\nexec '%s' \"$@\"\n" % (
+            silent, silent, self.call.tools[self.client]))
+        fake.chmod(0o755)
+        self.call.tools = {self.client: str(fake)}
+        cluster = kube.Cluster(self.call, self.api.kubeconfig)
+        silent.touch()
+        with self.assertRaises(kube.Unavailable) as raised:
+            cluster.command(["create", "--filename", "-"], input="{}", timeout=1)
+        self.assertEqual("The API of the cluster gives no answer to `create --filename` within 1 seconds.", raised.exception.message)
+        silent.touch()
+        with self.assertRaises(Failure) as raised:
+            cluster.command(["exec", "pod/a", "--", "tool"], timeout=1)
+        self.assertEqual("calls.time-limit", raised.exception.code)
+        with mock.patch.object(kube.Cluster.command, "__defaults__", (None, 5, True)):
+            for work in (lambda: cluster.apply([widget("a", size=1)], limit=60),
+                         lambda: cluster.delete(cluster.get("example.com/v1", "Widget", "a", "demo"), limit=60)):
+                silent.touch()
+                work()
+                self.assertFalse(silent.exists())
+        self.assertEqual({}, self.api.objects)
+
     def test_get_never_takes_an_error_for_absent(self):
         busy = ("GET", Cluster.status(503, "ServiceUnavailable"))
         self.api.broken = [busy] * 2

@@ -181,8 +181,9 @@ A program has the function `program(call)`, and can have `read(call)` and
   stand for it. The label is never in Git. So the engine takes it away when it takes the
   object over, and from then on only the UID of the record proves the object.
 - **ADDONS-33** An answer that a kind is not known yet, that a webhook does not answer,
-  or that the server is busy MUST be tried again until the time limit. Any other refusal
-  ends the step (`addons.refused`) with the object and the words of the server.
+  or that the server is busy, and no answer at all, MUST be tried again until the time
+  limit. Any other refusal ends the step (`addons.refused`) with the object and the words
+  of the server.
 - **ADDONS-34** Before the first write of a step, its record MUST name each object of
   it: API version, kind, namespace, name, and whether it is an `existing` one. The UID
   of each follows right after its write.
