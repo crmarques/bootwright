@@ -204,6 +204,9 @@ func (w *world) keeper() addon.Keeper {
 		},
 		Program: func(_ context.Context, p addon.Program) (*call.Result, error) {
 			result := &call.Result{Answer: w.answer}
+			if w.answer == "partial" {
+				result.Reason = fail.New("build.failed", "It is not ready.")
+			}
 			return result, act(func() {
 				w.calls = append(w.calls, p.Operation)
 				if p.Operation == "program" {

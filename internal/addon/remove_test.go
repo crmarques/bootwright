@@ -211,6 +211,11 @@ func TestRead(t *testing.T) {
 	expect("absent") // before the first try
 	w.mustApply()
 	expect("partial", "the program of the step `check` finds nothing")
+	w.answer = "partial"
+	expect("partial", "the step `check`: It is not ready.")
+	if result, _ := w.run().Read(t.Context(), w.keeper()); strings.HasSuffix(result.Reason.Message, "..") {
+		t.Errorf("the sentence ends twice: %q", result.Reason.Message)
+	}
 	w.answer = "present"
 	expect("present")
 	steps := w.record.Steps

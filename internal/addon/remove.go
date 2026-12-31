@@ -129,7 +129,7 @@ func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {
 			case "absent":
 				missing = append(missing, "the program of the step `"+s.Name+"` finds nothing")
 			case "partial":
-				left, missing = true, append(missing, "the step `"+s.Name+"`: "+result.Reason.Message)
+				left, missing = true, append(missing, "the step `"+s.Name+"`: "+strings.TrimSuffix(result.Reason.Message, "."))
 			default:
 				return result, nil
 			}
