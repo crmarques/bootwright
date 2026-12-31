@@ -254,6 +254,11 @@ class Proof(Case):
             self.missing(change, text)
         west.put(thing(ARGO, "Application", "of-others", SPACE, spec={"project": "x"}))
 
+    def test_another_group_ends_in_the_same_namespace(self):
+        for name in NAMES:
+            self.world.hub.put(thing(WORK, "ManifestWork", "orders-shop-vrg-mw", name, metadata={"deletionTimestamp": "2026-12-24T00:00:00Z"}))
+        self.assertEqual("present", self.read().name)
+
     def test_the_object_stores(self):
         """The hub calls the group protected in each of these cases."""
         for name in NAMES:

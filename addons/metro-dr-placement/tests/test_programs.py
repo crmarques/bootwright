@@ -188,6 +188,9 @@ class Protect(Case):
         for name, told in (("east", "present"), ("west", "partial")):  # the lost one is not asked for
             self.world.hub.find(world.JOINED, "ManagedCluster", name)["status"]["conditions"][1].update(status="Unknown")
             self.assertEqual(told, self.read(lost=("east",)).name)
+        self.world.hub.find(world.JOINED, "ManagedCluster", "west")["status"]["conditions"][1].update(status="True")
+        self.world.stores["west"].keys.remove("shop/production/v1.PersistentVolume/pvc-of-data")
+        self.assertIn("the object store of `west` has no copy of the volume `data`", self.read(lost=("east",)).reason)
 
     def test_a_member_is_lost_with_the_hub(self):
         """Without the lost one, only a person says where the group is, also when the living one is sure."""
@@ -464,10 +467,16 @@ class Remove(Case):
             self.world.sets()
             self.world.still = True
 
+        def behind():
+            """The application for the old member is gone, and its work is not."""
+            [work] = self.world.works()
+            self.world.hub.put(dict(work, metadata=dict(work["metadata"], namespace="west")))
+
         for change, text, more in ((moves, "The hub works on the group `production`: Relocating, RunningFinalSync. Wait until it is done, and delete nothing.", {}),
                                    (asked, "The hub works on the group `production`: Deployed, Completed. Wait", {}),
                                    (forgot, "The hub works on the group `production`: WaitForUser, Paused.", {}),
                                    (twice, "The hub still has the group `production` on two members.", {}),
+                                   (behind, "The hub still has the group `production` on two members. Wait", {}),
                                    (lambda: None, "`west` is lost. The protection of `production` can only end when both members answer", {"lost": ("west",)}),
                                    (lambda: setattr(self.world.apis["west"], "silent", True), "gives no answer", {"limit": 60}),
                                    (lambda: setattr(self.world.apis["east"], "silent", True), "gives no answer", {"limit": 60}),
