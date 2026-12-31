@@ -40,6 +40,8 @@ class Host(fake_api.Api):
         self.unschedulable, self.disk_phase = "", "Succeeded"
         # The seconds that a guest needs to end in order.
         self.shutdown = 0
+        # Whether the next start is done and its answer gets lost. The guest installs and turns itself off meanwhile.
+        self.silent = False
         # Whether KubeVirt needs a moment before it starts a machine with `Always` again.
         self.late = False
         # The claims that the pod of somebody else holds, for example for a backup.
@@ -171,7 +173,7 @@ class Host(fake_api.Api):
 
     def running(self, name, space=SPACE):
         found = self.find(VM, "VirtualMachineInstance", name, space)
-        return found if found and found["status"]["phase"] != "Succeeded" else None
+        return found if found and found["status"]["phase"] not in ("Succeeded", "Failed") else None
 
     def start(self, name, space):
         machine = self.find(VM, "VirtualMachine", name, space)
@@ -180,6 +182,10 @@ class Host(fake_api.Api):
         if machine["spec"]["runStrategy"] == "Always":
             return self.status(409, "Conflict", "Always does not support manual start requests")
         self.run(machine)
+        if self.silent:
+            self.silent = False
+            self.shuts_down(self.running(name, space))
+            return self.status(503, "ServiceUnavailable")
         return {}
 
     def run(self, machine):

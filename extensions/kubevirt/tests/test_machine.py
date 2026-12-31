@@ -355,6 +355,20 @@ class Machine(unittest.TestCase):
         self.do("remove")
         self.assertEqual("absent", self.do("read").name)
 
+    # Proves: KUBEVIRT-21
+    def test_a_start_without_an_answer(self):
+        self.do("create")
+        self.host.silent = True
+        self.start()
+        self.assertEqual((False, None), (self.host.silent, self.host.running("hub-1")))
+        self.assertEqual(("off", "ours"), tuple(self.do("read").outputs[name] for name in ("power", "medium")))
+        # The instance that ended before this call is not the one that it starts.
+        self.do("power", state="on")
+        self.assertTrue(self.host.running("hub-1"))
+        self.host.running("hub-1")["status"]["phase"] = "Failed"
+        self.do("power", state="on")
+        self.assertEqual("Running", self.host.running("hub-1")["status"]["phase"])
+
     # Proves: KUBEVIRT-15
     def test_somebody_else_holds_the_medium(self):
         self.do("create")

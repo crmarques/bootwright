@@ -185,10 +185,17 @@ def renew_disk(call, cluster, machine):
         wait_for_disk(call, cluster)
 
 
+def latest(cluster, machine):
+    """Its instance, also one that ended. KubeVirt keeps that until the next start."""
+    return cluster.get(VM, "VirtualMachineInstance", machine["metadata"]["name"], machine["metadata"]["namespace"])
+
+
 def instance(cluster, machine):
-    """The running instance of a machine, or `None`. One that ended stays there as an object for a while."""
-    found = cluster.get(VM, "VirtualMachineInstance", machine["metadata"]["name"],
-                        machine["metadata"]["namespace"])
+    """The running instance of a machine, or `None`."""
+    return runs(latest(cluster, machine), machine)
+
+
+def runs(found, machine):
     if not found or kube.field(found, "status.phase") in ENDED:
         return None
     if not belongs(found, machine):
@@ -202,8 +209,8 @@ def belongs(instance, machine):
 
 
 def forget_instance(cluster, machine):
-    """KubeVirt keeps an instance that ended until the next start, and its pod holds the claims of all volumes."""
-    found = cluster.get(VM, "VirtualMachineInstance", machine["metadata"]["name"], machine["metadata"]["namespace"])
+    """The pod of an instance that ended holds the claims of all volumes."""
+    found = latest(cluster, machine)
     if kube.field(found, "status.phase") in ENDED and belongs(found, machine):
         cluster.delete(found, limit=GONE)
 
@@ -228,11 +235,18 @@ def request(cluster, machine, verb, options):
 
 
 def turn_on(call, cluster, machine):
+    seen = []
+
     def look():
-        found = instance(cluster, machine)
+        last = latest(cluster, machine)
+        found = runs(last, machine)
+        seen.append(kube.field(last, "metadata.uid"))
         if kube.field(found, "status.phase") == "Running":
             return True
         if not found:
+            # The answer to the start was lost, and the installer has turned the machine off meanwhile (KUBEVIRT-21).
+            if seen[-1] not in (None, seen[0]) and kube.field(last, "status.phase") == "Succeeded":
+                return True
             request(cluster, machine, "start", {})
         raise wait.NotYet(waits_for(found))
 

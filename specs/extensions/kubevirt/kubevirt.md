@@ -111,6 +111,9 @@ to move a running machine to another node.
 - **KUBEVIRT-19** Before a further start from a medium, `start` MUST replace the root
   disk of a machine that was started before, and set the run strategy back to `Manual`.
   Else the firmware starts the half written system of the earlier try.
+- **KUBEVIRT-21** When the answer to its request is lost, `start` MUST NOT start the
+  machine a second time. A new instance that ended in order then counts as started. Else
+  the new system would run with the medium still in. One that failed is started again.
 - **KUBEVIRT-15** While the machine runs, `eject` MUST take the CD-ROM out of the
   definition of the machine, and make the running instance the owner of the volume. So
   the host cluster deletes it when this instance ends. It never deletes the volume of a

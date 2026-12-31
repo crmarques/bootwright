@@ -257,6 +257,13 @@ class Follow(unittest.TestCase):
         book.blocks, book.values["HUB_1_STARTED"] = book.blocks[1:], "2026-12-24T08:00:00Z"
         self.stops(book, "Start the virtual machine", "The installer was started before (2026-12-24T08:00:00Z)")
 
+    # Proves: KUBEVIRT-21
+    def test_a_start_without_an_answer(self):
+        self.host.silent = True
+        self.follow(self.book("create", "start"))
+        self.assertEqual((False, None), (self.host.silent, self.host.running("hub-1")))
+        self.assertIsNotNone(self.volume("medium"))
+
     # Proves: PROVIDERS-42, KUBEVIRT-9
     def test_host_cluster_that_lacks_something(self):
         def find(version, kind, name):

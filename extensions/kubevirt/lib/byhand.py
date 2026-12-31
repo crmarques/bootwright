@@ -21,8 +21,8 @@ ours() {
 }
 running() { # prints the phase of the instance, or nothing when the machine is off and stays off
   local good
-  kube get virtualmachineinstances "%(name)s" --ignore-not-found --output json |
-    jq 'select(.status.phase | IN("Succeeded", "Failed") | not)' > "$FILES/instance"
+  kube get virtualmachineinstances "%(name)s" --ignore-not-found --output json > "$FILES/latest"
+  jq 'select(.status.phase | IN("Succeeded", "Failed") | not)' "$FILES/latest" > "$FILES/instance"
   good=$(jq --arg uid "%(uid)s" 'any(.metadata.ownerReferences[]?; .uid == $uid)' \\
     "$FILES/instance")
   [ "$good" != false ] || stop 'The instance that runs belongs to another virtual machine.'
@@ -216,11 +216,17 @@ if any(.spec.template.spec.volumes[]; .dataVolume.name == "%s") then . else .spe
 """
 
 RUNS = """\
-runs() { # [start]: a machine that always runs starts by itself
-  local state place=%(request)s
+ended() { jq -r 'select(.status.phase == "Succeeded") | .metadata.uid' "$FILES/latest"; }
+runs() { # [start [UID that ended before]]: a machine that always runs starts by itself
+  local state uid place=%(request)s
   state=$(running)
   [ "$state" != Running ] || return 0
-  [ -n "$state" ] || [ "${1-}" != start ] || kube replace --raw "$place/%(name)s/start" --filename "$FILES/options.json"
+  if [ -z "$state" ] && [ "${1-}" = start ]; then
+    uid=$(ended)
+    # The answer to the start was lost, and the installer has turned the machine off meanwhile.
+    [ -z "$uid" ] || [ "$uid" = "${2-}" ] || return 0
+    kube replace --raw "$place/%(name)s/start" --filename "$FILES/options.json"
+  fi
   echo "The machine is ${state:-off}."
   jq -r '.status.conditions[]? | select(.status != "True") | .message // empty' "$FILES/instance"
   return 1
@@ -229,6 +235,7 @@ runs() { # [start]: a machine that always runs starts by itself
 START = """\
 ours
 state=$(running)
+before=$(ended)
 if [ -z "$state" ]; then
   # A machine that is off after its start has ended its installer, or nobody knows what it did.
   unstarted %(prefix)s_STARTED
@@ -239,7 +246,7 @@ if [ -z "$state" ]; then
 else
   once %(prefix)s_STARTED stop 'The machine runs, and this block did not start it.'
 fi
-retry 300 runs start
+retry 300 runs start "$before"
 """
 
 EJECT = """\
