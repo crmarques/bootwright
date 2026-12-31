@@ -24,8 +24,15 @@
 - A `cnv-bridge` attachment has no controller. A wrong bridge name shows only when a
   machine starts. With the annotation `k8s.v1.cni.cncf.io/resourceName:
   bridge.network.kubevirt.io/<bridge>`, the machine asks for this resource, and only a
-  node with the bridge offers it. So `status.allocatable` of a node should list its
-  bridges. That follows from the documents, and nobody looked at a real node yet.
+  node with the bridge offers it. `status.allocatable` of a node lists its bridges
+  (seen with the network add-ons 0.102.0 on plain Kubernetes). Without the bridge, the
+  machine stays `Pending`: `Insufficient bridge.network.kubevirt.io/<bridge>`.
+- **A machine that waits for its network without a reason:** its instance says only
+  `GuestNotRunning`. Look at the events of its pod. `namespace isolation enabled,
+  annotation violates permission` means that the attachment is in another namespace.
+  OpenShift [sets Multus so](https://github.com/openshift/cluster-network-operator/blob/release-4.22/bindata/network/multus/multus.yaml).
+  Only the own namespace, `default` and some of OpenShift itself are allowed (seen with
+  these settings on plain Kubernetes).
 
 ## The policy of the nodes
 

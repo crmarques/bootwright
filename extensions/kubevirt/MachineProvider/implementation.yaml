@@ -100,7 +100,7 @@ spec:
               type: string
               description: >-
                 Only for a `NetworkAttachmentDefinition`. Default: the namespace of the
-                virtual machines.
+                virtual machines. OpenShift allows only this one and `default`.
 
           if:
             required:

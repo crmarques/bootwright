@@ -68,10 +68,12 @@ them first.
 
 ## Not proved yet
 
-This package never ran on a cluster. Only a fake API and a render have shown it.
+No OpenShift has seen this package. Its content was applied by hand to Kubernetes 1.35
+with KubeVirt 1.8.4 and the network add-ons 0.102.0, the versions of OpenShift
+Virtualization 4.22. There the program `check-bridges.py` found the bridge of each node
+and named one that was missing. Machines on two nodes reached each other through
+`cnv-bridge`, and a machine on a bridge that no node has stayed `Pending` with the name of
+this bridge. With the check, a second IP address of a machine worked, and nothing passed
+from another MAC address. With `macSpoofCheck: false`, another MAC address passed.
 
-- The documents of the vendor say that the annotation `resourceName` keeps a machine on
-  nodes with the bridge. That a node shows this resource in `status.allocatable` follows
-  from it, but nobody looked at a real node. When the step `offered` finds no bridge at
-  all, compare with the command above.
-- `cnv-bridge` with `macspoofchk`, and a virtual IP address with and without it
+Open: the steps with the engine of a real OpenShift, and bridges that its install made.
