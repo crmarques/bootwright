@@ -119,8 +119,9 @@ Bootwright never moves a workload and never fences. A person does both on the hu
   they are, with their volumes. It MUST fail before it changes anything (`addons.not-ready`)
   while a member is lost, while the hub works on the group, or while an application of the
   group still has the finalizer of METRO-DR-10. The hub lets go of the root first, then the
-  protection goes, and then what places the group. Each volume keeps the policy `Retain`. When
-  it is cut, `destroy` goes on, and `apply` protects the group again.
+  protection goes, also what the hub left on the member without the group, and then what places
+  the group. Each volume keeps the policy `Retain`. When it is cut, `destroy` goes on, and
+  `apply` protects the group again.
 - **METRO-DR-9** The removal of `metro-dr-pair` MUST fail before it changes anything
   (`addons.not-ready`) while a workload is protected by the pair, or while `clusterFence` of a
   member has any value, also the one for a fence that was lifted. With a value there, the

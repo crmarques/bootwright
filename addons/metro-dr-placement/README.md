@@ -130,15 +130,17 @@ run the command that it prints, with only the binding. Or take the commit of ste
 
 ## Owner mark and removal
 
-The mark is the label `bootwright.io/owner` on the four objects. What the hub makes from them
-has none: its application, the `ManifestWork` objects, the `VolumeReplicationGroup` on each
-member, and the root.
+The mark is the label `bootwright.io/owner` on the four objects. The record does not name what
+the hub makes from them: its application, the `ManifestWork` objects, the
+`VolumeReplicationGroup` on each member, the root and its project. When the group leaves a
+member, the project stays there.
 
 `destroy` leaves every workload running where it is, with its volumes. It fails, and changes
 nothing, while the hub moves the group, while a member is lost, or while an application of the
 group still has the finalizer. Then the hub lets go of the root, the protection ends, and the
-objects go. The volumes keep the policy `Retain`. When all members of the group go in the same
-command, nothing of this runs. A member that others run (`managed: false`) never goes.
+objects go, with that project on the other member. The volumes keep the policy `Retain`. When
+all members of the group go in the same command, nothing of this runs. A member that others run
+(`managed: false`) never goes.
 
 **On the first day after another hub took over**, `destroy` waits, and then fails: for this day,
 the members keep what the lost hub brought, also the protection. The group runs on. Run it

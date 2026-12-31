@@ -498,6 +498,15 @@ class Remove(Case):
         self.end()
         self.ended()
 
+    def test_the_other_member_had_the_group_before(self):
+        """The hub left the project of the root there, with the mark that it had on the hub at that time. For the engine of this member it
+        would be that of somebody else, when the group comes back without the hub."""
+        west, project = self.world.apis["west"], {"name": "root-production", "namespace": SPACE, "labels": {kube.OWNER: "the-run-that-places"}}
+        west.put(dict(self.world.part("AppProject"), metadata=project))
+        self.end()
+        self.ended()
+        self.assertEqual([], west.all(ARGO, "AppProject"))
+
     def test_a_cut_while_the_core_deletes_the_objects(self):
         for number in range(len(world.CHART) + 1):
             with self.subTest(number):

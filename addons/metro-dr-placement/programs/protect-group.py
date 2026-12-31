@@ -141,9 +141,12 @@ class End:
             hub.gone(dict(group.control, apiVersion=RAMEN, kind="DRPlacementControl"), dependents="Background")
         if group.works or any(one.guard for one in group.members):
             raise wait.NotYet("the operator still takes the protection away")
-        # The root is Bootwright's from now on, so the engine of this member goes on with it.
+        # The root is Bootwright's from now on, so the engine of this member goes on with it. On the other one, nothing uses the project.
         for one in group.members:
-            limits = one.root and one.client.raw(path(ARGO, "appprojects", SPACE, "root-" + group.name))
+            limits = one.client.raw(path(ARGO, "appprojects", SPACE, "root-" + group.name))
+            if limits and not one.root:
+                one.client.gone(dict(limits, apiVersion=ARGO, kind="AppProject"))
+                continue
             for kind, found in (("Application", one.root), ("AppProject", limits)):
                 labels = field(found, "metadata", "labels") or {}
                 if found and labels.get(kube.OWNER) != self.owner:

@@ -379,9 +379,8 @@ class World:
                             live = api.objects.get(api.path(one))
                             if live:
                                 api.change(live, {"metadata": {"ownerReferences": None}})
-                    else:
+                    else:  # the project stays there, and nobody takes it away
                         self.end_of_a_root(name, application["metadata"]["name"])
-                        self.delete(name, project)
                     self.hub.drop(work)
                     continue
                 for one in (application, project):
