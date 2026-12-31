@@ -170,8 +170,8 @@ type look struct {
 	ring  keyring.Ring
 	// former gives the input of an earlier commit.
 	former func(ctx context.Context, commit string) (*input.Model, error)
-	// resolved gives a run with its values and its folders in some files.
-	resolved func(files fs.FS, unit *plan.Unit) *addon.Run
+	// resolved gives a run with its values and its folders in some files. The unit is one of the model.
+	resolved func(files fs.FS, model *input.Model, unit *plan.Unit) *addon.Run
 	files    fs.FS                                // the input with the content that Write takes from the branches
 	users    map[string][]string                  // by object, the finished units that are built from it
 	given    map[string]map[string]map[string]any // by object, path and unit, the real values
@@ -180,6 +180,9 @@ type look struct {
 
 	overrides map[*input.Object][]*input.Run // by binding, the runs whose target gets a new entry
 }
+
+// run gives a run with its values and its folders. Its unit and the model are of the same input, also after place.
+func (l *look) run(u *unit) *addon.Run { return l.resolved(l.files, l.model, u.Unit) }
 
 // Look reads the units that are done, or only some of them, and compares them with the input. It changes nothing. An
 // error with the code `capture.invalid` can come with what was found, so that both are shown (CAPTURE-4, CAPTURE-5).
@@ -191,8 +194,7 @@ func Look(ctx context.Context, b *build.Builder, in Input, only []string) (*Foun
 	}
 	found := &Found{Commit: in.Commit, records: records, // and lists that are `[]` in JSON
 		Values: []Value{}, Branches: []Branch{}, Edited: []Edited{}, Left: []Left{}, Copies: []Copy{}, NoAnswer: fail.List{}, NotChecked: []Field{}}
-	l := &look{Found: found, in: in, model: in.Model, built: b, ring: ring, former: b.Former}
-	l.resolved = func(files fs.FS, unit *plan.Unit) *addon.Run { return b.Resolved(files, in.Model, unit) }
+	l := &look{Found: found, in: in, model: in.Model, built: b, ring: ring, former: b.Former, resolved: b.Resolved}
 	if err := l.choose(only); err != nil {
 		return nil, err
 	}
@@ -374,7 +376,7 @@ func (l *look) judge(ctx context.Context) (*Found, error) {
 	err := l.place(ctx)
 	for _, u := range l.units {
 		if u.Run != nil {
-			u.gives = l.resolved(l.files, u.Unit).Kept(u.record.Outputs)
+			u.gives = l.run(u).Kept(u.record.Outputs)
 		}
 	}
 	slices.SortStableFunc(l.Left, func(a, b Left) int {

@@ -127,7 +127,7 @@ func looked(t *testing.T, before *input.Model, files fs.FS, only []string, value
 	}
 	l := &look{Found: &Found{Commit: "two", records: records}, in: Input{"two", files, model, loadExample}, model: model,
 		former:   func(context.Context, string) (*input.Model, error) { return before, nil },
-		resolved: func(files fs.FS, u *plan.Unit) *addon.Run { return resolved(files, model, u.Run) }}
+		resolved: func(files fs.FS, model *input.Model, u *plan.Unit) *addon.Run { return resolved(files, model, u.Run) }}
 	if err := l.choose(only); err != nil {
 		t.Fatal(err)
 	}

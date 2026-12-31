@@ -17,7 +17,7 @@ import (
 // fromGit compares what Git has for the values of a run with what its binding gives (CAPTURE-10). It goes before `read`,
 // which looks for the version that Git has. What comes out counts only when the run answers, or was never finished.
 func (l *look) fromGit(u *unit) (wrong fail.List) {
-	run := l.resolved(l.files, u.Unit)
+	run := l.run(u)
 	next := *u.Run
 	next.Inputs = maps.Clone(u.Run.Inputs)
 	u.held = run.Held(nil)
@@ -95,7 +95,7 @@ func (l *look) counts(u *unit) (wrong fail.List) {
 		l.fits[u.ID] = append(l.fits[u.ID], u.fits...)
 	}
 	l.compared[u.Object.ID()] = append(l.compared[u.Object.ID()], u.compared...)
-	run := l.resolved(l.files, u.Unit)
+	run := l.run(u)
 	for _, h := range u.held {
 		for _, name := range slices.Sorted(maps.Keys(h.Facts)) {
 			has, real := yamltext.Text(h.Facts[name]), run.Facts[name]
