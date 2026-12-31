@@ -578,9 +578,14 @@ func repositories(m *loader, say say) {
 	}
 }
 
+// EnginesOf gives the repository with the folder of a group for the engines of its members.
+func (m *Model) EnginesOf(group *Object) *Object {
+	return m.Object("GitRepository", m.engine(group.StandsFor()[0]).Text("spec.repositoryRef"))
+}
+
 // RootOf says what the root of a group reads: the folder of the group in the repository of its engines (ADDONS-47).
 func (m *Model) RootOf(group *Object) map[string]any {
-	repository := m.Object("GitRepository", m.engine(group.StandsFor()[0]).Text("spec.repositoryRef"))
+	repository := m.EnginesOf(group)
 	return map[string]any{"name": group.Name, "repository": m.URL(repository), "branch": repository.Text("spec.branch"), "path": "clusters/" + group.Name}
 }
 

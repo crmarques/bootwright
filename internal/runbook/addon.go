@@ -35,6 +35,10 @@ func (p *page) run(of *input.Run) *addon.Run {
 	if r.Git != nil {
 		r.Git = p.hidden(r.Git)
 	}
+	if group := of.Places(); group != nil {
+		engines := p.remote(p.Model.EnginesOf(group))
+		r.Root["repository"], r.Root["branch"] = engines.URL, engines.Branch
+	}
 	return r
 }
 
@@ -166,7 +170,7 @@ func (p *page) k8s(run *addon.Run, s *definition.Step) {
 // cluster, with variables. It says whether the step is a chart.
 func (p *page) folders(one *step, run *addon.Run, s *definition.Step, to string) (isChart bool, err error) {
 	marked := *run
-	marked.Values, marked.Facts = mark(run.Values).(in), mark(run.Facts).(in)
+	marked.Values, marked.Facts, marked.Root = mark(run.Values).(in), mark(run.Facts).(in), mark(run.Root).(in)
 	files, err := marked.Files(s, func(from definition.PlacedSecret) (map[string][]byte, error) {
 		parts := map[string][]byte{}
 		for name, value := range p.hand.Secret(from) {
