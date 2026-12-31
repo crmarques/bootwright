@@ -164,6 +164,8 @@ Nobody has followed the whole order yet.
        -p '{"spec":{"preferredCluster":"ocp-east","action":"Failover","failoverCluster":"ocp-west"}}'
    ```
 
+   When the wait takes more than a minute, wake the hub every 30 seconds from a second
+   terminal: `oc annotate drcluster ocp-east --overwrite "look=$(date +%s)"`.
 4. [Start GitLab](../../addons/gitlab/README.md#when-a-hub-moves-it) on `ocp-west` from the copy
    on the controller. It needs no Git server. The name `git.example.test` finds it there by
    itself.
@@ -178,8 +180,11 @@ Nobody has followed the whole order yet.
    and `bootwright apply`. This `apply` also builds the two lost clusters again. As long as
    site 1 is dead, that part fails, and the rest goes on.
 7. When site 1 is back, erase the old system disks of `ocp-east`. Only then [lift the
-   fence](../../addons/metro-dr-pair/README.md#end-a-fence), and run `apply` again. At
-   its end, the hub can move GitLab back.
+   fence](../../addons/metro-dr-pair/README.md#end-a-fence), and run `apply` again. Then the
+   object store of `ocp-east` is new and empty: when `bootwright capture --check` names a
+   volume without a copy, [write the copies
+   again](../../addons/metro-dr-placement/README.md#the-copies-are-gone). When it names none and
+   one more backup of the hub has ended, the hub can move GitLab back.
 
 ## Not proved
 
