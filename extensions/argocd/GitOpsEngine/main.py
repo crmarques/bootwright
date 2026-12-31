@@ -49,8 +49,10 @@ def validate(call):
 def render(call):
     # That of an application that only Git has is there already (ENGINE-78).
     ours = {one["name"] for one in call.inputs["applications"] if "path" in one}
-    return {"files": {"clusters/%s/%s.yaml" % (one.get("group", call.inputs["cluster"]["name"]), one["name"]): applications.text(one["own"])
-                      for one in comparison.prepared(call) if one["name"] in ours}}
+    files = {"clusters/%s/%s.yaml" % (one.get("group", call.inputs["cluster"]["name"]), one["name"]): applications.text(one["own"])
+             for one in comparison.prepared(call) if one["name"] in ours}
+    # A folder without an application needs a file too: Git has no empty folders, and a root cannot end without its folder.
+    return {"files": dict(files, **{"clusters/%s/README.md" % of: applications.ABOUT % (of, of) for of in applications.roots(call.inputs).values()})}
 
 
 def create(call):

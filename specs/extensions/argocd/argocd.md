@@ -126,7 +126,8 @@ spec:
   project allows only this repository, the namespace of the engine, and the kind
   `Application`. It reads only files `*.yaml` directly in this folder
   (`directory.include`). Without this, Argo CD would also apply files that ENGINE-78 does
-  not see.
+  not see. `render` MUST also give each of these folders a `README.md`: Git has no empty
+  folders, and a root whose folder is missing never gets ready.
 - **ARGOCD-12** The Secret of a read login MUST have the keys `type: git`, `url`,
   `username` and `password`, with exactly the `repoURL` of the Applications.
 - **ARGOCD-23** Every object MUST be written as ADDONS-31 and ADDONS-32 say. An

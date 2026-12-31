@@ -34,6 +34,15 @@ MARKS = {
 }
 
 
+# What the folder of a root says about itself (ARGOCD-11).
+ABOUT = """\
+# Applications of `%s`
+
+Argo CD applies each file `*.yaml` that is directly in this folder. Keep this file: Git
+has no empty folders, and without the folder Argo CD reports an error for `%s`.
+"""
+
+
 def engine_file(wanted, repository, namespace, cascade=False):
     """The final form of an Application (ARGOCD-8). With `cascade`, one of a group takes its content off a member when it goes
     with its root (ARGOCD-22)."""

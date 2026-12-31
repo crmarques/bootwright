@@ -28,6 +28,7 @@ UNIT = "GitOpsEngine/argocd on KubernetesCluster/west"
 CRD, CRDS = "CustomResourceDefinition", "apiextensions.k8s.io/v1"
 OWNER = kube.OWNER
 FILES = {}
+README = "clusters/west/README.md"
 
 EXAMPLE = """\
 apiVersion: argoproj.io/v1alpha1
@@ -219,12 +220,30 @@ class Case(unittest.TestCase):
                 if "/namespaces/%s/" % SPACE not in path}
 
 
+class Empty(Case):
+    # Proves: ARGOCD-11, ARGOCD-30
+    def test_a_cluster_without_content_of_its_own(self):
+        """Git has no empty folders. For Argo CD, a folder that is not there is an error that never ends."""
+        for path in [path for path in self.api.objects if "/namespaces/%s/" % SPACE not in path]:
+            del self.api.objects[path]
+        self.applications = []
+        files = self.do("render")["files"]
+        self.argo.repositories[self.repositories[2]["url"]] = Repository("fixture-token-engines")  # without the folder of setUp
+        self.push("engines", {name.rpartition("/")[0]: [] for name in files})
+        self.assertEqual([], self.hold())
+        self.do("activate")
+        found = self.do("read")
+        self.assertEqual("present", found.name, found.reason)
+        self.assertIn("`west`", files[README])
+
+
 class Pure(Case):
     # Proves: ARGOCD-8, ARGOCD-22, ENGINE-73, ENGINE-74
     def test_engine_file(self):
         self.applications = [{"name": "ingress-operator", "repository": "base", "path": "ingress/clusters/west/operator",
                               "selfHeal": True, "prune": False}]
-        self.assertEqual({"files": {"clusters/west/ingress-operator.yaml": EXAMPLE}}, self.do("render"))
+        files = self.do("render")["files"]
+        self.assertEqual(({"clusters/west/ingress-operator.yaml", README}, EXAMPLE), (set(files), files["clusters/west/ingress-operator.yaml"]))
         self.applications = [dict(self.applications[0], repository="apps", selfHeal=False, namespace="demo")]
         text = self.do("render")["files"]["clusters/west/ingress-operator.yaml"]
         self.assertIn("    server: https://kubernetes.default.svc\n    namespace: demo\n", text)
@@ -665,7 +684,7 @@ class Activate(Case):
             del self.api.objects[path]
         self.applications = [self.only_git(one) for one in self.applications]
         self.push_engine_files()
-        self.assertEqual({"files": {}}, self.do("render"))
+        self.assertEqual({README}, set(self.do("render")["files"]))
         self.assertEqual([], self.hold())
         self.assertEqual(({}, []), (self.platform(), self.argo.syncs))
         self.assertEqual(sorted(["storage-operator", "shop-web", "team"]),
@@ -713,7 +732,7 @@ class Activate(Case):
     def test_git_added_an_application(self):
         """One application more in Git, next to those of the runs."""
         self.add()
-        self.assertEqual({"storage-operator", "shop-web", "team"}, {name[14:-5] for name in self.do("render")["files"]})
+        self.assertEqual({"storage-operator", "shop-web", "team"}, {name[14:-5] for name in self.do("render")["files"] if name != README})
         self.api.put(thing("Namespace", "added", version="v1", namespace=None))
         self.assertEqual([("added", "Namespace added")], [(one["application"], one["object"]) for one in self.hold()])
         del self.api.objects["/api/v1/namespaces/added"]
@@ -783,7 +802,7 @@ class Activate(Case):
         self.push("apps", {"shop/clusters/west/web": self.content["shop-web"], "team": [thing("Widget", "team", {"size": 5})]})
         self.push("engines", {"clusters/west": [self.file(one) for one in everything]})
         # The root has the old commit and the old login, so the engine is not ready before both are new.
-        self.assertEqual({"files": {}}, self.do("render"))
+        self.assertEqual({README}, set(self.do("render")["files"]))
         self.argo.syncs.clear()
         self.assertEqual([], self.hold())
         self.do("activate")

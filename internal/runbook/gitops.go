@@ -200,6 +200,10 @@ func (p *page) render(o *input.Object, inputs in) (map[string]string, error) {
 	files := map[string]string{}
 	all, _ := result.Outputs["files"].(in)
 	for name, text := range all {
+		if !strings.HasSuffix(name, ".yaml") {
+			files["files/"+name] = fmt.Sprint(text)
+			continue
+		}
 		var content any
 		if err := yaml.Unmarshal([]byte(fmt.Sprint(text)), &content); err != nil {
 			return nil, err

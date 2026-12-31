@@ -61,7 +61,8 @@ class Primary(test_engine.Case):
 class Whole(Primary):
     # Proves: ARGOCD-7, ARGOCD-8, ARGOCD-11, ARGOCD-30, ARGOCD-34, ARGOCD-35, GROUPS-8, GROUPS-9
     def test_the_primary(self):
-        self.assertEqual({"clusters/pair/storage-operator.yaml", "clusters/west/shop-web.yaml", "clusters/west/team.yaml"}, set(self.do("render")["files"]))
+        self.assertEqual({"clusters/pair/storage-operator.yaml", "clusters/pair/README.md", "clusters/west/shop-web.yaml", "clusters/west/team.yaml",
+                          "clusters/west/README.md"}, set(self.do("render")["files"]))
         self.assertEqual("absent", self.do("read").name)
         self.hand_over()
         found = self.do("read")

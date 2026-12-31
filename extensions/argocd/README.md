@@ -49,8 +49,9 @@ shows that an Argo CD applied it.
 The files `clusters/<cluster>/*.yaml` of the engine repository are the source of truth,
 also for a cluster that is built again. Those of a group are in `clusters/<group>/`, for
 its own root. A name can only be in one of the two folders of a cluster. A root reads no
-other ending and no folder below. `apply` holds and compares each file before the root
-sees it. A file may differ from the one of Bootwright only in these fields:
+other ending and no folder below. The `README.md` there keeps the folder in Git when it
+has no application. `apply` holds and compares each file before the root sees it. A file
+may differ from the one of Bootwright only in these fields:
 
 - `selfHeal` and `prune` of `syncPolicy.automated`
 - `syncPolicy.retry`

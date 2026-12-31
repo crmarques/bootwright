@@ -77,6 +77,11 @@ func TestTheShippedExamples(t *testing.T) {
 					t.Errorf("%s waits, and does not say for what", name)
 				}
 			}
+			for name := range book { // the folder of an engine has a text about itself, which is no YAML
+				if folder, _ := path.Split(name); strings.Contains(folder, "/files/clusters/") && strings.HasSuffix(name, ".yaml") && !bytes.HasPrefix(book[folder+"README.md"], []byte("# Applications of `")) {
+					t.Errorf("%s has the text %q beside it", name, book[folder+"README.md"])
+				}
+			}
 			for _, p := range all {
 				p.startsOnce(t)
 			}
