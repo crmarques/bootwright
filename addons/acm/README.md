@@ -44,7 +44,7 @@ It adds no cluster to the hub, except the hub itself. The others join with the a
 | Renew | It renews its own certificates. |
 | Upgrade | Change the channels and CSVs in the folder of the cluster in Git. Then approve first the plan of ACM in `open-cluster-management`, then that of the engine in `multicluster-engine`, then that of OADP in `open-cluster-management-backup`. Upgrade the passive hub of a pair first, and the active one right after it: the vendor supports a restore only between equal versions. `oc patch installplan <name> -n <namespace> --type merge -p '{"spec":{"approved":true}}'` |
 | Backup | The add-ons `acm-backup-storage` and `acm-backup-schedule` |
-| Restore | The vendor's restore of a hub. Without a backup: the same content from Git, then `bootwright apply` lets each cluster join again. |
+| Restore | [The active hub is lost](../acm-backup-schedule/README.md#the-active-hub-is-lost). With a Metro-DR pair, never the vendor's restore in one step. Without a backup: the same content from Git, then `bootwright apply` lets each cluster join again. |
 
 Vendor: [Advanced Cluster
 Management](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/).

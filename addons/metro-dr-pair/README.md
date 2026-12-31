@@ -87,7 +87,7 @@ Only when nothing of the groups runs on the member any more
    blocks the member. In `cephadm shell`, `ceph osd blocklist ls` shows no address of it now.
 3. `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":null}}'`
 4. Restart **each** node that was fenced, one after the other. A node that was blocked while it
-   had a volume open never gets this volume back by itself:
+   had a volume open never gets this volume back by itself. This `oc` is for the member:
 
    ```sh
    oc adm drain <node> --ignore-daemonsets --delete-emptydir-data --timeout=10m

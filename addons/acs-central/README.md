@@ -34,7 +34,8 @@ restoring](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_sec
 A person restores it. The order counts:
 
 1. Do steps 1 to 7 of [The active hub is
-   lost](../acm-backup-schedule/README.md#the-active-hub-is-lost). The lost hub is off then,
+   lost](../acm-backup-schedule/README.md#the-active-hub-is-lost), **unless somebody has done
+   them already**: a second restore can bring old fences back. The lost hub is off then,
    and the root of the group is on the other one. There, Argo CD builds the central part, and
    its operator takes the copy of the authority.
 

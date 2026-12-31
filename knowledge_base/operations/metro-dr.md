@@ -25,7 +25,7 @@ group still ran, and nobody had fenced anything. So always, in this order:
    storage](#block-a-member-at-the-storage). Without contact, it can still run and write.
 2. The backup comes back **without the members**. Then a person takes the fence away from all.
 3. Only now the members join. **From then on, nobody restores anything else**: with the
-   resources, the old fence and the old place come back once more, and the hub obeys at once.
+   resources, the old fence and the old place come back once more, and the hub obeys them again.
 
 [Restore a hub in two steps](#restore-a-hub-in-two-steps) has the commands.
 
@@ -138,8 +138,7 @@ group still ran, and nobody had fenced anything. So always, in this order:
   back, both stop, one after the other
   ([repair](../../addons/acm-backup-schedule/README.md#two-hubs-made-backups)).
 - A `Restore` does not start while a `BackupSchedule` works on the same hub. It ends at once
-  as `FinishedWithErrors`, also when it had already begun (seen). A new one starts when the
-  schedule is `Paused`.
+  as `FinishedWithErrors` (seen). A new one starts when the schedule is `Paused`.
 - The restore of the passive hub also brings Secrets. Before it, make sure that it
   cannot manage the clusters or write a second backup.
 - "Enabled" does not say that a backup is new. Look at the time of the last good one.
@@ -193,7 +192,7 @@ lost.
 | | Do | Why now |
 | --- | --- | --- |
 | 1 | **Turn the machines of site 1 off** through their hardware controllers, or [block them at the storage](#block-a-member-at-the-storage). Do it before any hub gets a member, also when the site looks dead. | A site that is only cut off from you can still write. The fence of the product needs a hub that works. |
-| 2 | Make the hub on site 2 the active one, [in two steps](#restore-a-hub-in-two-steps). | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
+| 2 | Make the hub on site 2 the active one, [in two steps](#restore-a-hub-in-two-steps). When it is the active one already, go to step 3. | Only a hub can move workloads. What changed on the lost hub after the last backup is gone: compare its content with Git. |
 | | Wait until this hub reports the member that is left as available, and join it [by hand](../../addons/acm-member/README.md#join-again-by-hand) when it stays `Pending Import`. Then see that it knows [where each group is](#where-a-group-is), **within one day**. | After a day, the member throws away what the old hub brought, also a group that runs there. |
 | 3 | Only now, and from the hub that step 2 made active, fence the lost member with the product: `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":"Fenced"}}'`. **Wait until its `status.phase` is `Fenced`**. When that takes more than a minute, wake the hub every 30 seconds: `oc annotate drcluster <member> --overwrite "look=$(date +%s)"`. When `spec.cidrs` there is empty, first [write the addresses](#block-a-member-at-the-storage) into it. | Else two members could write one volume, and an earlier fail-over waits for minutes. A hub that runs on the lost member would cut itself off. |
 | 4 | Fail each group over that ran on the lost member: `oc patch drplacementcontrol <group> -n openshift-gitops --type merge -p '{"spec":{"preferredCluster":"<lost member>","action":"Failover","failoverCluster":"<member that is left>"}}'`. Without `preferredCluster`, the product ignores it (seen). Begin with the group that has the Git server, and [start this one by hand](../../addons/gitlab/README.md#when-a-hub-moves-it). | The engine there cannot read Git before the Git server runs. Then the other workloads follow by themselves. |
@@ -209,8 +208,8 @@ its machines stay off until then. For what was not forgotten:
   the old hub believes that it is the active one. Clean it or build it again, then make it
   the passive hub.
 - As soon as a lost member answers, **join it to the new hub [by
-  hand](../../addons/acm-member/README.md#join-again-by-hand)**. It still asks the lost hub, and
-  the new one cannot reach it (seen).
+  hand](../../addons/acm-member/README.md#join-again-by-hand)**. It still asks the lost hub. In
+  the lab, nothing else brought it to the new one.
 - **Delete nothing of a protected group on the lost member**: no root, no application, no
   content, no volume claim. The operators there must first know that it is the second one. Wait
   until the hub reaches it again, and `oc get volumereplicationgroups -A -o wide` there says
@@ -226,9 +225,9 @@ its machines stay off until then. For what was not forgotten:
   machines were only turned off, [block them](#block-a-member-at-the-storage) before they start.
 - Only when no pod of these workloads is left there, [end the
   fence](../../addons/metro-dr-pair/README.md#end-a-fence), to its last step: **each node of the
-  member restarts**. Do not wait for the volume claims and the root: behind the fence, they
-  cannot go (seen). When `PeerReady` is true again and one more backup has ended, workloads can
-  move back.
+  member restarts**. For a pod that stays `Terminating`, restart its node first. Do not wait for
+  the volume claims and the root: behind the fence, they cannot go (seen). When `PeerReady` is
+  true again and one more backup has ended, workloads can move back.
 
 ## Block a member at the storage
 
@@ -244,8 +243,8 @@ ceph osd blocklist ls
 
 The number is five years in seconds. Without it, the block ends after an hour. The list must
 show each address. `ceph osd blocklist range rm <address>/32` takes a block away. **So does the
-product**: `Unfenced` at the `DRCluster` lifts the block of each address in its `spec.cidrs`,
-also yours.
+product**: `Unfenced` at the `DRCluster` lifts the block of each address in its `spec.cidrs`.
+Yours looks the same in the list, so expect that it goes too (never tried).
 
 When the hub shall fence a member and its `spec.cidrs` is empty, write all of them at once:
 
@@ -265,7 +264,9 @@ a group twice. Every `oc` here is for the hub that takes over.
    storage](#block-a-member-at-the-storage)**, also when you think that only the hub is lost.
    Then do steps 2 and 3 of the other page: no old `Restore` is left, and the backups are whole.
    When you have to write names in place of `latest`, take those of one set below.
-2. Bring back everything but the members:
+2. **`oc get managedclusters` must not show a member of the pair.** When it shows one, somebody has
+   done these steps already: apply nothing here, and go on with step 5. Else bring back
+   everything but the members:
 
    ```sh
    oc apply -f - <<'EOF'
@@ -323,7 +324,8 @@ a group twice. Every `oc` here is for the hub that takes over.
 
    You must see the names of both members with **nothing behind the `=`**, and then
    `members created`. When a fence is left, when a member is missing, or when the hub gives no
-   answer, it says `STOP`, and no member joins.
+   answer, it says `STOP`, and no member joins. When a name is missing also after step 3, the
+   backup was not whole: delete `takeover`, and do step 2 with the names of an older set.
 
    Wait until `members` is `Finished` too. After `FinishedWithErrors`, correct the cause, delete
    **only `members`**, and do this step again. When its message names a `BackupSchedule` that is
@@ -361,8 +363,9 @@ a group twice. Every `oc` here is for the hub that takes over.
    ```
 
 These blocks ran as they stand here, with the backup operator of ACM in public builds of 2.16
-and 2.17, and with an old `Fenced`, an old `Unfenced` and an old place in the backup. No member
-joined before both fences were gone: not with one left, and not while the hub gave no answer.
+and 2.17, and with an old `Fenced`, an old `Unfenced` and an old place in the backup. No
+`ManagedCluster` came back before both fences were gone: not with one left, and not while the
+hub gave no answer. The members themselves and the DR operator were not in this lab.
 
 ## Where a group is
 
@@ -384,7 +387,8 @@ stops, and it can lose volumes that were made after its first protection.
 
    | They say | The group is |
    | --- | --- |
-   | One member is lost. The other one has no pod of it, and says `secondary` or has no such object. | on the lost one, so it is down. **Here a fence is right**: go to step 3 of [One site is lost](#one-site-is-lost). |
+   | One member is lost. The other one says `secondary` and has no pod of it. | on the lost one. It is down, or it still runs where you cannot see it. **Here a fence is right**: go to step 3 of [One site is lost](#one-site-is-lost). |
+   | Both members are lost. | not known. Fence neither. When one answers, begin here again. When both were built again, [the group begins empty](../../addons/metro-dr-placement/README.md#without-bootwright). |
    | `primary` on one | there. The next word, if any, is the last move. |
    | anything else | [below](#when-the-members-do-not-say-it) |
 
@@ -420,8 +424,9 @@ stops, and it can lose volumes that were made after its first protection.
      -p '{"spec":{<fields>}}'
    ```
 
-4. Name the hub and the member in `primaryRef` of their groups, then run `bootwright capture`
-   and `bootwright apply`. It ends well only when the protection is whole again.
+4. After a restore, first finish its steps 6 and 7: before that, this `apply` waits in vain. Then
+   name the hub and the member in `primaryRef` of their groups, and run `bootwright capture` and
+   `bootwright apply`. It ends well only when the protection is whole again.
 
 ### When the members do not say it
 
@@ -431,7 +436,7 @@ stops, and it can lose volumes that were made after its first protection.
 | `primary` on both | A lost member came back, and heard of no hub since. | The fence of the old one stays. The right one is where the group was moved to, most of the time with `Failover`. Look which one has the newer data. Then step 3 for this one: the hub makes the other one the second (seen). |
 | `secondary` on both | The hub was lost in the middle of a move. The group runs nowhere. The volumes are in Ceph, and their records in the object stores. | Ask the vendor. The product lets only a `Failover` through, and asks for a fence of the other member, with all that runs there (read, never tried). |
 | nothing, and both have volume claims | It was moved by hand before, and an old copy is left. | Find the one with the newer data. **Both can be the same image in Ceph**: give the volumes of the old copy the policy `Retain`, and only then delete its claims. Then run `bootwright apply`. |
-| nothing, and no claim is left | The day is over, or the group was deleted. | **Never set `preferredCluster` alone**: when an object store has no record of the group, the hub starts it with empty volumes (seen). See that both stores have the [records](../../addons/metro-dr-placement/README.md#the-copies-are-gone), then ask the vendor. |
+| nothing, and no claim is left. The other member says the same, or is lost. | The day is over, or the group was deleted. | **Never set `preferredCluster` alone, and ask for no fail-over**: when an object store has no record of the group, the hub starts it with empty volumes (seen). See that both stores have the [records](../../addons/metro-dr-placement/README.md#the-copies-are-gone), then ask the vendor. |
 
 ## Drills
 
