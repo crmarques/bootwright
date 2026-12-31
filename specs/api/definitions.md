@@ -125,7 +125,7 @@ A key of several fields is written `[role=worker,across=host]`.
   loads every shipped definition.
 - **DEFINITIONS-2** Every object in the `properties` of a schema MUST say
   `additionalProperties`, or be marked `x-config`. `true` is only for a document in a
-  format of others.
+  format of others. Every list MUST say `items`.
 - **DEFINITIONS-3** Every field that holds the name of an object or entry MUST carry
   `x-ref` or `x-ref-entry`. The exceptions are the inputs of an `AddonBinding` whose
   kind the add-on declares ([bindings](../gitops/bindings.md)).

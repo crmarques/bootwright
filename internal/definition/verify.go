@@ -172,6 +172,9 @@ func (l *loader) schema(s, base *Schema, in scope) {
 	if s.Type == "object" && base == nil && !s.says && !s.Config {
 		l.wrong(s.at, "an object must say `additionalProperties` (DEFINITIONS-2)")
 	}
+	if s.Type == "array" && base == nil && s.Items == nil {
+		l.wrong(s.at, "a list must say `items` (DEFINITIONS-2)")
+	}
 	if base != nil && len(base.Properties) > 0 {
 		for _, name := range slices.Concat(s.Required, s.Names, slices.Sorted(maps.Keys(s.DependentRequired))) {
 			if _, ok := s.Properties[name]; base.find(name) == nil && !(ok && s.Type != "") {

@@ -181,6 +181,7 @@ func TestWrongDefinitions(t *testing.T) {
 		{shelf, "default: true", "default: 1", "the `default` does not fit: this must be `true` or `false`"},
 		{shelf, "common.yaml#/$defs/Contact", "common.yaml#/$defs/Person", "`$ref: common.yaml#/$defs/Person` leads nowhere"},
 		{shelf, "additionalProperties: true", "", "an object must say `additionalProperties`"},
+		{shelf, "type: boolean\n        description: Whether", "type: array\n        description: Whether", "a list must say `items`"},
 		{shelf, "description: Its place.", "", "the field `siteRef` has no `description`"},
 		{shelf, "Environment:sites", "Environment:places", "leads to no list with `x-key`"},
 		{shelf, "- side\n", "- corner\n", "`x-key` names `corner`"},
