@@ -128,7 +128,7 @@ to move a running machine to another node.
   instance runs, delete the machine, and wait until the machine, both volumes and both
   claims are gone (PROVIDERS-72). It also deletes volumes with our mark whose machine is
   already gone. When something stays, it fails and names the object
-  (`kubevirt.not-gone`).
+  (`kubevirt.not-gone`). It also works after an upload that broke off, and so does `eject`.
 
 ## Diagnostics
 

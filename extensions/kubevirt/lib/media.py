@@ -137,4 +137,4 @@ def take_out(call, cluster, found):
             cluster.patch(volume, [{"op": "add", "path": "/metadata/ownerReferences",
                                     "value": [reference(running)]}])
     else:
-        cluster.delete(volume)
+        cluster.delete(volume, dependents="Background")

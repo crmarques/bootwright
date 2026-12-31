@@ -142,8 +142,9 @@ def remove(call):
 
 
 def delete(call, cluster, found):
+    """Never in the foreground: the pod of an upload that broke off and its second volume would then wait for each other."""
     try:
-        cluster.delete(found, limit=machine.GONE)
+        cluster.delete(found, limit=machine.GONE, dependents="Background")
     except Failure as error:
         if error.code != "calls.time-limit":
             raise

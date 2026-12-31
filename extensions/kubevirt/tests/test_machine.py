@@ -447,6 +447,19 @@ class Machine(unittest.TestCase):
         self.assertEqual("kubevirt.not-gone", caught.exception.code)
         self.assertIn("hub-1-root", caught.exception.message)
 
+    # Proves: KUBEVIRT-13, KUBEVIRT-15, KUBEVIRT-18
+    def test_an_upload_that_broke_off(self):
+        self.do("create")
+        for operation in "eject", "remove":
+            self.host.trouble.append(("POST", (307, {"Location": self.host.server.url}, b"")))
+            with self.assertRaises(Failure):
+                self.start()
+            self.assertEqual("UploadReady", self.volume("medium")["status"]["phase"])
+            with mock.patch.object(wait, "pause", lambda _: setattr(wait.time, "now", wait.time.now + 60)):
+                self.do(operation)
+            self.assertIsNone(self.volume("medium"))
+        self.assertEqual("absent", self.do("read").name)
+
     # Proves: PROVIDERS-4
     def test_what_the_provider_only_names_stays(self):
         self.host.make("v1", "Namespace", SPACE, labels={"networks": "platform", "team": "others"})

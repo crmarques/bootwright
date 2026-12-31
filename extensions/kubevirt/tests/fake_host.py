@@ -9,6 +9,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "openshift" / "tests")]
 
 import fake_api  # noqa: E402
+from bootwright import kube  # noqa: E402
 
 VM, CDI = "kubevirt.io/v1", "cdi.kubevirt.io/v1beta1"
 SPACE, CLASS, NETWORK = "virtual-clusters", "ceph-block", "machine-network"
@@ -87,6 +88,10 @@ class Host(fake_api.Api):
             *_, space, _, name, verb = path.split("/")
             return self.start(name, space) if verb == "start" else self.stop(name, space, json.loads(body))
         gone = self.objects.get(path) if method == "DELETE" else None
+        if gone and json.loads(body or b"{}").get("propagationPolicy") == "Foreground" and self.receives(gone):
+            # Seen with CDI 1.65: the pod that takes the file then waits for its own second volume, and this waits for the pod.
+            gone["metadata"]["deletionTimestamp"] = "2026-12-24T00:00:00Z"
+            return {}
         found = super()._answer(method, path, query, body, content)
         if gone and path not in self.objects:
             self.collect(gone)
@@ -125,6 +130,12 @@ class Host(fake_api.Api):
             one["status"] = {"phase": "UploadReady" if "upload" in one["spec"]["source"] else self.disk_phase}
             self.make("v1", "PersistentVolumeClaim", one["metadata"]["name"], one["metadata"]["namespace"],
                       annotations=one["metadata"]["annotations"], owner=one, status={"phase": "Bound"})
+
+    def receives(self, one):
+        """Whether this volume waits for a file, or one that belongs to this object."""
+        return kube.field(one, "status.phase") == "UploadReady" or any(
+            self.receives(other) for other in self.objects.values() if other["kind"] == "DataVolume"
+            and one["metadata"]["uid"] in [owner["uid"] for owner in other["metadata"].get("ownerReferences", [])])
 
     def disks(self, instance):
         names = [one["dataVolume"]["name"] for one in instance["spec"]["volumes"]]
