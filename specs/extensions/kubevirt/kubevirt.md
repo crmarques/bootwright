@@ -144,7 +144,8 @@ to move a running machine to another node.
   already gone. When something stays, it fails and names the object
   (`kubevirt.not-gone`). It also works after an upload that broke off, and so does `eject`.
   A machine that is gone counts as `off`, so a cluster that lost it can still be removed
-  (CLUSTERS-22).
+  (CLUSTERS-22). Not when its instance still runs: then it is `on`, and `remove` deletes
+  nothing.
 
 ## Diagnostics
 
@@ -155,7 +156,7 @@ to move a running machine to another node.
 | `kubevirt.upload-failed` | PROVIDERS-47: the medium did not arrive | Read the log. Check the upload service of CDI, its route and the free space of the storage. |
 | `kubevirt.foreign-medium` | KUBEVIRT-14 | Take the CD-ROM out of the virtual machine with the tools of KubeVirt. |
 | `kubevirt.not-running` | The machine did not run within 5 minutes after its start | Read the condition in the message: often no node has room, or a required spread cannot be met. |
-| `kubevirt.not-gone` | KUBEVIRT-13, KUBEVIRT-15, KUBEVIRT-18 | Look at the finalizers of the named object. Often a pod still uses its volume. |
+| `kubevirt.not-gone` | KUBEVIRT-13, KUBEVIRT-15, KUBEVIRT-18 | Look at the finalizers of the named object. Often a pod still uses its volume. An instance that runs without its machine stops when you delete it. |
 
 ## Kinds
 

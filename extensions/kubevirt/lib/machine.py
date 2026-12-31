@@ -195,6 +195,12 @@ def instance(cluster, machine):
     return runs(latest(cluster, machine), machine)
 
 
+def orphan(call, cluster):
+    """Whether its instance runs although the machine is gone. A deletion with `--cascade=orphan` leaves it."""
+    found = cluster.get(VM, "VirtualMachineInstance", name(call), host.namespace(call))
+    return bool(found) and kube.field(found, "status.phase") not in ENDED
+
+
 def runs(found, machine):
     if not found or kube.field(found, "status.phase") in ENDED:
         return None

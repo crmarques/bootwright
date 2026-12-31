@@ -534,6 +534,25 @@ class Machine(unittest.TestCase):
         self.do("remove")
         self.assertEqual("absent", self.do("read").name)
 
+    # Proves: KUBEVIRT-18
+    def test_an_instance_that_lost_its_machine(self):
+        """A deletion with `--cascade=orphan` leaves the guest running. Its disks would go as soon as it stops."""
+        self.do("create")
+        self.start()
+        self.host.objects = {path: one for path, one in self.host.objects.items() if one["kind"] != "VirtualMachine"}
+        before = dict(self.host.objects)
+        self.assertEqual(("partial", "on"), (lambda found: (found.name, found.outputs.get("power")))(self.do("read")))
+        with self.assertRaises(Failure) as caught:
+            self.do("remove")
+        self.assertEqual("kubevirt.not-gone", caught.exception.code)
+        self.assertIn("VirtualMachineInstance/hub-1 still runs", caught.exception.message)
+        self.assertEqual(before, self.host.objects)
+        for path in [path for path, one in before.items() if one["kind"] == "VirtualMachineInstance"]:  # a person deletes it
+            del self.host.objects[path]
+        self.assertEqual("off", self.do("read").outputs["power"])
+        self.do("remove")
+        self.assertIsNone(self.volume("root"))
+
     # Proves: KUBEVIRT-13, KUBEVIRT-15, KUBEVIRT-18
     def test_an_upload_that_broke_off(self):
         self.do("create")

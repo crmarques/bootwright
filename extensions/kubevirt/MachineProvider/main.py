@@ -44,7 +44,8 @@ def read(call):
         if others:
             return call.answer("foreign", "%s does not belong to this context." % machine.title(others[0]))
         if volumes:
-            return call.answer("partial", "The machine is gone, but not %s." % ", ".join(map(machine.title, volumes)), power="off")
+            return call.answer("partial", "The machine is gone, but not %s." % ", ".join(map(machine.title, volumes)),
+                               power="on" if machine.orphan(call, cluster) else "off")
         return call.answer("absent")
     discs = machine.cdroms(found).values()
     medium = "empty" if not discs else "ours" if set(discs) == {machine.medium(call)} else "foreign"
@@ -124,6 +125,8 @@ def remove(call):
     if found:
         machine.turn_off(call, cluster, found, {"gracePeriod": 0})
         machine.delete(call, cluster, found)
+    elif machine.orphan(call, cluster):  # its disks would go as soon as the guest stops
+        raise Failure("kubevirt.not-gone", "VirtualMachineInstance/%s still runs, and its machine is gone." % machine.name(call))
 
     def look():
         rest = machine.volumes(call, cluster)
