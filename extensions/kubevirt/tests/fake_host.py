@@ -39,6 +39,8 @@ class Host(fake_api.Api):
         self.unschedulable, self.disk_phase = "", "Succeeded"
         # The seconds that a guest needs to end in order.
         self.shutdown = 0
+        # Whether the process of a machine does not end at its signal, and the seconds until its node then kills it.
+        self.hangs, self.left = False, 0
         self.make("v1", "Node", "worker-1", labels={"kubevirt.io/schedulable": "true"},
                   status={"allocatable": {"devices.kubevirt.io/kvm": "1k"}})
         self.make("v1", "Namespace", "openshift-config-managed")
@@ -192,8 +194,19 @@ class Host(fake_api.Api):
         grace = options.get("gracePeriod", machine["spec"]["template"]["spec"].get("terminationGracePeriodSeconds", 30))
         if options.get("gracePeriod") != 0 and grace < self.shutdown:
             self.accidents.append("a system was killed while it ended in order")
-        self.ends(running)
+        if self.hangs:
+            # Seen with KubeVirt 1.8: the node kills it only when the time of its pod is over, whatever the stop asked for.
+            running["metadata"]["deletionTimestamp"] = "2026-12-24T00:00:00Z"
+            self.left = machine["spec"]["template"]["spec"].get("terminationGracePeriodSeconds", 30) + 30
+        else:
+            self.ends(running)
         return {}
+
+    def passes(self, seconds):
+        self.left -= seconds
+        for one in [one for one in self.objects.values() if one["kind"] == "VirtualMachineInstance"]:
+            if one["metadata"].get("deletionTimestamp") and self.left <= 0:
+                self.ends(one)
 
     def shuts_down(self, running):
         """The guest turns itself off. Seen with KubeVirt 1.8: without `Always`, its instance stays, and the pod of it

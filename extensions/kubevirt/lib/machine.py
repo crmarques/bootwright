@@ -242,7 +242,8 @@ def turn_off(call, cluster, machine, options):
             request(cluster, machine, "stop", options)
         raise wait.NotYet("it is `%s`" % kube.field(found, "status.phase"))
 
-    wait.until(call, "VirtualMachine/%s is off" % name(call), look, limit=POWER, every=EVERY,
+    # A process that does not end at its signal is killed only when the time of its pod is over: POWER and 30 seconds.
+    wait.until(call, "VirtualMachine/%s is off" % name(call), look, limit=GONE if options else POWER, every=EVERY,
                passes=(kube.Unavailable,), code="kubevirt.not-gone")
 
 

@@ -268,6 +268,23 @@ class Machine(unittest.TestCase):
         self.assertIsNone(self.volume("medium"))
         self.assertEqual([], self.host.accidents)
 
+    # Proves: KUBEVIRT-10, KUBEVIRT-18
+    def test_a_process_that_does_not_end(self):
+        def pause(_):
+            wait.time.now += 10
+            self.host.passes(10)
+
+        for operation, inputs in (("power", {"state": "off"}), ("remove", {})):
+            self.do("create")
+            self.start()
+            self.host.hangs = True
+            with mock.patch.object(wait, "pause", pause):
+                self.do(operation, **inputs)
+            self.assertIsNone(self.host.running("hub-1"))
+            self.host.hangs = False
+            self.do("remove")
+        self.assertEqual([], self.host.accidents)
+
     # Proves: KUBEVIRT-12
     @unittest.skipUnless(fake_api.REAL, "neither `oc` nor `kubectl` is on this host")
     def test_real_client(self):
