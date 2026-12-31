@@ -92,16 +92,16 @@ engine repository, this puts it into each file that lacks it:
 
 ```shell
 grep -L resources-finalizer.argocd.argoproj.io clusters/<group>/*.yaml |
-  xargs -r sed -i 's/^spec:$/  finalizers:\n    - resources-finalizer.argocd.argoproj.io\n\nspec:/'
+  xargs -r sed -i 's/^spec:$/\x20\x20finalizers:\n\x20\x20\x20\x20- resources-finalizer.argocd.argoproj.io\n\nspec:/'
 ```
 
 And this takes it out again, for the day when the hub lets go of the group:
 
 ```shell
-sed -i -e '/^  finalizers:$/d' -e '/^ *- resources-finalizer.argocd.argoproj.io$/d' clusters/<group>/*.yaml
+sed -i -e '/^ *finalizers:$/d' -e '/^ *- resources-finalizer.argocd.argoproj.io$/d' clusters/<group>/*.yaml
 ```
 
-Both fit the files that Bootwright wrote. Read the difference before the commit.
+A `\x20` is a space. Both fit the files that Bootwright wrote. Read the difference before the commit.
 
 ## Without Bootwright
 

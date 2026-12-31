@@ -22,6 +22,9 @@ FLOW = {one["name"]: one for one in yaml.safe_load((world.HERE.parent / "addon.y
 FAILED_OVER = {"preferredCluster": "east", "action": "Failover", "failoverCluster": "west"}
 
 
+README = " ".join((world.HERE.parents[2] / "extensions/argocd/README.md").read_text().split())
+
+
 class Protect(Case):
     def test_first_build(self):
         """The engines read Git only after it. So the root is there before and brings nothing yet."""
@@ -54,8 +57,7 @@ class Protect(Case):
         said = self.refused("On `east`, the finalizer `%s` is missing at `cache`. " % CASCADE, "clusters/production/*.yaml", "commit and push")
         self.assertEqual({}, self.world.says())
         self.world.git["cache"] = True  # what the command does with the files is in the tests of the engine
-        self.assertIn(re.search("`(grep.*?)`", said)[1].partition(" clusters/")[0],
-                      (world.HERE.parents[2] / "extensions/argocd/README.md").read_text().replace("<group>", "production"))
+        self.assertIn(re.search("`(grep.*?)`", said)[1].replace("clusters/production", "clusters/<group>"), README)
         self.run_it()
 
     def test_a_cut_at_each_write(self):
@@ -348,8 +350,7 @@ class Remove(Case):
         self.world.git["shop"] = True
         self.world.turns(1)
         said = self.refused("On `east`, `shop` still have the finalizer", "clusters/production/*.yaml", operation="remove")
-        self.assertIn(re.search("`(sed.*?)`", said)[1].replace("clusters/production", "clusters/<group>"),
-                      (world.HERE.parents[2] / "extensions/argocd/README.md").read_text())
+        self.assertIn(re.search("`(sed.*?)`", said)[1].replace("clusters/production", "clusters/<group>"), README)
 
     def test_a_cut_at_each_write(self):
         """It is cut before and after each write, and the controllers go on meanwhile. Then `destroy` ends it, or `apply` takes it back."""

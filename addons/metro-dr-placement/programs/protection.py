@@ -32,8 +32,10 @@ TRACKING, OPTIONS = "argocd.argoproj.io/tracking-id", "argocd.argoproj.io/sync-o
 PLACED = "apps.open-cluster-management.io/hosting-applicationset"
 PAGE = "`Where a group is` in knowledge_base/operations/metro-dr.md says how to go on."
 PEM = re.compile("-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", re.DOTALL)
-# In a clone of the engine repository. The README of the extension `argocd` has the same.
-ADD_FINALIZER = "grep -L %s clusters/%%s/*.yaml | xargs -r sed -i 's/^spec:$/  finalizers:\\n    - %s\\n\\nspec:/'" % (CASCADE, CASCADE)
+# In a clone of the engine repository. The README of the extension `argocd` has the same. A message shows several spaces in a row
+# as one, so each of them is a `\x20` here.
+ADD_FINALIZER = ("grep -L %s clusters/%%s/*.yaml | xargs -r sed -i 's/^spec:$/\\x20\\x20finalizers:\\n\\x20\\x20\\x20\\x20- %s\\n\\nspec:/'" % (
+    CASCADE, CASCADE))
 
 
 class Group:

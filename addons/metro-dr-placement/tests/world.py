@@ -599,7 +599,7 @@ class Case(unittest.TestCase):
         for text in texts:
             self.assertIn(text, raised.exception.message)
         self.assertEqual(list(writes), [one[1] for one in self.world.writes()])
-        return raised.exception.message
+        return " ".join(raised.exception.message.split())  # a person sees it in one line
 
     def read(self, **more):
         return protect.read(call("read", self.world, **more))

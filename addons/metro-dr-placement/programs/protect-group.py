@@ -13,7 +13,7 @@ from programs.protection import ARGO, CASCADE, RAMEN, SPACE, cascades, field, it
 PULL = "apps.open-cluster-management.io/pull-to-ocm-managed-cluster"
 KEPT = "volumereplicationgroups.ramendr.openshift.io/vr-retained"  # the operator changed the policy, and will change it back
 # In a clone of the engine repository. The README of the extension `argocd` has the same.
-TAKE_FINALIZER = "sed -i -e '/^  finalizers:$/d' -e '/^ *- %s$/d' clusters/%%s/*.yaml" % CASCADE
+TAKE_FINALIZER = "sed -i -e '/^ *finalizers:$/d' -e '/^ *- %s$/d' clusters/%%s/*.yaml" % CASCADE
 
 
 def program(call):
