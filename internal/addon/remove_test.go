@@ -221,6 +221,8 @@ func TestRead(t *testing.T) {
 	steps := w.record.Steps
 	w.record.Steps = steps[:3]
 	expect("partial", "the step `instance` did not end")
+	w.record.Steps = nil // also after a removal: then this is all that is wrong
+	expect("partial", "the step `check` did not end, and its program finds something")
 	w.record.Steps = steps
 
 	sample := kube.Ref{APIVersion: "example.test/v1", Kind: "Sample", Namespace: "sample", Name: "sample"}

@@ -145,7 +145,7 @@ def remove(call):
     rest = _removable(call, cluster, namespace)
     call.step("Removes %d Applications, the limits and the logins" % len(rest))
     if rest:
-        call.note("What Argo CD applied for these Applications stays: `%s`." % "`, `".join(sorted(rest)))
+        call.note("This removes the Applications, and not what Argo CD applied for them: `%s`." % "`, `".join(sorted(rest)))
     run.each(cluster.delete, rest.values())
     for version, kind in KINDS:
         run.each(cluster.delete, [one for owner in roots.values() for one in _marked(owner, namespace, version, kind)])

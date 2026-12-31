@@ -125,7 +125,9 @@ func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {
 			}
 			switch result.Answer {
 			case "present":
-				left = true
+				if left = true; !slices.Contains(r.Last.Steps, s.Name) {
+					missing[len(missing)-1] += ", and its program finds something"
+				}
 			case "absent":
 				missing = append(missing, "the program of the step `"+s.Name+"` finds nothing")
 			case "partial":

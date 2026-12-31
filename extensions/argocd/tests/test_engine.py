@@ -1000,7 +1000,7 @@ class Remove(Case):
                 notes += self.last.notes
                 continue
         self.assertEqual("Application/root", order[0])
-        self.assertIn({"message": "What Argo CD applied for these Applications stays: `shop-web`, `storage-operator`, `team`."}, notes)
+        self.assertIn({"message": "This removes the Applications, and not what Argo CD applied for them: `shop-web`, `storage-operator`, `team`."}, notes)
         self.assertEqual(["Application"] * 4 + ["AppProject"] * 3 + ["Secret"] * 3, [name.split("/")[0] for name in order])
         self.assertEqual("absent", self.do("read").name)
         self.assertEqual(before, self.platform())
