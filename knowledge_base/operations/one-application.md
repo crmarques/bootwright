@@ -4,6 +4,8 @@
 - **Source:** the four objects of the add-on
   [metro-dr-placement](../../addons/metro-dr-placement/README.md), with other names. A test
   compares them.
+- **Seen in a lab:** only a group, with the same four objects. Nobody ran one application by
+  itself yet.
 
 A [group](../../specs/gitops/groups.md) moves as a whole, with its one namespace of volumes. An
 application that has to move alone needs no group and no Bootwright: a person writes four

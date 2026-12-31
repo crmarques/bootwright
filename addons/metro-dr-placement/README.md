@@ -82,10 +82,10 @@ active hub:
 
 ## The copies are gone
 
-The operator puts a record of each volume into both object stores, once. It never looks again,
-so it says `Protected` also when somebody deleted them, or when a store was built again. The
-program looks, and names each volume without a copy. **Do not move the group then.** This
-makes the operator write them again, on the member with the group:
+The operator puts a record of each volume, and one of the protection itself, into both object
+stores. It never looks again, so it says `Protected` also when somebody deleted them, or when a
+store was built again. `bootwright capture --check` looks, and names what has no copy. **Do not
+move the group then.** This makes the operator write them again, on the member with the group:
 
 ```sh
 oc annotate pv <volume> volumereplicationgroups.ramendr.openshift.io/vr-archived-
@@ -111,8 +111,9 @@ The workloads go on where they are, and only Git and the member manage them:
    hub: the engine would put back from Git what goes. `apply` brings it back later.
 3. Take the binding out of the input files, and run `bootwright apply`.
 
-When step 2 was cut, run it again. Or run `bootwright apply` with the binding, and the group is
-protected again.
+When step 2 was cut, run it again. When it then says `cli.unknown`, the engine is gone already:
+run the command that it prints, with only the binding. Or take the commit of step 1 back and run
+`bootwright apply` with the binding: the group is protected again.
 
 ## Without Bootwright
 
@@ -140,9 +141,35 @@ objects go. The volumes keep the policy `Retain`. When all members of the group 
 command, nothing of this runs. A member that others run (`managed: false`) never goes.
 
 **On the first day after another hub took over**, `destroy` waits, and then fails: for this day,
-the members keep what the lost hub brought, also the protection. Run it again after this day.
+the members keep what the lost hub brought, also the protection. The group runs on. Run it
+again after this day. A lab saw that it waits, and that it ends well after the day. It was cut
+there after three minutes, so nobody saw it fail by itself.
 
 ## Not proved yet
 
 This add-on never ran on OpenShift, with ACM or with Data Foundation. Its tests use a small
-fake of the hub, of both members and of the object stores.
+fake of the hub, of both members and of the object stores. And it ran in a lab, on small
+clusters with the open-source parts: Ramen 4.22, Open Cluster Management 2.11, Argo CD 3.3 and
+Ceph 20. Two programs of the group wrote a number about five times a second, each into its own
+volume. No number was lost:
+
+| What happened | Nobody wrote for |
+| --- | --- |
+| Five planned moves | 1 to 3 minutes |
+| A member was lost, and fenced at once | 2 minutes |
+| A site with the active hub and a member was lost | 9 minutes |
+
+Also seen there: the return of the lost member, the end of the protection with many cuts and on
+the first day after another hub took over, [the start by
+hand](../gitlab/README.md#when-a-hub-moves-it), and [the copies that were
+gone](#the-copies-are-gone). What a restored hub did with old values is [on a page of its
+own](../../knowledge_base/operations/metro-dr.md#restore-a-hub-in-two-steps).
+
+These need the products themselves:
+
+- What the orchestrator makes, and the object stores of the vendor
+- What ACM and OpenShift GitOps do with these objects beside bringing the root to a member
+- The return of a fenced member whose nodes [restart](../metro-dr-pair/README.md#end-a-fence)
+- That the hub brings the root to a member that was built again. This was only read in the
+  sources, and ran against the fakes.
+- A real GitLab, two real sites, and how long a move takes there

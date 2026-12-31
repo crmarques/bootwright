@@ -186,4 +186,7 @@ Nobody has followed the whole order yet.
 The versions of Ceph ran together in a test, but without an arbiter. The sign-on, LDAP,
 the add-ons, GitLab and the hand-over never ran in this form: the whole platform was only
 built, lost and built again against stand-ins of the products
-([simulation](../../scripts/simulation/README.md)). Try it with spare machines first.
+([simulation](../../scripts/simulation/README.md)). They do not know yet how a hub places a
+group (`production-placement`). That [ran in a
+lab](../../addons/metro-dr-placement/README.md#not-proved-yet), with small stand-ins for
+GitLab. Try it with spare machines first.
