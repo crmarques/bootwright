@@ -25,6 +25,7 @@ is a folder `addons/<name>/` with its own `README.md`. An operator can put more 
 | `acm-member` | A cluster joins a hub | `KubernetesCluster` (`openshift`) | [hub-pair](hub-pair.md) |
 | `metro-dr-operator` | The operators that move workloads between two clusters | `KubernetesCluster` (`openshift`) | [metro-dr](metro-dr.md) |
 | `metro-dr-pair` | Two clusters stand in for each other, with their volumes | `KubernetesCluster` (`openshift`) | [metro-dr](metro-dr.md) |
+| `metro-dr-placement` | The hub places the workloads of a group on one of the two, and moves them with their volumes | `KubernetesCluster` (`openshift`) | [metro-dr](metro-dr.md) |
 | `acs` | The operator that watches and protects clusters | `KubernetesCluster` (`openshift`) | [security](security.md) |
 | `acs-central` | The central part of it, for several clusters | `KubernetesCluster` (`openshift`) | [security](security.md) |
 | `acs-member` | A cluster sends its findings to the central part | `KubernetesCluster` (`openshift`) | [security](security.md) |

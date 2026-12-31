@@ -1,0 +1,148 @@
+# Proves: METRO-DR-11, ADDONS-47
+#
+# What the chart makes of the value and of what the root reads. The tests of `internal/addon` render each case. This list
+# is everything that Git gets: nothing in it says on which member the group is. `test_example.py` compares the root with
+# that of the engine.
+- case: a group
+  step: placement
+
+  values:
+    namespace: shop
+
+  objects:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: AppProject
+      metadata:
+        name: root-production
+        namespace: openshift-gitops
+
+      spec:
+        clusterResourceWhitelist: []
+
+        sourceRepos:
+          - https://git.example.test/platform/engines.git
+
+        destinations:
+          - server: https://kubernetes.default.svc
+            namespace: openshift-gitops
+
+        namespaceResourceWhitelist:
+          - group: argoproj.io
+            kind: Application
+
+    - apiVersion: argoproj.io/v1alpha1
+      kind: ApplicationSet
+      metadata:
+        name: production
+        namespace: openshift-gitops
+
+      spec:
+        generators:
+          - clusterDecisionResource:
+              configMapRef: acm-placement
+              requeueAfterSeconds: 30
+
+              labelSelector:
+                matchLabels:
+                  cluster.open-cluster-management.io/placement: production
+
+        syncPolicy:
+          preserveResourcesOnDeletion: false
+
+        template:
+          metadata:
+            name: root-production-{{name}}
+
+            labels:
+              apps.open-cluster-management.io/pull-to-ocm-managed-cluster: "true"
+              velero.io/exclude-from-backup: "true"
+
+            annotations:
+              apps.open-cluster-management.io/ocm-managed-cluster: "{{name}}"
+              argocd.argoproj.io/compare-options: ServerSideDiff=true
+              argocd.argoproj.io/skip-reconcile: "true"
+
+          spec:
+            project: root-production
+
+            source:
+              repoURL: https://git.example.test/platform/engines.git
+              path: clusters/production
+              targetRevision: main
+
+              directory:
+                include: "*.yaml"
+
+            destination:
+              server: "{{server}}"
+              namespace: openshift-gitops
+
+            syncPolicy:
+              automated:
+                selfHeal: true
+                prune: false
+
+              syncOptions:
+                - ServerSideApply=true
+                - FailOnSharedResource=true
+
+              retry:
+                limit: -1
+                refresh: true
+
+                backoff:
+                  duration: 30s
+                  factor: 2
+                  maxDuration: 10m
+
+    - apiVersion: ramendr.openshift.io/v1alpha1
+      kind: DRPlacementControl
+      metadata:
+        name: production
+        namespace: openshift-gitops
+
+        annotations:
+          drplacementcontrol.ramendr.openshift.io/app-namespace: shop
+
+      spec:
+        pvcSelector: {}
+
+        drPolicyRef:
+          apiVersion: ramendr.openshift.io/v1alpha1
+          kind: DRPolicy
+          name: metro-dr
+
+        placementRef:
+          apiVersion: cluster.open-cluster-management.io/v1beta1
+          kind: Placement
+          name: production
+          namespace: openshift-gitops
+
+    - apiVersion: cluster.open-cluster-management.io/v1beta1
+      kind: Placement
+      metadata:
+        name: production
+        namespace: openshift-gitops
+
+        annotations:
+          cluster.open-cluster-management.io/experimental-scheduling-disable: "true"
+
+      spec:
+        numberOfClusters: 1
+
+        clusterSets:
+          - global
+
+        tolerations:
+          - key: cluster.open-cluster-management.io/unreachable
+            operator: Exists
+
+          - key: cluster.open-cluster-management.io/unavailable
+            operator: Exists
+
+- case: no name of a namespace
+  step: placement
+  refused: namespace
+
+  values:
+    namespace: Shop_1

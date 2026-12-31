@@ -289,7 +289,8 @@ func shipped(t *testing.T, set *definition.Set, about *definition.Addon, program
 		Git: &input.Object{Kind: set.Kinds["GitRepository"], Name: "base", Spec: map[string]any{"access": map[string]any{"admin": true}}}, Repository: fstest.MapFS{},
 		Values: map[string]any{}, Mark: mark, Cluster: kubetest.Start(t).Connect(t), Tools: programs,
 		Facts: map[string]any{"appsDomain": "apps.hub.example.test", "apiURL": "https://api.hub.example.test:6443", "clusterID": "5d2c", "releaseVersion": "4.20.3",
-			"kubernetesVersion": "v1.33.2", "kubeSystemUID": "8f1e", "name": "hub"}}
+			"kubernetesVersion": "v1.33.2", "kubeSystemUID": "8f1e", "name": "hub"},
+		Root: map[string]any{"name": "production", "repository": "https://git.example.test/platform/engines.git", "branch": "main", "path": "clusters/production"}}
 }
 
 // cases renders the values in `tests/render.yaml` of an add-on, and compares the objects of the step with those there.

@@ -129,6 +129,7 @@ A note with **For later** is about something that the first version does not do.
 | --- | --- |
 | [Operating without Bootwright](operations/handover.md) | hand-over, last way in, rehearse, backup, `secret reveal`, what people need |
 | [Metro disaster recovery with Data Foundation](operations/metro-dr.md) | Not part of Bootwright. `DRCluster`, `DRPolicy`, `MirrorPeer`, passive hub, fail-over |
+| [One application moves by itself with Metro-DR](operations/one-application.md) | `ApplicationSet`, `Placement`, `DRPlacementControl`, `clusterDecisionResource`, without a cluster group |
 | [How to design the networks of a platform](operations/network-design.md) | MAC address, VLAN, default route, storage traffic, return routing |
 | [Renewing the Git login of a GitOps engine by hand](operations/renew-git-reader.md) | deploy token, `bootwright-read`, `repository-<GitRepository>`, new authority of the Git server |
 | [Whom Bootwright trusts, and what it does not protect against](operations/threat-model.md) | Threat model, attacker, trusted, hostile package, stolen login, root on the controller, is this unsafe |

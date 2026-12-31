@@ -5,7 +5,8 @@ Runs GitLab with its PostgreSQL and Redis, as the Git server of the platform. It
 `gitlab`.
 
 Bind it to one cluster, or to a group of clusters. On a group it runs on the primary, and
-the other member can [take it over](#move-it-to-the-other-member) with its volumes.
+the other member can take it over with its volumes: [a hub moves
+it](#when-a-hub-moves-it), or a person does [all of it by hand](#move-it-to-the-other-member).
 
 | Step | Does |
 | --- | --- |
@@ -78,11 +79,49 @@ of use.
 
 All other Secrets of the chart can differ on each cluster. They only join its own parts.
 
+## When a hub moves it
+
+With [metro-dr-placement](../metro-dr-placement/README.md), the hub moves the whole group of
+GitLab together with the volumes. One thing is left for a person, in a planned move and after a
+loss. Argo CD of the new member reads its files from this GitLab, and that does not run. So
+apply the content once from the copy on the controller. It needs no Git server.
+
+Do this right after the command for the move. The two `oc wait` end when the hub has brought
+the volumes. **Without them, GitLab would start with empty ones.**
+
+```sh
+(
+  set -euo pipefail
+  export KUBECONFIG=<that of the new member>
+  claims='pvc/data-postgres-0 pvc/data-redis-0 pvc/repo-data-gitlab-gitaly-0'
+  oc wait --for create $claims -n gitlab-system --timeout 30m
+  oc wait --for jsonpath='{.status.phase}'=Bound $claims -n gitlab-system --timeout 10m
+  work=$(mktemp -d)
+  cp -r gitops-repos/<repository>/gitlab "$work"
+  helm dependency build --skip-refresh "$work/gitlab/clusters/<group>/instance"
+  helm template gitlab "$work/gitlab/clusters/<group>/instance" |
+    oc apply --server-side --field-manager argocd-controller -f -
+)
+```
+
+`gitops-repos/` is in the input repository, as `bootwright capture` left it. When the controller
+has no `helm`, install that of Bootwright. A computer that only has the pages of `bootwright
+runbook` gets one on their first page.
+
+```sh
+sudo find /var/lib/bootwright/runtime -name helm \
+  -exec install -m 755 {} /usr/local/bin/ \; -quit
+```
+
+When `https://<host>` answers, Argo CD reads its files again and takes the content over,
+without a restart.
+
 ## Move it to the other member
 
-**Nobody has done this with the real products yet**, only against stand-ins
-([simulation](../../scripts/simulation/README.md)). It is for a planned move and for the loss
-of a cluster, until a product of the vendor does it.
+**Only for a group that no hub places. Nobody has done this with the real products yet**, only
+against stand-ins ([simulation](../../scripts/simulation/README.md)). It is for a planned move and
+for the loss of a cluster. In a group that a hub places, every deletion below would destroy the
+protection of the volumes.
 
 Do this right after the build. It saves which volume belongs to which claim: when the cluster
 is lost, nobody else knows it. And from then on, a claim that is deleted does not delete the
@@ -114,7 +153,7 @@ Then, for the move:
    | The old cluster | Do there |
    | --- | --- |
    | is lost | Turn its machines off through their hardware controllers, also when they look dead. Then block them at the storage, as below: they can start by themselves when their site gets power again. |
-   | works | Delete the root of the group and its applications from Argo CD: `root-<group>` and one for each file in `clusters/<group>/` of the engine repository. Then delete all content: `oc delete -n gitlab-system gitlab/gitlab statefulset/postgres statefulset/redis service/postgres service/redis`. When no pod is left, delete the three claims and then their volumes (`oc delete pv`). The policy `Retain` keeps the data. |
+   | works | Delete the root of the group and its applications from Argo CD: `root-<group>-<cluster>` and one for each file in `clusters/<group>/` of the engine repository. Then delete all content: `oc delete -n gitlab-system gitlab/gitlab statefulset/postgres statefulset/redis service/postgres service/redis`. When no pod is left, delete the three claims and then their volumes (`oc delete pv`). The policy `Retain` keeps the data. |
 
    Block each node of a lost cluster by its address in the network of Ceph. In `cephadm shell`
    on a Ceph host:

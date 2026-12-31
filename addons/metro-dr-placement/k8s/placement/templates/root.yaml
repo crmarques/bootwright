@@ -1,0 +1,88 @@
+{{- /* The root of the group, as the engine of a member would write it. Only its name has the member in it, and the hub gives the finalizer. A test compares both. The project must be on the hub too, and the hub brings it to the member together with the root. */}}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ printf "root-%s" .Values.group.name | quote }}
+  namespace: openshift-gitops
+
+spec:
+  sourceRepos:
+    - {{ .Values.group.repository | quote }}
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: openshift-gitops
+
+  clusterResourceWhitelist: []
+
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: {{ .Values.group.name | quote }}
+  namespace: openshift-gitops
+
+spec:
+  generators:
+    - clusterDecisionResource:
+        configMapRef: acm-placement
+        requeueAfterSeconds: 30
+
+        labelSelector:
+          matchLabels:
+            cluster.open-cluster-management.io/placement: {{ .Values.group.name | quote }}
+
+  syncPolicy:
+    # When the group leaves a member, its content has to go there. The removal of this add-on turns this around first.
+    preserveResourcesOnDeletion: false
+
+  template:
+    metadata:
+      name: {{ printf "root-%s-{{name}}" .Values.group.name | quote }}
+
+      labels:
+        # The Argo CD of the member applies it, not that of the hub.
+        apps.open-cluster-management.io/pull-to-ocm-managed-cluster: "true"
+        # A second root from a backup would apply the content on another cluster.
+        velero.io/exclude-from-backup: "true"
+
+      annotations:
+        apps.open-cluster-management.io/ocm-managed-cluster: {{ "{{name}}" | quote }}
+        argocd.argoproj.io/compare-options: ServerSideDiff=true
+        argocd.argoproj.io/skip-reconcile: "true"
+
+    spec:
+      project: {{ printf "root-%s" .Values.group.name | quote }}
+
+      source:
+        repoURL: {{ .Values.group.repository | quote }}
+        path: {{ .Values.group.path | quote }}
+        targetRevision: {{ .Values.group.branch | quote }}
+
+        directory:
+          include: "*.yaml"
+
+      destination:
+        server: {{ "{{server}}" | quote }}
+        namespace: openshift-gitops
+
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: false
+
+        syncOptions:
+          - ServerSideApply=true
+          - FailOnSharedResource=true
+
+        retry:
+          limit: -1
+          refresh: true
+
+          backoff:
+            duration: 30s
+            factor: 2
+            maxDuration: 10m

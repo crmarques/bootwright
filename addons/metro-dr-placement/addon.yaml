@@ -1,0 +1,53 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: metro-dr-placement
+
+spec:
+  description: >-
+    Lets the hub place all workloads of a cluster group on one of its two members, and move
+    them to the other one together with their volumes.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - gitOpsEngine
+    - metroDrPair
+
+  inputs:
+    values:
+      - name: namespace
+        type: string
+        description: >-
+          The one namespace that has all volumes of the group. It never changes.
+
+        schema:
+          type: string
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+    objects:
+      - name: group
+        kind: ClusterGroup
+        description: >-
+          The group, with the two members of the pair. All its workloads move together.
+
+        requires:
+          - fleetMember
+          - gitOpsEngine
+
+  flow:
+    # It does not say on which member the group is. Until the next step says it, the hub does nothing with all this.
+    - name: placement
+      k8s:
+        values:
+          - namespace
+
+        placesRootOf: group
+
+    # It refuses what a move would lose. Then it says where the group is, which Git must never know, and proves the rest.
+    - name: protect
+      program:
+        path: protect-group.py
+      timeout: 45m

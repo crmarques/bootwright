@@ -1,0 +1,49 @@
+{{- /* Ramen, the operator of the pair, decides where the group is. It writes this into the status of the Placement, and nobody else may. */}}
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: {{ .Values.group.name | quote }}
+  namespace: openshift-gitops
+
+  annotations:
+    cluster.open-cluster-management.io/experimental-scheduling-disable: "true"
+
+spec:
+  clusterSets:
+    - global
+
+  numberOfClusters: 1
+
+  # A lost member stays in the decision until the group is on the other one.
+  tolerations:
+    - key: cluster.open-cluster-management.io/unreachable
+      operator: Exists
+
+    - key: cluster.open-cluster-management.io/unavailable
+      operator: Exists
+---
+{{- /* It never says where the group is: `preferredCluster`, `action` and `failoverCluster` belong to the program of this add-on and to a person. In Git, they would take a move back halfway. */}}
+apiVersion: ramendr.openshift.io/v1alpha1
+kind: DRPlacementControl
+metadata:
+  name: {{ .Values.group.name | quote }}
+  namespace: openshift-gitops
+
+  annotations:
+    # Else Ramen protects the namespace of the engine, and calls it protected.
+    drplacementcontrol.ramendr.openshift.io/app-namespace: {{ .Values.namespace | quote }}
+
+spec:
+  drPolicyRef:
+    apiVersion: ramendr.openshift.io/v1alpha1
+    kind: DRPolicy
+    name: metro-dr
+
+  placementRef:
+    apiVersion: cluster.open-cluster-management.io/v1beta1
+    kind: Placement
+    name: {{ .Values.group.name | quote }}
+    namespace: openshift-gitops
+
+  # Every volume of the namespace.
+  pvcSelector: {}

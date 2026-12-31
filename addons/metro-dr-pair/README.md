@@ -5,8 +5,10 @@ spans both sites. When one is lost, the hub can cut it off from the storage and 
 workloads on the other one, with the same volumes. Bind it to the [group of the
 hubs](../../specs/gitops/groups.md). It delivers `metroDrPair`.
 
-It moves nothing, protects no workload and never cuts a cluster off. That is the work of a
-person, with [Metro-DR](../../knowledge_base/operations/metro-dr.md) at hand.
+It moves nothing, protects no workload and never cuts a cluster off. The add-on
+[metro-dr-placement](../metro-dr-placement/README.md) protects the workloads of the group. A
+move and a fence are the work of a person, with
+[Metro-DR](../../knowledge_base/operations/metro-dr.md) at hand.
 
 **A hub can cut itself off.** When it runs on virtual machines of a member, their disks are in
 the same storage. So first make the hub on the **other** site active, and then fence from
@@ -61,7 +63,8 @@ with real connections before anything changes, and names the cluster and the sto
 | A node that went | Take its address out in the same way, before another cluster gets it. |
 | Renew | Before the ingress of a member gets a certificate from another authority, bring this one to all four clusters. Nothing else here has an end date that we know of. |
 | Upgrade | It belongs to `metro-dr-operator`. |
-| Restore | The pair comes back with the backup of the hub, and its content with Git. |
+| After a fence, and after its end | Wait until one more backup of the hub has ended, before you do anything else on the hubs. The backup has `clusterFence`, and a hub that gets an old value obeys it. |
+| Restore | The pair comes back with the backup of the hub, and its content with Git. **Look at `clusterFence` of both `DRCluster` objects before a member joins** ([how](../../knowledge_base/operations/metro-dr.md#one-site-is-lost)): an old `Fenced` cuts a member off that is well. |
 | Another hub took over | Name it in `primaryRef` of the group of the hubs, then `bootwright capture` and `bootwright apply`. The two programs run again on this hub. |
 
 While a member is lost, `apply` checks only the other one, and a note says so. When the note

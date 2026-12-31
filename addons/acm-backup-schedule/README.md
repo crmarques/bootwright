@@ -58,7 +58,9 @@ and that of the group comes with the managed clusters
    The names of a set end with the same time, or a few seconds apart. The three fields take
    those that begin with `acm-managed-clusters-schedule`, `acm-credentials-schedule` and
    `acm-resources-schedule`. ACM finds the generic one by its time.
-4. Apply this object there:
+4. Apply this object there. A hub with a [Metro-DR pair](../metro-dr-pair/README.md) does it in
+   [two steps](../../knowledge_base/operations/metro-dr.md#one-site-is-lost), because the backup
+   can have an old fence:
 
    ```yaml
    apiVersion: cluster.open-cluster-management.io/v1beta1
