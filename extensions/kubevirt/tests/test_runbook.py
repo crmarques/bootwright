@@ -238,10 +238,15 @@ class Follow(unittest.TestCase):
         self.assertEqual({}, self.host.uploaded)
         self.assertIsNotNone(self.volume("medium"))
 
-    # Proves: KUBEVIRT-14
+    # Proves: KUBEVIRT-14, KUBEVIRT-20
     def test_a_machine_that_runs(self):
         record = self.done("create", "start", "eject")
         self.stops(self.book("start", record=record), MEDIUM, "The machine runs.")
+        self.host.late = True
+        self.host.shuts_down(self.host.running("hub-1"))
+        self.stops(self.book("start", record=record), MEDIUM, "The machine runs.")
+        self.host.late = False
+        self.host.control()
         self.host.running("hub-1")["metadata"]["ownerReferences"][0]["uid"] = "uid-of-another"
         self.stops(self.book("start", record=record), MEDIUM, "belongs to another virtual machine")
 

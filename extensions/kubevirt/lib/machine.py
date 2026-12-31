@@ -248,14 +248,19 @@ def waits_for(found):
     return "%s, %s" % (kube.field(found, "status.phase") or "no instance yet", said)
 
 
+def is_on(running, machine):
+    """Whether it runs or is about to: with `Always`, the host cluster starts a machine again whose guest ended."""
+    return bool(running) or kube.field(machine, "spec.runStrategy") == "Always"
+
+
 def turn_off(call, cluster, machine, options):
     def look():
         found = instance(cluster, machine)
-        if not found:
+        if not found and not is_on(found, find(call, cluster)):
             return True
-        if not found["metadata"].get("deletionTimestamp"):
+        if not kube.field(found, "metadata.deletionTimestamp"):
             request(cluster, machine, "stop", options)
-        raise wait.NotYet("it is `%s`" % kube.field(found, "status.phase"))
+        raise wait.NotYet("it is `%s`" % kube.field(found, "status.phase") if found else "it was about to start again")
 
     # A process that does not end at its signal is killed only when the time of its pod is over: POWER and 30 seconds.
     wait.until(call, "VirtualMachine/%s is off" % name(call), look, limit=GONE if options else POWER, every=EVERY,

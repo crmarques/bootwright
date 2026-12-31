@@ -50,7 +50,7 @@ def read(call):
     medium = "empty" if not discs else "ours" if set(discs) == {machine.medium(call)} else "foreign"
     nics = found["spec"]["template"]["spec"]["domain"]["devices"].get("interfaces", [])
     outputs = {"nativeID": found["metadata"]["uid"], "medium": medium,
-               "power": "on" if running else "off",
+               "power": "on" if machine.is_on(running, found) else "off",
                "macAddresses": [one.get("macAddress") for one in nics],
                "declared": machine.declared(call, found)}
     if medium == "ours":
@@ -77,7 +77,7 @@ def create(call):
 def start(call):
     cluster = host.connect(call)
     found = machine.existing(call, cluster)
-    if machine.instance(cluster, found):
+    if machine.is_on(machine.instance(cluster, found), found):
         raise Failure("safety.machine-on",
                       "VirtualMachine/%s runs. A medium goes only into a machine that is off."
                       % machine.name(call))

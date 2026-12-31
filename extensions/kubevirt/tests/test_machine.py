@@ -331,6 +331,30 @@ class Machine(unittest.TestCase):
         self.do("power", state="off")
         self.assertEqual("off", self.do("read").outputs["power"])
 
+    # Proves: KUBEVIRT-14, KUBEVIRT-16, KUBEVIRT-18, KUBEVIRT-20
+    def test_a_moment_before_the_next_start(self):
+        """The guest turned itself off, as at the shutdown of a cluster, and the host cluster is about to start it again."""
+        self.do("create")
+        self.start()
+        self.do("eject")
+        for state in "stop", "off":
+            self.host.late = True
+            self.host.shuts_down(self.host.running("hub-1"))
+            self.assertIsNone(self.host.running("hub-1"))
+            self.assertEqual("on", self.do("read").outputs["power"])
+            self.refused("safety.machine-on", "start", medium={"file": str(self.iso)})
+            self.do("power", state=state)
+            self.host.late = False
+            self.host.control()
+            self.assertIsNone(self.host.running("hub-1"))
+            self.assertEqual("off", self.do("read").outputs["power"])
+            self.do("power", state="on")
+            self.assertEqual("Always", self.machine["spec"]["runStrategy"])
+        self.host.late = True
+        self.host.shuts_down(self.host.running("hub-1"))
+        self.do("remove")
+        self.assertEqual("absent", self.do("read").name)
+
     # Proves: KUBEVIRT-15
     def test_somebody_else_holds_the_medium(self):
         self.do("create")

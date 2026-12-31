@@ -40,6 +40,8 @@ class Host(fake_api.Api):
         self.unschedulable, self.disk_phase = "", "Succeeded"
         # The seconds that a guest needs to end in order.
         self.shutdown = 0
+        # Whether KubeVirt needs a moment before it starts a machine with `Always` again.
+        self.late = False
         # The claims that the pod of somebody else holds, for example for a backup.
         self.held = set()
         # Whether the process of a machine does not end at its signal, and the seconds until its node then kills it.
@@ -130,7 +132,7 @@ class Host(fake_api.Api):
                         self.make(CDI, "DataVolume", template["metadata"]["name"], space,
                                   annotations=template["metadata"].get("annotations"), owner=one,
                                   spec=template["spec"])
-                if one["spec"]["runStrategy"] == "Always" and not self.running(name, space):
+                if one["spec"]["runStrategy"] == "Always" and not self.running(name, space) and not self.late:
                     self.run(one)
         for one in [one for one in self.objects.values() if one["kind"] == "DataVolume"
                     and "status" not in one and not self.find("v1", "PersistentVolumeClaim", one["metadata"]["name"], SPACE)]:
@@ -197,12 +199,13 @@ class Host(fake_api.Api):
                   spec={"volumes": copy.deepcopy(machine["spec"]["template"]["spec"]["volumes"])})
 
     def stop(self, name, space, options):
-        running = self.running(name, space)
-        if not running:
-            return self.status(409, "Conflict", "VM is not running")
-        machine = self.find(VM, "VirtualMachine", name, space)
+        running, machine = self.running(name, space), self.find(VM, "VirtualMachine", name, space)
         if machine["spec"]["runStrategy"] == "Always":
             machine["spec"]["runStrategy"] = "Halted"
+            if not running:
+                return {}
+        elif not running:
+            return self.status(409, "Conflict", "VM is not running")
         # Seen with KubeVirt 1.8: without a number in the definition, it kills the guest after 30 seconds.
         grace = options.get("gracePeriod", machine["spec"]["template"]["spec"].get("terminationGracePeriodSeconds", 30))
         if options.get("gracePeriod") != 0 and grace < self.shutdown:

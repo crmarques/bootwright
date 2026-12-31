@@ -19,7 +19,7 @@ ours() {
     '.metadata | .uid == $uid and .annotations["bootwright.io/owner"] == $owner' "$FILES/machine")
   [ "$good" = true ] || stop 'This virtual machine belongs to somebody else.'
 }
-running() { # prints the phase of the instance, or nothing when the machine is off
+running() { # prints the phase of the instance, or nothing when the machine is off and stays off
   local good
   kube get virtualmachineinstances "%(name)s" --ignore-not-found --output json |
     jq 'select(.status.phase | IN("Succeeded", "Failed") | not)' > "$FILES/instance"
@@ -27,6 +27,7 @@ running() { # prints the phase of the instance, or nothing when the machine is o
     "$FILES/instance")
   [ "$good" != false ] || stop 'The instance that runs belongs to another virtual machine.'
   jq -r '.status.phase // "Pending"' "$FILES/instance"
+  [ -s "$FILES/instance" ] || jq -r 'select(.spec.runStrategy == "Always") | "about to start again"' "$FILES/machine"
 }
 """
 

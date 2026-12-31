@@ -124,6 +124,10 @@ to move a running machine to another node.
   `power` `on`. With `RerunOnFailure` a guest that ended in order stays off, for example
   after a planned stop of its node. `virtctl stop` turns `Always` into `Halted`, so a
   machine that somebody stops stays off.
+- **KUBEVIRT-20** A machine with `Always` MUST count as on, also in the moment after its
+  guest ended and before the host cluster starts it again. A `power` `off` in this
+  moment MUST make it `Halted`. Else a member of a cluster that was just shut down from
+  inside would run again.
 
 ### Reading and removing
 
