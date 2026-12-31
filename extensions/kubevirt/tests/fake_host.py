@@ -40,6 +40,8 @@ class Host(fake_api.Api):
         self.unschedulable, self.disk_phase = "", "Succeeded"
         # The seconds that a guest needs to end in order.
         self.shutdown = 0
+        # The claims that the pod of somebody else holds, for example for a backup.
+        self.held = set()
         # Whether the process of a machine does not end at its signal, and the seconds until its node then kills it.
         self.hangs, self.left = False, 0
         self.make("v1", "Node", "worker-1", labels={"kubevirt.io/schedulable": "true"},
@@ -115,6 +117,11 @@ class Host(fake_api.Api):
 
     def control(self):
         """What the controllers of the host cluster do after each change."""
+        # Seen with Kubernetes 1.35: a claim goes only when no pod holds it. Its data volume does not wait for that.
+        used = self.held.union(*[self.disks(one) for one in self.objects.values() if one["kind"] == "VirtualMachineInstance"])
+        for one in [one for one in self.objects.values() if one["kind"] == "PersistentVolumeClaim"]:
+            if one["metadata"].get("deletionTimestamp") and one["metadata"]["name"] not in used:
+                self.drop(one)
         for one in list(self.objects.values()):
             name, space = one["metadata"]["name"], one["metadata"].get("namespace")
             if one["kind"] == "VirtualMachine":
@@ -126,10 +133,11 @@ class Host(fake_api.Api):
                 if one["spec"]["runStrategy"] == "Always" and not self.running(name, space):
                     self.run(one)
         for one in [one for one in self.objects.values() if one["kind"] == "DataVolume"
-                    and "status" not in one]:
+                    and "status" not in one and not self.find("v1", "PersistentVolumeClaim", one["metadata"]["name"], SPACE)]:
             one["status"] = {"phase": "UploadReady" if "upload" in one["spec"]["source"] else self.disk_phase}
-            self.make("v1", "PersistentVolumeClaim", one["metadata"]["name"], one["metadata"]["namespace"],
-                      annotations=one["metadata"]["annotations"], owner=one, status={"phase": "Bound"})
+            claim = self.make("v1", "PersistentVolumeClaim", one["metadata"]["name"], one["metadata"]["namespace"],
+                              annotations=one["metadata"]["annotations"], owner=one, status={"phase": "Bound"})
+            claim["metadata"]["finalizers"] = ["kubernetes.io/pvc-protection"]
 
     def receives(self, one):
         """Whether this volume waits for a file, or one that belongs to this object."""
@@ -137,25 +145,19 @@ class Host(fake_api.Api):
             self.receives(other) for other in self.objects.values() if other["kind"] == "DataVolume"
             and one["metadata"]["uid"] in [owner["uid"] for owner in other["metadata"].get("ownerReferences", [])])
 
-    def disks(self, instance):
-        names = [one["dataVolume"]["name"] for one in instance["spec"]["volumes"]]
-        return [one for one in self.objects.values() if one["kind"] in ("DataVolume", "PersistentVolumeClaim")
-                and one["metadata"]["name"] in names]
+    @staticmethod
+    def disks(instance):
+        return [one["dataVolume"]["name"] for one in instance["spec"]["volumes"]]
 
     def collect(self, gone):
         """Deletes what belonged to an object that is gone, and notes what a running machine loses."""
-        if gone["kind"] == "VirtualMachineInstance":
-            for one in self.disks(gone):
-                if one["metadata"].pop("finalizers", None) and "deletionTimestamp" in one["metadata"]:
-                    self.drop(one)
         if gone["kind"] == "VirtualMachine" and self.running(gone["metadata"]["name"],
                                                              gone["metadata"]["namespace"]):
             self.accidents.append("a running machine was deleted")
         for one in list(self.objects.values()):
             if gone["kind"] in ("DataVolume",
                                 "PersistentVolumeClaim") and one["kind"] == "VirtualMachineInstance":
-                if gone["metadata"]["name"] in [volume["dataVolume"]["name"]
-                                                for volume in one["spec"]["volumes"]]:
+                if gone["metadata"]["name"] in self.disks(one):
                     self.accidents.append("a running machine lost its volume")
             if gone["metadata"]["uid"] in [owner["uid"] for owner in one["metadata"].get("ownerReferences",
                 [])]:
@@ -220,13 +222,11 @@ class Host(fake_api.Api):
                 self.ends(one)
 
     def shuts_down(self, running):
-        """The guest turns itself off. Seen with KubeVirt 1.8: without `Always`, its instance stays, and the pod of it
-        holds the volumes."""
+        """The guest turns itself off. Seen with KubeVirt 1.8: without `Always`, its instance stays, and its pod holds
+        the claims."""
         if self.find(VM, "VirtualMachine", running["metadata"]["name"], running["metadata"]["namespace"])["spec"]["runStrategy"] == "Always":
             return self.ends(running)
         running["status"]["phase"] = "Succeeded"
-        for one in self.disks(running):
-            one["metadata"]["finalizers"] = ["kubernetes.io/pvc-protection"]
 
     def ends(self, running):
         self.drop(running)

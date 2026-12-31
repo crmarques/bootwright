@@ -42,9 +42,9 @@ def read(call):
     if found is None:
         others = [one for one in volumes if not host.mine(call, one)]
         if others:
-            return call.answer("foreign", "%s does not belong to this context." % title(others[0]))
+            return call.answer("foreign", "%s does not belong to this context." % machine.title(others[0]))
         if volumes:
-            return call.answer("partial", "The machine is gone, but not %s." % ", ".join(map(title, volumes)))
+            return call.answer("partial", "The machine is gone, but not %s." % ", ".join(map(machine.title, volumes)))
         return call.answer("absent")
     discs = machine.cdroms(found).values()
     medium = "empty" if not discs else "ours" if set(discs) == {machine.medium(call)} else "foreign"
@@ -59,10 +59,6 @@ def read(call):
     return call.answer("partial", late, **outputs) if late else call.answer("present", **outputs)
 
 
-def title(found):
-    return "%s/%s" % (found["kind"], found["metadata"]["name"])
-
-
 def create(call):
     cluster = host.connect(call)
     # It never takes what is there already, not even its own rest (PROVIDERS-68).
@@ -70,7 +66,7 @@ def create(call):
         if one:
             raise Failure("kubevirt.not-gone" if host.mine(call, one) else "safety.foreign",
                           "%s in %s is there already, and a new machine takes only new disks."
-                          % (title(one), host.namespace(call)))
+                          % (machine.title(one), host.namespace(call)))
     host.check(call, cluster)
     host.make_namespace(call, cluster)
     made = cluster.apply([machine.body(call, host.storage_class(call, cluster))])[0]
@@ -125,28 +121,17 @@ def remove(call):
         return
     if found:
         machine.turn_off(call, cluster, found, {"gracePeriod": 0})
-        delete(call, cluster, found)
+        machine.delete(call, cluster, found)
 
     def look():
         rest = machine.volumes(call, cluster)
         for one in rest:
             if host.mine(call, one):
-                delete(call, cluster, one)
+                machine.delete(call, cluster, one)
         if rest:
-            raise wait.NotYet("%s is still there" % ", ".join(map(title, rest)))
+            raise wait.NotYet("%s is still there" % ", ".join(map(machine.title, rest)))
         return True
 
     wait.until(call, "the volumes of %s are gone" % call.unit, look, limit=machine.GONE, every=machine.EVERY,
                passes=(kube.Unavailable,),
                code="kubevirt.not-gone")
-
-
-def delete(call, cluster, found):
-    """Never in the foreground: the pod of an upload that broke off and its second volume would then wait for each other."""
-    try:
-        cluster.delete(found, limit=machine.GONE, dependents="Background")
-    except Failure as error:
-        if error.code != "calls.time-limit":
-            raise
-        raise Failure("kubevirt.not-gone", "%s in %s was not deleted. %s"
-                      % (title(found), host.namespace(call), error.message)) from None

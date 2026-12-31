@@ -82,12 +82,20 @@ class Machine(unittest.TestCase):
         self.assertEqual(before, self.host.objects)
         return caught.exception.message
 
+    @staticmethod
+    def hurry():
+        """The clock goes fast here."""
+        return mock.patch.object(wait, "pause", lambda _: setattr(wait.time, "now", wait.time.now + 60))
+
     @property
     def machine(self):
         return self.host.find(VM, "VirtualMachine", "hub-1", SPACE)
 
     def volume(self, name):
         return self.host.find(CDI, "DataVolume", "hub-1-" + name, SPACE)
+
+    def claim(self, name):
+        return self.host.find("v1", "PersistentVolumeClaim", "hub-1-" + name, SPACE)
 
     # Proves: KUBEVIRT-9, KUBEVIRT-10, KUBEVIRT-11, KUBEVIRT-17, PROVIDERS-45, PROVIDERS-67, PROVIDERS-68, PROVIDERS-69, CLUSTERS-34
     def test_create(self):
@@ -311,7 +319,7 @@ class Machine(unittest.TestCase):
         self.assertEqual("Manual", self.machine["spec"]["runStrategy"])
         self.assertEqual("off", self.do("read").outputs["power"])
         self.do("eject")
-        self.assertIsNone(self.volume("medium"))
+        self.assertEqual((None, None), (self.volume("medium"), self.claim("medium")))
         self.assertIsNone(self.host.running("hub-1"))
         for _ in range(2):
             self.do("power", state="on")
@@ -322,6 +330,22 @@ class Machine(unittest.TestCase):
         self.do("power", state="off")
         self.do("power", state="off")
         self.assertEqual("off", self.do("read").outputs["power"])
+
+    # Proves: KUBEVIRT-15
+    def test_somebody_else_holds_the_medium(self):
+        self.do("create")
+        self.start()
+        self.host.shuts_down(self.host.running("hub-1"))
+        self.host.held.add("hub-1-medium")
+        for _ in range(2):  # the second time, the data volume is gone already
+            with self.hurry(), self.assertRaises(Failure) as caught:
+                self.do("eject")
+            self.assertEqual("kubevirt.not-gone", caught.exception.code)
+            self.assertIn("PersistentVolumeClaim/hub-1-medium", caught.exception.message)
+        self.host.held.clear()
+        self.do("eject")
+        self.assertIsNone(self.claim("medium"))
+        self.assertTrue(self.claim("root"))
 
     # Proves: KUBEVIRT-14
     def test_medium_of_somebody_else(self):
@@ -386,8 +410,8 @@ class Machine(unittest.TestCase):
     # Proves: PROVIDERS-47, TRUST-7
     def test_upload_that_must_not_go_on(self):
         self.do("create")
-        # A wrong certificate is one that stays wrong. The clock goes fast here.
-        hurry = mock.patch.object(wait, "pause", lambda _: setattr(wait.time, "now", wait.time.now + 60))
+        # A wrong certificate is one that stays wrong.
+        hurry = self.hurry()
         hurry.start()
         self.addCleanup(hurry.stop)
         ingress = self.host.find("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed")["data"]
@@ -455,9 +479,9 @@ class Machine(unittest.TestCase):
             with self.assertRaises(Failure):
                 self.start()
             self.assertEqual("UploadReady", self.volume("medium")["status"]["phase"])
-            with mock.patch.object(wait, "pause", lambda _: setattr(wait.time, "now", wait.time.now + 60)):
+            with self.hurry():
                 self.do(operation)
-            self.assertIsNone(self.volume("medium"))
+            self.assertEqual((None, None), (self.volume("medium"), self.claim("medium")))
         self.assertEqual("absent", self.do("read").name)
 
     # Proves: PROVIDERS-4

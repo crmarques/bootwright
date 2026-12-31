@@ -115,8 +115,10 @@ to move a running machine to another node.
   definition of the machine, and make the running instance the owner of the volume. So
   the host cluster deletes it when this instance ends. It never deletes the volume of a
   running machine, because no node can then take the machine over. When the machine is
-  off, `eject` deletes the volume at once. Before that, it deletes the instance that
-  ended: KubeVirt keeps it until the next start, and its pod holds the volumes.
+  off, `eject` deletes the volume at once, and waits until its claim is gone too. When
+  something else still holds the claim, it fails (`kubevirt.not-gone`), also at a
+  repeated call. Before that, it deletes the instance that ended: KubeVirt keeps it
+  until the next start, and its pod holds the volumes.
 - **KUBEVIRT-16** The run strategy MUST become `Always` when the machine is on and the
   medium is out of its definition: at `eject` of a running machine, else at the next
   `power` `on`. With `RerunOnFailure` a guest that ended in order stays off, for example
@@ -143,7 +145,7 @@ to move a running machine to another node.
 | `kubevirt.upload-failed` | PROVIDERS-47: the medium did not arrive | Read the log. Check the upload service of CDI, its route and the free space of the storage. |
 | `kubevirt.foreign-medium` | KUBEVIRT-14 | Take the CD-ROM out of the virtual machine with the tools of KubeVirt. |
 | `kubevirt.not-running` | The machine did not run within 5 minutes after its start | Read the condition in the message: often no node has room, or a required spread cannot be met. |
-| `kubevirt.not-gone` | KUBEVIRT-18 | Look at the finalizers of the named object. Often a pod still uses its volume. |
+| `kubevirt.not-gone` | KUBEVIRT-13, KUBEVIRT-15, KUBEVIRT-18 | Look at the finalizers of the named object. Often a pod still uses its volume. |
 
 ## Kinds
 

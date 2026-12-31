@@ -138,6 +138,21 @@ def volumes(call, cluster):
     return [one for one in found if one]
 
 
+def title(found):
+    return "%s/%s" % (found["kind"], found["metadata"]["name"])
+
+
+def delete(call, cluster, found):
+    """Never in the foreground: the pod of an upload that broke off and its second volume would then wait for each other."""
+    try:
+        cluster.delete(found, limit=GONE, dependents="Background")
+    except Failure as error:
+        if error.code != "calls.time-limit":
+            raise
+        raise Failure("kubevirt.not-gone", "%s in %s was not deleted. %s"
+                      % (title(found), host.namespace(call), error.message)) from None
+
+
 def disk_lacks(call, cluster):
     """Why the root disk cannot be used yet, or an empty text. CDI can remove a data volume that is filled."""
     found = {one["kind"]: kube.field(one, "status.phase") for one in volumes(call, cluster)

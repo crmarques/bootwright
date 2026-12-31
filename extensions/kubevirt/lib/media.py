@@ -128,13 +128,14 @@ def take_out(call, cluster, found):
         cluster.patch(found, changes)
     if not running:
         machine.forget_instance(cluster, found)
-    volume = cluster.get(CDI, "DataVolume", title, host.namespace(call))
-    if not host.mine(call, volume):
-        return
     if running and title in [kube.field(one, "dataVolume.name") for one in running["spec"].get("volumes", [])]:
         # Without the volume no other node could take the running machine over. So it goes when this instance ends.
-        if volume["metadata"].get("ownerReferences") != [reference(running)]:
+        volume = cluster.get(CDI, "DataVolume", title, host.namespace(call))
+        if host.mine(call, volume) and volume["metadata"].get("ownerReferences") != [reference(running)]:
             cluster.patch(volume, [{"op": "add", "path": "/metadata/ownerReferences",
                                     "value": [reference(running)]}])
-    else:
-        cluster.delete(volume, dependents="Background")
+        return
+    # The pod of somebody else can still hold the claim when the data volume is gone.
+    for one in machine.volumes(call, cluster):
+        if one["metadata"]["name"] == title and host.mine(call, one):
+            machine.delete(call, cluster, one)
