@@ -54,6 +54,28 @@ Nothing on the host cluster depends on Bootwright. Use the console, or:
 Keep the annotation. Without it, Bootwright takes the machine for one of others and
 refuses `destroy`.
 
+## What the host cluster does to the machines
+
+| When | What happens | What you need for it |
+| --- | --- | --- |
+| A node is drained, as each update of the host cluster does with one node after the other | Its machines move to other nodes while they run. Their network is gone for some seconds. | Room on another node. With the spread `required` also one node more than machines of this role: else the drain waits for ever, and the update with it. With `preferred` it goes on, but afterwards two of these machines can be on one node. Nothing moves them back: do it with `virtctl migrate`. |
+| A node fails or restarts, and comes back | Its machines start again, there or on another node, one to three minutes after it is back. | Nothing |
+| A node fails and stays away | Its machines stay off. For the host cluster they still run, so `read` says `on`: it cannot know whether the node still writes to their disks. | Something that proves that the node is off: the Node Health Check operator with a way to turn a node off, or you (below). With `required`, also a free node. |
+| The whole host cluster loses its power | Each machine that was on starts again when the storage and KubeVirt are back. | Nothing |
+| You turn the whole host cluster off | A shutdown from inside is not enough: the host cluster starts the machine again. | First turn off the cluster in the machines with `virtctl stop`, and start it with `virtctl start` afterwards. |
+
+When a node is gone for good or for long, first make sure that it is off, for example
+through its BMC. Then tell the host cluster:
+
+```
+oc adm taint node <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute
+```
+
+The machines then start on other nodes
+([Kubernetes](https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/#non-graceful-node-shutdown)).
+Take the taint away, with a `-` at the end, before the node comes back. Never set it for a
+node that can still run: two processes would write to one disk.
+
 ## What `destroy` leaves
 
 The namespace, also when Bootwright created it, with its labels. Everything on the host
@@ -74,20 +96,17 @@ because several machines can need it at the same time.
 
 ## Not proved yet
 
-- The change from `Manual` to `Always` while a machine runs, and a new start after its
-  node failed or was shut down in order. Read in the sources of KubeVirt 1.6.
-- Whether the host cluster deletes the medium volume when the instance that owns it
-  ends.
-- Live migration during the install and before the first stop after it.
-- A machine that moves between nodes with different CPU models.
-- The upload to a real host cluster. The paths, the token and the answers come from the
-  sources of CDI and of `virtctl image-upload`.
+No OpenShift has run this extension. A lab had the versions of OpenShift Virtualization
+4.22 instead: KubeVirt 1.8.4 and CDI 1.65.0 on Kubernetes 1.35 with two nodes, disks on
+Ceph with the driver of Data Foundation, networks on a Linux bridge, and the router of
+OpenShift 4.22. Every operation worked there, with a small install that turns itself off
+or restarts, and so did a further try, live migration, the loss of a node and of all
+nodes, and the runbook. By hand came only the authority of the ingress. Open:
+
+- All of it on a real OpenShift, also with the rights of a login that is no administrator
+- A `ClusterUserDefinedNetwork` as the network
+- A cluster that installs itself on these machines
+- A machine that moves between nodes with different CPU models
+- A fencing operator that reports a dead node. The taint by hand worked.
 - Another host cluster than OpenShift: the authority of the ingress comes from
   `openshift-config-managed/default-ingress-cert`.
-- The namespace that Bootwright creates. Until now an add-on created it.
-- The new root disk for a further try: that KubeVirt makes the data volume again from the
-  definition of a machine that is off.
-- The runbook followed by a person on a real host cluster. The tests paste it into a real
-  `bash` with the real `kubectl`, `jq` and `curl`, against the stand-in for the API.
-- Start and stop through `oc replace --raw`, and all of this extension on a real host
-  cluster. It ran against a stand-in for the API, with the real `oc` and `kubectl`.

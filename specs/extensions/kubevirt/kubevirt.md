@@ -35,6 +35,10 @@ One Machine becomes these objects in `config.namespace`:
 | Run strategy | `Manual`: a guest that turns itself off stays off, as an installer needs it | `Always`: the machine starts again by itself, whatever ended it |
 | Start order | The root disk is empty, so the firmware goes on to the CD-ROM | The root disk |
 
+When a node fails and stays away, the host cluster starts its machines on another node
+only after somebody or something proved to it that the node is off. Until then `read`
+says that they are on. Nothing here gives this proof.
+
 ## Rules
 
 ### Declaration
