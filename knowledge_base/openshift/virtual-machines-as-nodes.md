@@ -60,6 +60,8 @@
 - **The volume does not go away after an install that turned the machine off.** The
   instance stays as `Succeeded` until the next start, and its pod holds all volumes
   (`pvc-protection`). Delete the instance first (lab).
+- A deleted `DataVolume` goes at once, its claim only when no pod holds it. So look at the
+  claim before you say that a volume is gone (lab).
 - The firmware can need minutes until a guest shows something: it reads a CD-ROM in small
   pieces (lab).
 
@@ -83,6 +85,9 @@
 - `start` answers `409` for `Always`, because the machine starts by itself. `stop`
   changes `Always` to `Halted`. A second `stop` then answers `409`, unless its grace
   period is shorter.
+- With `Always`, it took 9 seconds from the end of a guest to its next instance. A machine
+  without a running instance is not off then. A `stop` in this time also gives `Halted`,
+  and no new instance comes (lab).
 - Without `terminationGracePeriodSeconds`, a guest is killed 30 seconds after a stop, also
   one that ends in order (lab). A node of a cluster needs longer.
 - A process can miss its end: it got signal 15 while the firmware read the CD-ROM, and
