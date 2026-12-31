@@ -348,7 +348,7 @@
 - name: changes by hand
   byHand:
     - {file: clusters/hub-east/cluster.yaml, old: "version: 4.22.26", now: "version: 4.22.30"}
-    - {file: clusters/hub-east/cluster.yaml, old: "enforcement: required", now: "enforcement: preferred"}
+    - {file: clusters/hub-east/cluster.yaml, old: "enforcement: preferred", now: "enforcement: required"}
     - {file: clusters/hub-west/cluster.yaml, old: "version: 4.22.26", now: "version: 4.22.31"}
   real:
     - units: [KubernetesCluster/hub-east]

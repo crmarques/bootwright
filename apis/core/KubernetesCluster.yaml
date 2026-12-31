@@ -251,7 +251,10 @@ spec:
                 enforcement:
                   type: string
                   description: >-
-                    `required` blocks when it cannot be met. `preferred` reports.
+                    `required` blocks when it cannot be met. Then there must be one host
+                    more than nodes of the role: without it, a host whose machines have
+                    to move, as for an update, never gets free. With `preferred`, two
+                    nodes can share a host afterwards.
                   default: preferred
 
                   enum:

@@ -47,7 +47,7 @@ spec:
     spread:
       - role: controlPlane
         across: host
-        enforcement: required
+        enforcement: preferred
 
   ssh:
     keyPairRef: hub-east-node-key
