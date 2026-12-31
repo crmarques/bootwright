@@ -86,16 +86,18 @@ GitLab together with the volumes. One thing is left for a person, in a planned m
 loss. Argo CD of the new member reads its files from this GitLab, and that does not run. So
 apply the content once from the copy on the controller. It needs no Git server.
 
-Do this right after the command for the move. The two `oc wait` end when the hub has brought
-the volumes. **Without them, GitLab would start with empty ones.**
+Do this right after the command for the move. The loop ends when the hub has brought the
+volumes. **Without it, GitLab would start with empty ones.**
 
 ```sh
 (
   set -euo pipefail
   export KUBECONFIG=<that of the new member>
-  claims='pvc/data-postgres-0 pvc/data-redis-0 pvc/repo-data-gitlab-gitaly-0'
-  oc wait --for create $claims -n gitlab-system --timeout 30m
-  oc wait --for jsonpath='{.status.phase}'=Bound $claims -n gitlab-system --timeout 10m
+  for claim in data-postgres-0 data-redis-0 repo-data-gitlab-gitaly-0; do
+    oc wait --for create "pvc/$claim" -n gitlab-system --timeout 30m
+    oc wait --for jsonpath='{.status.phase}'=Bound "pvc/$claim" \
+      -n gitlab-system --timeout 10m
+  done
   work=$(mktemp -d)
   cp -r gitops-repos/<repository>/gitlab "$work"
   helm dependency build --skip-refresh "$work/gitlab/clusters/<group>/instance"
@@ -115,6 +117,13 @@ sudo find /var/lib/bootwright/runtime -name helm \
 
 When `https://<host>` answers, Argo CD reads its files again and takes the content over,
 without a restart.
+
+**When it was started too early**, it runs with empty volumes, and the hub stops in the middle
+of the move (`WaitForReadiness`). No data is lost yet. On the new member, `oc get pv` shows two
+volumes for each claim: the empty one is `Bound`, and the one with the data is `Available`.
+Take the content away there, with the last command and `oc delete -f -` in place of `oc apply
+…`. The empty claims go with it, and the hub brings the right ones within seconds. Then start
+it again as above.
 
 ## Move it to the other member
 
@@ -251,8 +260,13 @@ the three volumes to `Delete` before the claims go.
 
 ## Not proved yet
 
-This package never ran on a cluster, and nothing was ever moved. `Running` proves no login
+This package never ran on a cluster, and no GitLab was ever moved. `Running` proves no login
 and no push. The unit `GitServer` proves both.
+
+In a lab, a hub moved small stand-ins for it while Git was off, and a person started them as
+[above](#when-a-hub-moves-it), but with `kubectl kustomize` in place of `helm`. No write was
+lost, and the same pods went on when Git was back. The start that comes too early, and the way
+back, were seen there too.
 
 The images of PostgreSQL 17.6 and Redis 7.4.6 ran in containers with exactly the commands of
 this package, as user 999. The first start of PostgreSQL was killed after each of its steps:

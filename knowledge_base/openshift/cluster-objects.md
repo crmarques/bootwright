@@ -43,7 +43,8 @@
   such field.
 - For a kind without it, compare a field of `status` with the wanted value, such as
   `installedCSV`.
-- `oc wait` ends at once when the object does not exist, unless `--for=create`.
+- `oc wait` ends at once when the object does not exist, unless `--for=create`. With two or
+  more that do not exist, that one ends at once too (seen). So wait for one after the other.
 - A Job with `Failed=True` has also ended. Look which of the two it is.
 - A condition can stand still while the operator works: a `StorageCluster` stayed
   `Available=False` for hours (seen).
