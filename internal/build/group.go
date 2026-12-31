@@ -55,7 +55,8 @@ func (b *Builder) groups(ctx context.Context, w *Work) (notes fail.List, err err
 		}
 		workloads = slices.DeleteFunc(workloads, func(run *input.Run) bool { r, _ := b.record(run.ID()); return !owned(r) })
 		primary, placing := group.StandsFor()[0], plan.Placing(m, b.known(), group.ID())
-		placed := b.done(placing) // so what it made knows where the root is, and nothing here does
+		last, _ := b.record(placing)
+		placed := b.done(placing) || last.Removing // so what it made knows where the root is, and nothing here does
 		switch alone := len(found.on) == 1 && found.on[0] == primary.ID(); {
 		case found.goes != nil || placing != "" && len(found.on) > 1:
 			found.stops = moves(group.ID(), placing, found)
@@ -107,19 +108,21 @@ func moves(group, placing string, found root) *fail.Error {
 }
 
 // renewed says that no member is one that this run was connected to: each was built again since, or was forgotten and will be.
+// One that is not `done` was not asked for the root, so nobody knows it.
 func (b *Builder) renewed(placing string, group *input.Object) bool {
 	last, _ := b.record(placing)
 	return !slices.ContainsFunc(group.StandsFor(), func(one *input.Object) bool {
 		now, known := b.record(one.ID())
-		return known && now.Made == last.Uses[one.ID()]
+		return known && (now.State != store.Done || now.Made == last.Uses[one.ID()])
 	})
 }
 
-// anew says how a placed group begins again when each of its members is a new one.
+// anew says how a placed group begins again when each of its members is a new one. One that was only forgotten can still run it.
 func anew(group, placing string) *fail.Error {
 	_, on, _ := strings.Cut(placing, " on ")
-	e := fail.New("groups.primary", "The root of %s is on no member, and every member is new.", group)
-	e.Next = "Look at " + on + ": " + input.Short(placing) + " places this root, and " + on + " brings it as soon as it knows a new member. Then run `bootwright apply` again. " +
+	e := fail.New("groups.primary", "The root of %s is on no member. Each member is new, or its record was forgotten.", group)
+	e.Next = "First make sure that no forgotten member still runs. Then look at " + on + ": " + input.Short(placing) + " places this root, and " + on +
+		" brings it as soon as it knows a new member. Then run `bootwright apply` again. " +
 		"The workloads begin without their old data. That can still be in its storage, so delete nothing there. When the root does not come, name " + input.Short(placing) +
 		" in `bootwright destroy`, together with the engine of its cluster when Git owns it. Then run `bootwright apply`."
 	return e

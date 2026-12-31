@@ -196,6 +196,17 @@ func TestOnlyTheHubKnowsWhereTheGroupIs(t *testing.T) {
 			w.lose("west") // also when one member is new: the other one can still have the data
 			w.held("groups.primary", waits, moving)
 		},
+		"in the middle of a move, after a removal that failed": func(w *world, _ func(string), leaves func()) {
+			w.disturb(rule{Unit: placing, Operation: "remove", At: "begin", Do: "fail", Always: true})
+			w.run(w.Context(), "destroy", placing)
+			w.disturb()
+			if r := w.record(placing); r.State == store.Done || !r.Removing || w.Thing("mover/"+placing) == nil {
+				w.Fatalf("the hub has let go already: %+v", r)
+			}
+			leaves()
+			w.forget(moving)
+			w.held("groups.primary", "is on no member. So something moves the group now", moving)
+		},
 		"on a member without an answer": func(w *world, puts func(string), leaves func()) {
 			leaves()
 			puts("west")
@@ -214,10 +225,15 @@ func TestOnlyTheHubKnowsWhereTheGroupIs(t *testing.T) {
 			}
 			w.lose("hub")
 			w.Change("machine/host-hub-01", in{"power": "off", "disk": nil})
-			w.held("groups.primary", "is on no member, and every member is new.", moving, joined, placing)
+			const anew = "is on no member. Each member is new, or its record was forgotten."
+			w.held("groups.primary", anew, moving, joined, placing)
 			if w.record(hub).State != store.Done || w.record(west).State != store.Done {
 				w.Error("the members wait for the root of their group")
 			}
+			w.held("groups.primary", anew, moving, joined, placing) // the run knew nothing of `west` when it was connected
+			back := w.silent("west")
+			w.held("safety.unknown", "KubernetesCluster/west: Nobody knows whether it has the root", moving) // so nobody destroys anything
+			back()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

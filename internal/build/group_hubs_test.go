@@ -152,7 +152,8 @@ func TestEveryMemberIsNew(t *testing.T) {
 			for range 2 { // before `apply` has connected them, and after
 				r := w.run(t.Context(), "apply")
 				e := r.noted("groups.primary")[moving]
-				if e == nil || !strings.Contains(e.Message, "is on no member, and every member is new.") || !strings.Contains(e.Next, "ClusterGroup/hubs brings it") || !strings.Contains(e.Next, "delete nothing there") {
+				if e == nil || !strings.Contains(e.Message, "is on no member. Each member is new, or its record was forgotten.") || !strings.HasPrefix(e.Next, "First make sure that no forgotten member still runs.") ||
+					!strings.Contains(e.Next, "ClusterGroup/hubs brings it") || !strings.Contains(e.Next, "delete nothing there") || !strings.Contains(e.Next, "together with the engine of its cluster") {
 					t.Fatalf("`apply` ends with %s and says %+v", r.failures(), e)
 				}
 				for _, one := range []string{"storage on KubernetesCluster/other", "engine-install on KubernetesCluster/east"} { // what joins a hub goes on like these

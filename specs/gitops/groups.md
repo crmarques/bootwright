@@ -189,14 +189,15 @@ sees, and waits.
   | another member, or several | stops, and they are named (`groups.primary`). |
   | a member that is deleting one of them | stops (`groups.primary`). |
   | none, and one does not answer | stops (`safety.unknown`). |
-  | none, and all answered | of a placed group stops (`groups.primary`), when the placing run is `done`: then only the hub knows where the group is. Another one goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give, and no other member has one of them. There, these do not count: what a `secrets` step wrote, what the record of another unit names, and an `existing` object. The engine of the primary then gets the root as at the hand-over. Else it stops (`groups.primary`). |
+  | none, and all answered | of a placed group stops (`groups.primary`), when the placing run is `done` or its own removal has begun: then only the hub knows where the group is. Another one goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give, and no other member has one of them. There, these do not count: what a `secrets` step wrote, what the record of another unit names, and an `existing` object. The engine of the primary then gets the root as at the hand-over. Else it stops (`groups.primary`). |
 
-  As long as Git owns no workload of the group, and no placing run of it is `done`, only the
-  second and the third row count. So the group also waits for the hub when the record of its
-  workload got lost.
+  As long as Git owns no workload of the group, and no placing run of it is `done` or in its
+  removal, only the second and the third row count. So the group also waits for the hub when
+  the record of its workload got lost.
   When a placed group stops because the hub works on it, the text MUST tell to wait, and to
-  delete nothing. When every member is new, it MUST say that the hub brings the root by
-  itself, that the workloads begin without their old data, and what to do when nothing comes.
+  delete nothing. When each member is new or was forgotten, it MUST say that no forgotten one
+  may still run, that the hub brings the root by itself, that the workloads begin without
+  their old data, and what to do when nothing comes.
 
   When a group stops, the runs that name it and the engines of its members do not start:
   also a silent primary holds up the engine of another member. `capture` names the group and
@@ -222,7 +223,7 @@ sees, and waits.
 | `groups.invalid` | GROUPS-1, GROUPS-3 | Correct the named field. |
 | `groups.differs` | GROUPS-5 | Give the named members the same value, or give the input a value of its own. |
 | `groups.placed` | GROUPS-14 | Name the placing run too. |
-| `groups.primary` | GROUPS-10, GROUPS-11, GROUPS-12 | Name in `primaryRef` the member that has the root. When the text says that something else moves the group, wait for it and delete nothing: the data would go too. When it says that every member is new, wait until the hub has brought the root to one. When it brings nothing, `destroy` the placing run together with the engine of its cluster: the next `apply` makes them again. The old data can still be in its storage. Of a group without a placing run, when several have the root, delete it and its applications on the wrong one. When the text says that the primary does not have everything, finish the change to it with the tools of the vendor. Only when no member runs a workload any more, and its data is lost too, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. When `destroy` finds content that is not the one of the record, run `apply` first. When something makes that content anew all the time, take it out of Git before `destroy`. |
+| `groups.primary` | GROUPS-10, GROUPS-11, GROUPS-12 | Name in `primaryRef` the member that has the root. When the text says that something else moves the group, wait for it and delete nothing: the data would go too. When it says that each member is new or forgotten, first make sure that no forgotten one still runs, then wait until the hub has brought the root to one. When it brings nothing, `destroy` the placing run together with the engine of its cluster: the next `apply` makes them again. The old data can still be in its storage. Of a group without a placing run, when several have the root, delete it and its applications on the wrong one. When the text says that the primary does not have everything, finish the change to it with the tools of the vendor. Only when no member runs a workload any more, and its data is lost too, run `bootwright forget --name <unit>`: the next `apply` builds it on the primary. When `destroy` finds content that is not the one of the record, run `apply` first. When something makes that content anew all the time, take it out of Git before `destroy`. |
 
 ## Kinds
 
