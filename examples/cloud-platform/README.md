@@ -22,10 +22,10 @@ the other one. It is the largest example. Start with
 | `ceph-stretch` | IBM Storage Ceph: disks for the clusters, shared files, and S3 at `https://rgw-default.ceph-stretch.clusters.example.test` |
 | `ocp-east`, `ocp-west` | OpenShift on physical hosts. They run applications and the virtual machines of the hubs. |
 | `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM). `hub-east` is the active one and makes a backup each hour into the S3 of Ceph. When it is lost, a person restores it on `hub-west` ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). The repository `management` has `selfHeal: false`: sync an application there by hand when its object is gone. |
-| GitLab | On `ocp-east`, at `https://git.example.test`. It holds the content of all clusters. Its volumes and buckets are in Ceph, at both sites. So `ocp-west`, which has its operator and Secrets already, can go on with them ([how](#when-site-1-is-lost)). |
+| GitLab | On `ocp-east`, at `https://git.example.test`. It holds the content of all clusters. Its volumes and buckets are in Ceph, at both sites. So `ocp-west`, which has its operator and Secrets already, can go on with them. |
 | Advanced Cluster Security (ACS) | Its central part is on the active hub, at `https://security.example.test`. Sensors on all four clusters report to it. After the loss of `hub-east`, lead this name to `hub-west` ([what comes back](../../addons/acs-central/README.md#after-the-loss-of-a-hub)). |
 | Service mesh | Over `ocp-east` and `ocp-west`. An application joins it by [labels](../../addons/service-mesh/README.md#how-a-workload-joins), and then finds the others on both clusters. |
-| Metro-DR | The active hub knows `ocp-east` and `ocp-west` as a [pair](../../addons/metro-dr-pair/README.md). When one is lost, a person cuts it off from the storage there, and starts workloads on the other one. `hub-east` runs on `ocp-east` and would cut itself off: [first make `hub-west` active](#when-site-1-is-lost). No workload is protected yet. |
+| Metro-DR | The active hub knows `ocp-east` and `ocp-west` as a [pair](../../addons/metro-dr-pair/README.md), and [places GitLab](../../addons/metro-dr-placement/README.md) on one of them, together with every other workload of the group `production`. A person asks there for [a move](../../addons/metro-dr-placement/README.md#move-the-group). When one cluster is lost, a person first cuts it off from the storage there. `hub-east` runs on `ocp-east` and would cut itself off: [first make `hub-west` active](#when-site-1-is-lost). |
 | Argo CD | On each cluster. It applies what is in GitLab. |
 
 `input-files/` describes all this. `gitops-repos/` holds only what a person wrote:
@@ -146,35 +146,39 @@ At its end, `apply` pushes the content to GitLab, and Argo CD takes over. From t
 | The active hub | Stops. Its last backup is up to an hour old. |
 | Applications | One that runs on both clusters goes on at `ocp-west`. One that ran only on `ocp-east` stops. |
 
-Before that, right after the build, [save which volumes GitLab
-has](../../addons/gitlab/README.md#move-it-to-the-other-member), and keep this file with the
-one of `export`. When the site is lost, a person does this first, in this order:
+A person does this, in this order. [One site is
+lost](../../knowledge_base/operations/metro-dr.md#one-site-is-lost) says more about each step.
+Nobody has followed the whole order yet.
 
 1. **Turn the machines of `ocp-east` off** through their hardware controllers, also when they
-   look dead, and [block them at the storage](../../addons/gitlab/README.md#move-it-to-the-other-member).
-   They would start a second GitLab on the same volumes, and that destroys them.
-2. Start GitLab on `ocp-west` with these volumes and the content in the copy on the
-   controller ([how](../../addons/gitlab/README.md#move-it-to-the-other-member)). It needs no
-   hub and no Git server. The name `git.example.test` finds it there by itself.
-3. Make `hub-west` the active hub
-   ([how](../../addons/acm-backup-schedule/README.md#the-active-hub-is-lost)). Only then, and
-   from there, fence `ocp-east` with the product when it protects workloads. `hub-east` runs on
+   look dead. They would start a second GitLab on the same volumes, and that destroys them.
+2. Make `hub-west` the active hub, in the two steps of that page. `hub-east` runs on
    `ocp-east`: a fence from there would stop it in the middle.
-4. Drop the records of the lost clusters. `ocp-east` goes with its machines, and `hub-east`
+3. On `hub-west`, cut `ocp-east` off from the storage, wait for that, and move the group:
+
+   ```sh
+   oc patch drcluster ocp-east --type merge -p '{"spec":{"clusterFence":"Fenced"}}' &&
+     oc wait drcluster/ocp-east --for jsonpath='{.status.phase}'=Fenced --timeout 15m &&
+     oc patch drplacementcontrol production -n openshift-gitops --type merge \
+       -p '{"spec":{"preferredCluster":"ocp-east","action":"Failover","failoverCluster":"ocp-west"}}'
+   ```
+
+4. [Start GitLab](../../addons/gitlab/README.md#when-a-hub-moves-it) on `ocp-west` from the copy
+   on the controller. It needs no Git server. The name `git.example.test` finds it there by
+   itself.
+5. Drop the records of the lost clusters. `ocp-east` goes with its machines, and `hub-east`
    with `ocp-east`. The Ceph hosts of site 1 stay: they come back with their data.
 
    ```
    bootwright forget --name Machine/ocp-east-01,Machine/ocp-east-02,Machine/ocp-east-03
    ```
 
-5. Name `ocp-west` and `hub-west` in `primaryRef` of both groups, and run `bootwright capture`
+6. Name `ocp-west` and `hub-west` in `primaryRef` of both groups, and run `bootwright capture`
    and `bootwright apply`. This `apply` also builds the two lost clusters again. As long as
    site 1 is dead, that part fails, and the rest goes on.
-6. When site 1 is back, erase the old system disks of `ocp-east`, take the blocks away
-   ([how](../../addons/gitlab/README.md#the-lost-cluster-comes-back)), and run `apply` again.
-
-[One site is lost](../../knowledge_base/operations/metro-dr.md#one-site-is-lost) says more. Nobody
-has followed this order with the real products yet, only against stand-ins.
+7. When site 1 is back, erase the old system disks of `ocp-east`. Only then [lift the
+   fence](../../addons/metro-dr-pair/README.md#owner-mark-and-removal), and run `apply` again. At
+   its end, the hub can move GitLab back.
 
 ## Not proved
 

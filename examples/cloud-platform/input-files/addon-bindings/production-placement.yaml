@@ -1,0 +1,24 @@
+# The active hub places GitLab and every other workload of the group `production`. When a
+# person asks for it there, they move to the other cluster together with their volumes.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: production-placement
+
+spec:
+  addon: metro-dr-placement
+
+  targets:
+    kind: ClusterGroup
+    names:
+      - hubs
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      namespace: gitlab-system
+
+    objects:
+      group: production
