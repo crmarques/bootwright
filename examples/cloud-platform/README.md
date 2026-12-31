@@ -152,8 +152,9 @@ Nobody has followed the whole order yet.
 
 1. **Turn the machines of `ocp-east` off** through their hardware controllers, also when they
    look dead. They would start a second GitLab on the same volumes, and that destroys them.
-2. Make `hub-west` the active hub, in the two steps of that page. `hub-east` runs on
-   `ocp-east`: a fence from there would stop it in the middle.
+2. Make `hub-west` the active hub, [in two
+   steps](../../knowledge_base/operations/metro-dr.md#restore-a-hub-in-two-steps). `hub-east`
+   runs on `ocp-east`: a fence from there would stop it in the middle.
 3. On `hub-west`, cut `ocp-east` off from the storage, wait for that, and move the group:
 
    ```sh
@@ -177,7 +178,7 @@ Nobody has followed the whole order yet.
    and `bootwright apply`. This `apply` also builds the two lost clusters again. As long as
    site 1 is dead, that part fails, and the rest goes on.
 7. When site 1 is back, erase the old system disks of `ocp-east`. Only then [lift the
-   fence](../../addons/metro-dr-pair/README.md#owner-mark-and-removal), and run `apply` again. At
+   fence](../../addons/metro-dr-pair/README.md#end-a-fence), and run `apply` again. At
    its end, the hub can move GitLab back.
 
 ## Not proved

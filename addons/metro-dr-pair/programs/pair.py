@@ -27,7 +27,7 @@ REVIEWS = {"apiVersion": "v1", "kind": "List", "items": [{"apiVersion": "authori
     for resource in ("applications", "appprojects") for verb in ("create", "update", "delete")]}
 DRIVER, MONITORS = "openshift-storage.rbd.csi.ceph.com", "rook-ceph-mon-endpoints"
 HOURS = 24
-OPEN = (None, "", "Unfenced", "ManuallyUnfenced")  # what `clusterFence` holds when no fence is wanted
+LIFTED = "Unfenced", "ManuallyUnfenced"  # what `clusterFence` holds after a fence, until a person takes it away
 
 
 class Pair:
@@ -75,7 +75,12 @@ class Pair:
             return "The hub or a member names something that is no address: %s." % error
         for name in self.members:
             state = field(one_of(self.hub, "DRCluster", name), "spec", "clusterFence")
-            if state not in OPEN:
+            if state in LIFTED:
+                return ("The fence of `%s` was lifted, but `clusterFence` of DRCluster/%s still is `%s`. A hub that gets this back from a backup"
+                        " can start a group a second time while the first one still writes. When the phase is `Unfenced` and the condition"
+                        " `Clean` is `True`, take the value away: oc patch drcluster %s --type merge -p '{\"spec\":{\"clusterFence\":null}}'"
+                        % (name, name, state, name))
+            if state:
                 return "`%s` is cut off from the storage: `clusterFence` of DRCluster/%s is `%s`. So there is no pair now." % (name, name, state)
         return ""
 

@@ -129,9 +129,12 @@ class Prove(Case):
         self.assertEqual("partial", prove.read(world.call("read", self.apis)).name)
 
     def test_a_fence_stays(self):
-        self.cluster("west")["spec"]["clusterFence"] = "Fenced"
-        self.refused("addons.not-ready", "`west` is cut off from the storage")
-        self.assertEqual(([], "Fenced"), (self.writes(), self.cluster("west")["spec"]["clusterFence"]))
+        """Also what is left of a lifted one: it is named, and a person takes it away."""
+        for state, text in [("Fenced", "`west` is cut off from the storage"), ("Unfenced", "The fence of `west` was lifted, but")]:
+            self.cluster("west")["spec"]["clusterFence"] = state
+            self.refused("addons.not-ready", text)
+            self.assertEqual("partial", prove.read(world.call("read", self.apis)).name)
+            self.assertEqual(([], state), (self.writes(), self.cluster("west")["spec"]["clusterFence"]))
 
     def test_another_hub(self):
         """It comes from a backup, or with nothing. The old one is off and is not asked."""

@@ -36,6 +36,12 @@ and that of the group comes with the managed clusters
 
 ### The active hub is lost
 
+**With a [Metro-DR pair](../metro-dr-pair/README.md), never apply the object of step 4.**
+[Restore the hub in two
+steps](../../knowledge_base/operations/metro-dr.md#restore-a-hub-in-two-steps), with the objects
+there. The restore in one step can start a group a second time while the first one still writes,
+also when the members have joined long ago. Nothing stops you.
+
 1. **Turn the lost hub off**, so that it cannot come back by itself. Two hubs that work
    take the clusters away from each other, and soon neither makes backups (below).
 2. On the other hub, look for a `Restore` that is left from an earlier time, and delete it.
@@ -53,14 +59,15 @@ and that of the group comes with the managed clusters
      -o custom-columns=NAME:.metadata.name,PHASE:.status.phase
    ```
 
-   `latest` also takes one that is `PartiallyFailed`. When the newest one of a part is not
-   `Completed`, write in the next step the names of the last whole set instead of `latest`.
-   The names of a set end with the same time, or a few seconds apart. The three fields take
-   those that begin with `acm-managed-clusters-schedule`, `acm-credentials-schedule` and
-   `acm-resources-schedule`. ACM finds the generic one by its time.
-4. Apply this object there. A hub with a [Metro-DR pair](../metro-dr-pair/README.md) does it in
-   [two steps](../../knowledge_base/operations/metro-dr.md#one-site-is-lost), because the backup
-   can have an old fence:
+   A hub lists new backups only once a minute, and `latest` takes the newest one of each part
+   by itself. So look again after two minutes, else it can mix two sets (seen). `latest` also
+   takes one that is `PartiallyFailed`. When the newest one of a part is not `Completed`, write
+   in the next step the names of the last whole set instead of `latest`. The names of a set end
+   with the same time, or a few seconds apart. The three fields take those that begin with
+   `acm-managed-clusters-schedule`, `acm-credentials-schedule` and `acm-resources-schedule`. ACM
+   finds the generic one by its time.
+4. Apply this object there. **Not with a Metro-DR pair**: follow the page above, and come back
+   to step 7.
 
    ```yaml
    apiVersion: cluster.open-cluster-management.io/v1beta1
@@ -80,7 +87,9 @@ and that of the group comes with the managed clusters
    living cluster as available. One that stays `Pending Import` needs its content from this
    hub once more: [join it by hand](../acm-member/README.md#join-again-by-hand).
    `FinishedWithErrors` is an end too: read `status.lastMessage`, correct the cause, delete
-   the object and apply it again.
+   the object and apply it again. With a Metro-DR pair whose members have joined, this is only
+   for `members`, the second object of the page above. One with resources brings the old fence
+   and the old place of each group back.
 
    ACM refuses that while `oc get backupschedule -n open-cluster-management-backup` shows
    one that works, because the first try can have brought it. Then set `paused: true` in
@@ -103,7 +112,8 @@ and that of the group comes with the managed clusters
    with all its machines. Else `apply` waits for its answer and fails. In the `ClusterGroup`,
    name this hub in `primaryRef`. Then run `bootwright capture` and `bootwright apply`. It
    also builds the lost hub again, as the passive one. As long as its machines are gone, only
-   that part fails.
+   that part fails. A hub with `managed: false` is never built: take it out of `clusterRefs`
+   until it is back, or what names the group fails with `safety.unknown`.
 
 Never put a `Restore` into Git. The order with a lost site, storage and Git server is in
 [Metro-DR](../../knowledge_base/operations/metro-dr.md#one-site-is-lost).
@@ -148,6 +158,9 @@ of ACM and OADP 1.6.3 in their public builds, and IBM Ceph 9.9.2 as storage:
   either hub as the first one that stopped.
 - The storage was turned off, and the check named the failed backup. It was well again
   with the first backup after the repair.
+- The [two steps](../../knowledge_base/operations/metro-dr.md#restore-a-hub-in-two-steps) for a
+  Metro-DR pair were followed with the builds of ACM 2.16 and 2.17. A login that ACM keeps for a
+  member came with the first step, and with the second one ACM made the import from it.
 
 There was no real ACM in it: no cluster was imported again, and Argo CD did not run. It
 never ran on OpenShift.

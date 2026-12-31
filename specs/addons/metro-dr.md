@@ -66,7 +66,7 @@ Bootwright never moves a workload and never fences. A person does both on the hu
   | Asked | Must hold |
   | --- | --- |
   | The hub | The pair and its registration for applications are ready. The policy is valid, and has a storage class that both members have on the same storage. |
-  | The hub, for each member | It reaches the object store. No fence is wanted, and none is left at the storage. The fence would have every address that the member uses. |
+  | The hub, for each member | It reaches the object store. No fence is wanted, and none is left at the storage. `clusterFence` has no value, also not the one for a lifted fence: a hub that gets this back from a backup can start a group twice. The fence would have every address that the member uses. |
   | Each member | Each single node with the storage driver has told its address. The time of METRO-DR-1 is there. The agent may create, change and delete what METRO-DR-4 names. |
 
 - **METRO-DR-8** While a member is lost (GROUPS-4), only the other one MUST be proved, and a

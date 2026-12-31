@@ -63,33 +63,67 @@ with real connections before anything changes, and names the cluster and the sto
 | A node that went | Take its address out in the same way, before another cluster gets it. |
 | Renew | Before the ingress of a member gets a certificate from another authority, bring this one to all four clusters. Nothing else here has an end date that we know of. |
 | Upgrade | It belongs to `metro-dr-operator`. |
-| After a fence, and after its end | Wait until one more backup of the hub has ended, before you do anything else on the hubs. The backup has `clusterFence`, and a hub that gets an old value obeys it. |
-| Restore | The pair comes back with the backup of the hub, and its content with Git. **Look at `clusterFence` of both `DRCluster` objects before a member joins** ([how](../../knowledge_base/operations/metro-dr.md#one-site-is-lost)): an old `Fenced` cuts a member off that is well. |
+| After a fence, after [its end](#end-a-fence), and after a move | Wait until one more backup of the hub has ended, before you do anything else on the hubs. The backup has the fence and the place of each group, and a hub that gets old ones obeys them. |
+| Restore | The pair comes back with the backup of the hub, and its content with Git. **Before a member joins, take the fence away from both** ([how](../../knowledge_base/operations/metro-dr.md#restore-a-hub-in-two-steps)). Nothing stops you when you forget it. |
 | Another hub took over | Name it in `primaryRef` of the group of the hubs, then `bootwright capture` and `bootwright apply`. The two programs run again on this hub. |
 
 While a member is lost, `apply` checks only the other one, and a note says so. When the note
-also says that no address of the lost one is known, no fence is possible: write the address of
-each of its nodes into `spec.cidrs` of its `DRCluster` first, as `<address>/32`. The first
-`apply` after its return proves the pair again. It fails as long as the member is fenced.
+also says that no address of the lost one is known, no fence is possible: first [write the
+address of each of its
+nodes](../../knowledge_base/operations/metro-dr.md#block-a-member-at-the-storage) into its
+`DRCluster`. The first `apply` after its return proves the pair again. It fails as long as the
+member is fenced.
 
 `members` never changes: the product refuses another cluster in the same pair.
+
+### End a fence
+
+Only when nothing of the groups runs on the member any more
+([order](../../knowledge_base/operations/metro-dr.md#one-site-is-lost)):
+
+1. `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":"Unfenced"}}'`
+2. Wait until `oc get drcluster <member> -o yaml` shows the phase `Unfenced` and the condition
+   `Clean` with `True`. When the field goes earlier, the hub says `Available`, and Ceph still
+   blocks the member. In `cephadm shell`, `ceph osd blocklist ls` shows no address of it now.
+3. `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":null}}'`
+4. Restart **each** node that was fenced, one after the other. A node that was blocked while it
+   had a volume open never gets this volume back by itself:
+
+   ```sh
+   oc adm drain <node> --ignore-daemonsets --delete-emptydir-data --timeout=10m
+   oc debug node/<node> -- chroot /host systemctl reboot
+   ```
+
+   When it was away and is `Ready` again: `oc adm uncordon <node>`. When the drain does not end,
+   restart the node all the same.
+5. Look on the member. All nodes are `Ready`, and the second command shows no pod. Only then
+   move a group back:
+
+   ```sh
+   oc get nodes
+   oc get pods -A --no-headers | grep -Ev 'Running|Completed'
+   ```
+
+**Never leave step 3 out.** A hub that gets `Unfenced` back from a backup lifts the fence once
+more, and takes the member for fenced during this time. When the backup also has an old
+fail-over of a group, the hub can start the group on the other member while it still runs on
+this one (seen in a lab). Until the value is gone, `bootwright apply` fails, and `bootwright
+capture --check` names it.
+
+IBM asks for steps 4 and 5 [before a group moves
+back](https://www.ibm.com/docs/en/fusion-software/2.14.x?topic=ceph-relocating-applicationset-based-application-between-managed-clusters).
+In the lab, groups moved back without a restart. This proves nothing for a real node: the
+members there were containers on one machine, and the lab itself dropped the volumes that were
+open.
 
 ## Owner mark and removal
 
 The mark is the label `bootwright.io/owner`, except on what the product makes. The removal
 fails while a `DRPlacementControl` uses the pair, or while `clusterFence` of a `DRCluster` has
-any value. Then it deletes the objects above, and the product takes its operator and its
-`DRCluster` objects away. Both members must answer for it. Buckets can stay in the object
-stores.
-
-After a fence, also after one that was lifted, take the field away in this order. With any
-value there, both `DRCluster` objects would stay `Terminating` for ever:
-
-1. `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":"Unfenced"}}'`
-2. Wait until `oc get drcluster <member> -o yaml` shows the phase `Unfenced` and the condition
-   `Clean` with `True`. When the field goes earlier, the hub says `Available`, and Ceph still
-   blocks the member.
-3. `oc patch drcluster <member> --type merge -p '{"spec":{"clusterFence":null}}'`
+any value: with one, both `DRCluster` objects would stay `Terminating` for ever. First [end the
+fence](#end-a-fence). Then the removal deletes the objects above, and the product takes its
+operator and its `DRCluster` objects away. Both members must answer for it. Buckets can stay in
+the object stores.
 
 ## Not proved yet
 

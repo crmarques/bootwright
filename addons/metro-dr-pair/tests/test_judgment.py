@@ -158,12 +158,19 @@ class Judgment(unittest.TestCase):
         for state in ("Fenced", "ManuallyFenced"):
             self.part("DRCluster", "west")["spec"]["clusterFence"] = state
             self.refused("`west` is cut off from the storage", state)
-        for state in ("Unfenced", "ManuallyUnfenced"):
-            self.part("DRCluster", "west")["spec"]["clusterFence"] = state
-            self.assertEqual("", self.judge().problem())
-        # A person wants the fence to go, and the storage still blocks the cluster.
+        # Nobody wants the fence, and the storage still blocks the cluster.
+        self.part("DRCluster", "west")["spec"]["clusterFence"] = ""
+        self.assertEqual("", self.judge().problem())
         self.part("DRCluster", "west")["status"]["conditions"][0].update(status="False", message="Cluster successfully fenced")
         self.missing("`Clean` of DRCluster/west is `False`: Cluster successfully fenced")
+
+    def test_the_value_of_a_lifted_fence(self):
+        """A hub that gets it back from a backup lifts the fence once more. For this time it takes the member for a fenced one,
+        and an old request can start the group on the other member, while it still runs on this one."""
+        for state in ("Unfenced", "ManuallyUnfenced"):
+            self.part("DRCluster", "west")["spec"]["clusterFence"] = state
+            self.refused("`clusterFence` of DRCluster/west still is `%s`" % state, "When the phase is `Unfenced` and the condition `Clean` is `True`",
+                         """oc patch drcluster west --type merge -p '{"spec":{"clusterFence":null}}'""")
 
     def test_a_lost_member(self):
         """The other one is still judged, also against the fence of the lost one, which has the most to do now."""

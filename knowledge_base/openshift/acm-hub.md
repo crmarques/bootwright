@@ -99,5 +99,11 @@ The add-ons are [`acm-backup-storage`](../../addons/acm-backup-storage/README.md
   each renew their lists every 5 minutes.
 - A finished `Restore` never works again, and `latest` also takes a backup that is
   `PartiallyFailed`. A left-over one can hold the removal of ACM back.
+- `latest` takes the newest backup of each part by itself. While a new set comes in, a restore
+  can mix two sets (seen).
+- What has the label `cluster.open-cluster-management.io/backup: cluster-activation` comes with
+  the managed clusters. With `skip` for the resources in the same `Restore`, it came with ACM
+  2.16, and not with 2.17 (both seen). A `Restore` of Velero with this label [brings
+  it](../operations/metro-dr.md#restore-a-hub-in-two-steps).
 - The backup `acm-validation-policy-schedule` lives one interval and 5 minutes. When it has
   expired, the next one is overdue.
